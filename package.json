@@ -1,0 +1,24 @@
+{
+  "name": "administrasi-rokeu",
+  "private": true,
+  "description": "Web Administrasi Rokeu (SPBY, kwitansi, dan lampiran pertanggungjawaban) Biro Keuangan dan BMN",
+  "scripts": {
+    "start": "node server.js",
+    "build": "cd frontend && npm run build",
+    "dev": "node scripts/server-dev-administrasi.js",
+    "dev:administrasi": "node scripts/server-dev-administrasi.js",
+    "dev:tanpa-login": "node scripts/server-dev-administrasi.js --tanpa-login",
+    "cek-login": "node scripts/cek-login.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "dotenv": "^17.4.0",
+    "express": "^5.2.1",
+    "image-size": "^2.0.2",
+    "pdfkit": "^0.17.2",
+    "pg": "^8.23.1",
+    "sharp": "^0.34.5"
+  }
+}
