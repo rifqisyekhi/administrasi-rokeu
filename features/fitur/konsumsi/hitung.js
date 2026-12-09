@@ -44,6 +44,13 @@ function angkaSah(v, nama) {
   return Math.round(n);
 }
 
+// Jenis konsumsi yang diterima: Makanan, Snack (termasuk data lama "Kudapan"), atau Minuman.
+function normalisasiJenis(jenis) {
+  if (jenis === "Snack" || jenis === "Kudapan") return "Snack";
+  if (jenis === "Minuman") return "Minuman";
+  return "Makanan";
+}
+
 // Persen PPh dari label status pajak. Angka kiriman klien hanya dipakai
 // bila termasuk pilihan resmi (0/2/4).
 function persenPph(label, persen, ke) {
@@ -85,7 +92,7 @@ function periksaIsian(mentah) {
     const ke = `item ${i + 1}`;
     const o = it && typeof it === "object" ? it : {};
     return {
-      jenis: o.jenis === "Kudapan" ? "Kudapan" : "Makanan",
+      jenis: normalisasiJenis(o.jenis),
       uraianMenu: teks(o.uraianMenu || o.namaItem, 200),
       volume: angkaSah(o.volume ?? o.porsi, `Volume ${ke}`),
       satuan: teks(o.satuan, 30) || "Pax",

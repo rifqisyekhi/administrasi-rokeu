@@ -23,7 +23,7 @@ import {
 // =========================================================
 //
 // Operator mengisi data BBM kendaraan dinas Kepala Biro, penyedia
-// (SPBU, "Kepada" di SPBY), pegawai penerima uang, rincian biaya, serta
+// (SPBU), pegawai penerima uang ("Kepada" di SPBY), rincian biaya, serta
 // mengunggah struk/bukti. Server menyusun PDF SPBY, kwitansi, dan lampiran.
 // Simpan/ubah hanya lewat API; angka pratinjau dihitung server
 // (POST .../hitung). localStorage hanya untuk draf form baru yang belum
@@ -747,8 +747,8 @@ export default function FormBbm({ operator }) {
                 </Medan>
 
                 <Medan
-                  label="Penyedia (Kepada di SPBY)"
-                  petunjuk='Nama SPBU, mis. "SPBU 31.123.45". Kosong = "SPBU"'
+                  label="Penyedia / SPBU"
+                  petunjuk='Nama SPBU, mis. "SPBU 31.123.45" (opsional)'
                 >
                   <InputSaranPutih
                     value={form.penyedia}
@@ -825,7 +825,7 @@ export default function FormBbm({ operator }) {
               <h2 className="text-base font-extrabold mb-4">Penerima Uang</h2>
 
               <div className="grid sm:grid-cols-2 gap-4">
-                <Medan label="Nama pegawai" petunjuk="Pegawai yang membayarkan BBM; menandatangani kwitansi">
+                <Medan label="Nama pegawai" petunjuk='Pegawai penerima uang ("Kepada" di SPBY & penanda tangan kwitansi)'>
                   <InputSaranPutih
                     value={form.penerima_nama}
                     onChange={(v) => ubah("penerima_nama", v)}
@@ -1022,7 +1022,8 @@ export default function FormBbm({ operator }) {
                       {hasil.kendaraan ? ` (${hasil.kendaraan})` : ""}
                     </p>
                     <p className="text-xs text-slate-500 truncate">
-                      Kepada: {hasil.penyedia || "SPBU"} • Penerima uang: {hasil.penerima.nama}
+                      Kepada: {hasil.penerima.nama}
+                      {hasil.penyedia ? ` • Penyedia: ${hasil.penyedia}` : ""}
                     </p>
                     <p className="text-[11px] text-slate-500 mt-0.5">
                       MAK: {hasil.kegiatanMak} • Kode: {hasil.kodeAkun}

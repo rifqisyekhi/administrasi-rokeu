@@ -143,7 +143,9 @@ function hitungBbm(mentah, GalatKwitansi, pejabat) {
   const { kegiatanMak, kodeAkun } = pecahAkunSpby(akun.kode, isian.kegiatan_mak, isian.kode_akun);
 
   const penerimaNama = teks(isian.penerima_nama, 200);
-  if (!penerimaNama) throw new GalatKwitansi("Nama pegawai penerima uang (penanda tangan kwitansi) wajib diisi.");
+  if (!penerimaNama) {
+    throw new GalatKwitansi("Nama pegawai penerima uang (Kepada di SPBY & penanda tangan kwitansi) wajib diisi.");
+  }
   const penerimaNip = teks(isian.penerima_nip, 50).replace(/\s+/g, "");
   const penerimaJabatan = teks(isian.penerima_jabatan, 200);
 

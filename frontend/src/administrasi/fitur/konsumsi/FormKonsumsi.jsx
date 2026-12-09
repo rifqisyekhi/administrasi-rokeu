@@ -95,6 +95,14 @@ const STATUS_PAJAK_OPTIONS = [
   { label: "Bebas Pajak / Tidak Dipungut (0%)", persen: 0 },
 ];
 
+const JENIS_KONSUMSI_OPTIONS = ["Makanan", "Snack", "Minuman"];
+
+const normalisasiJenis = (jenis) => {
+  if (jenis === "Snack" || jenis === "Kudapan") return "Snack";
+  if (jenis === "Minuman") return "Minuman";
+  return "Makanan";
+};
+
 const FORM_KOSONG = (bidangAwal = "") => ({
   bidang: bidangAwal,
   akun: DAFTAR_AKUN[0],
@@ -147,7 +155,7 @@ const isianKeForm = (isian = {}, bidang = "") => {
   hasil.dua_restoran = Boolean(isian.dua_restoran);
   if (Array.isArray(isian.items) && isian.items.length) {
     hasil.items = isian.items.map((it) => ({
-      jenis: it.jenis === "Kudapan" ? "Kudapan" : "Makanan",
+      jenis: normalisasiJenis(it.jenis),
       uraianMenu: it.uraianMenu || it.namaItem || "",
       volume: Number(it.volume ?? it.porsi) || 0,
       satuan: it.satuan || "Pax",
@@ -291,10 +299,10 @@ export default function FormKonsumsi({ operator }) {
       const itemsBaru = [...prev.items];
       itemsBaru[index] = { ...itemsBaru[index], [field]: value };
 
-      // Bila ganti jenis konsumsi (Makanan <-> Kudapan), sesuaikan default harga sesuai batas SBM provinsi
+      // Bila ganti jenis konsumsi (Makanan / Snack / Minuman), sesuaikan default harga sesuai batas SBM provinsi
       if (field === "jenis") {
         const sbm = SBM_KONSUMSI[prev.lokasi_provinsi] || SBM_KONSUMSI["D.K.I. Jakarta"];
-        const batas = value === "Kudapan" ? sbm.kudapan : sbm.makanan;
+        const batas = value === "Makanan" ? sbm.makanan : sbm.kudapan;
         itemsBaru[index].hargaSatuan = batas;
       }
 
@@ -310,7 +318,7 @@ export default function FormKonsumsi({ operator }) {
       items: [
         ...prev.items,
         {
-          jenis: "Kudapan",
+          jenis: "Snack",
           uraianMenu: "",
           volume: prev.items[0]?.volume || 20,
           satuan: "Pax",
@@ -321,7 +329,7 @@ export default function FormKonsumsi({ operator }) {
     }));
   };
 
-  // Tombol "Paket Standar (Makan + Kudapan)"
+  // Tombol "Paket Standar (Makan + Snack)"
   const tambahPaketStandar = () => {
     const sbm = SBM_KONSUMSI[form.lokasi_provinsi] || SBM_KONSUMSI["D.K.I. Jakarta"];
     const vol = form.items[0]?.volume || 20;
@@ -337,7 +345,7 @@ export default function FormKonsumsi({ operator }) {
           resto: 1,
         },
         {
-          jenis: "Kudapan",
+          jenis: "Snack",
           uraianMenu: "Snack Box (3 Macam Kue + Air Mineral)",
           volume: vol,
           satuan: "Pax",
@@ -349,7 +357,7 @@ export default function FormKonsumsi({ operator }) {
     kabari(
       form.dua_restoran
         ? "Paket standar diterapkan (Makan -> Resto 1, Snack -> Resto 2)"
-        : "Paket standar Makan & Kudapan diterapkan"
+        : "Paket standar Makan & Snack diterapkan"
     );
   };
 
@@ -626,7 +634,7 @@ export default function FormKonsumsi({ operator }) {
                             dua_restoran: true,
                             items: prev.items.map((it, idx) => ({
                               ...it,
-                              resto: it.jenis === "Kudapan" || idx > 0 ? 2 : 1,
+                              resto: it.jenis !== "Makanan" || idx > 0 ? 2 : 1,
                             })),
                           }));
                         }
@@ -959,7 +967,7 @@ export default function FormKonsumsi({ operator }) {
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100 text-xs font-bold transition-all cursor-pointer"
                     >
                       <Sparkles className="w-3.5 h-3.5 text-sky-600" />
-                      <span>Paket Standar (Makan + Kudapan)</span>
+                      <span>Paket Standar (Makan + Snack)</span>
                     </button>
                     <button
                       type="button"
@@ -975,7 +983,7 @@ export default function FormKonsumsi({ operator }) {
                 <div className="space-y-4 pt-1">
                   {form.items.map((it, idx) => {
                     const batasMaks =
-                      it.jenis === "Kudapan" ? hitungan.sbm.kudapan : hitungan.sbm.makanan;
+                      it.jenis === "Makanan" ? hitungan.sbm.makanan : hitungan.sbm.kudapan;
                     const hargaValid = Number(it.hargaSatuan) <= batasMaks;
                     const subtotalItem = (Number(it.volume) || 0) * (Number(it.hargaSatuan) || 0);
 
@@ -1041,11 +1049,14 @@ export default function FormKonsumsi({ operator }) {
                             </label>
                             <select
                               className={kelasInput}
-                              value={it.jenis}
+                              value={normalisasiJenis(it.jenis)}
                               onChange={(e) => updateItem(idx, "jenis", e.target.value)}
                             >
-                              <option value="Makanan">Makanan</option>
-                              <option value="Kudapan">Kudapan</option>
+                              {JENIS_KONSUMSI_OPTIONS.map((j) => (
+                                <option key={j} value={j}>
+                                  {j}
+                                </option>
+                              ))}
                             </select>
                           </div>
                           <div className="sm:col-span-8">
@@ -1054,7 +1065,13 @@ export default function FormKonsumsi({ operator }) {
                             </label>
                             <input
                               className={kelasInput}
-                              placeholder="Ketik nama menu, misal: Nasi Box Ayam Bakar Komplit"
+                              placeholder={
+                                it.jenis === "Minuman"
+                                  ? "Ketik nama minuman, misal: Kopi / Teh / Air Mineral"
+                                  : it.jenis === "Snack"
+                                    ? "Ketik nama snack, misal: Snack Box (3 Macam Kue + Air Mineral)"
+                                    : "Ketik nama menu, misal: Nasi Box Ayam Bakar Komplit"
+                              }
                               value={it.uraianMenu}
                               onChange={(e) => updateItem(idx, "uraianMenu", e.target.value)}
                             />
@@ -1089,6 +1106,10 @@ export default function FormKonsumsi({ operator }) {
                               <option value="Kotak">Kotak</option>
                               <option value="Box">Box</option>
                               <option value="Paket">Paket</option>
+                              <option value="Cup">Cup</option>
+                              <option value="Gelas">Gelas</option>
+                              <option value="Botol">Botol</option>
+                              <option value="Dus">Dus</option>
                             </select>
                           </div>
 
