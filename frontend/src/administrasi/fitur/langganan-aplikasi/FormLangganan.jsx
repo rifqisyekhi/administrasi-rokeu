@@ -51,12 +51,19 @@ const APLIKASI_POPULER_BAWAAN = [
 ];
 
 
+const PENERIMA_TETAP_BAWAAN = {
+  nama: "Siti Nurhabibah. S.Pd.",
+  nip: "199509072025212016",
+  jabatan: "Penata Layanan Operasional",
+};
+
 const REF_BAWAAN = {
   bidang: BIDANG_BAWAAN,
   akun: AKUN_BAWAAN,
   aplikasiPopuler: APLIKASI_POPULER_BAWAAN,
   periode: ["Bulanan", "Triwulanan", "Semesteran", "Tahunan", "Sekali Bayar"],
   satuan: ["Lisensi", "Akun", "Bulan", "Tahun", "Paket", "Unit"],
+  penerimaTetap: PENERIMA_TETAP_BAWAAN,
 };
 
 const RINCIAN_KOSONG = {
@@ -87,9 +94,9 @@ const FORM_AWAL = () => {
     nomor_spby: "",
     no_bku: "",
     cetak_tanggal_lengkap: false,
-    penerima_nama: "",
-    penerima_nip: "",
-    penerima_jabatan: "",
+    penerima_nama: PENERIMA_TETAP_BAWAAN.nama,
+    penerima_nip: PENERIMA_TETAP_BAWAAN.nip,
+    penerima_jabatan: PENERIMA_TETAP_BAWAAN.jabatan,
     rincian: [{ ...RINCIAN_KOSONG }],
     lampiran: [],
   };
@@ -99,7 +106,14 @@ function bacaDraf() {
   try {
     const d = JSON.parse(localStorage.getItem(KUNCI_DRAF) || "null");
     if (d && Array.isArray(d.rincian)) {
-      return { ...FORM_AWAL(), ...d, lampiran: [] };
+      return {
+        ...FORM_AWAL(),
+        ...d,
+        penerima_nama: PENERIMA_TETAP_BAWAAN.nama,
+        penerima_nip: PENERIMA_TETAP_BAWAAN.nip,
+        penerima_jabatan: PENERIMA_TETAP_BAWAAN.jabatan,
+        lampiran: [],
+      };
     }
   } catch {
     // abaikan jika draf rusak
@@ -155,6 +169,9 @@ const rupiah = (n) => "Rp " + Math.floor(Number(n) || 0).toLocaleString("id-ID")
 
 const kelasInput =
   "w-full px-3.5 py-2.5 rounded-xl bg-paper/60 hover:bg-paper focus:bg-white border border-mist focus:border-brand focus:ring-4 focus:ring-brand/10 outline-none text-sm font-medium transition-all";
+
+const kelasInputTerkunci =
+  "w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-mist text-slate-700 text-sm font-medium cursor-not-allowed outline-none";
 
 function Medan({ label, children, petunjuk, className = "" }) {
   return (
@@ -271,7 +288,6 @@ export default function FormLangganan({ operator }) {
   const admin = operator?.peran === "admin";
   const bendahara = operator?.peran === "bendahara";
   const [ref, setRef] = useState(REF_BAWAAN);
-  const [pegawai, setPegawai] = useState([]);
   const [galatMuat, setGalatMuat] = useState("");
   const [form, setForm] = useState(() => (baru ? bacaDraf() : FORM_AWAL()));
   const [tersimpan, setTersimpan] = useState(null);
@@ -285,6 +301,7 @@ export default function FormLangganan({ operator }) {
   const [toast, setToast] = useState(null);
   const urutanHitung = useRef(0);
   const inputBerkasRef = useRef(null);
+  const penerimaTetapRef = useRef(PENERIMA_TETAP_BAWAAN);
 
   const kabari = (text, type = "success") => {
     setToast({ text, type });
@@ -298,19 +315,24 @@ export default function FormLangganan({ operator }) {
           const daftarAplikasi = Array.isArray(r.aplikasiPopuler)
             ? r.aplikasiPopuler
             : APLIKASI_POPULER_BAWAAN;
+          const penerimaTetap = r.penerimaTetap?.nama ? r.penerimaTetap : PENERIMA_TETAP_BAWAAN;
+          penerimaTetapRef.current = penerimaTetap;
           setRef((lama) => ({
             ...lama,
             ...r,
             aplikasiPopuler: daftarAplikasi.length ? daftarAplikasi : APLIKASI_POPULER_BAWAAN,
             bidang: Array.isArray(r.bidang) && r.bidang.length ? r.bidang : lama.bidang,
+            penerimaTetap,
           }));
-          setForm((f) => (f.akun ? f : { ...f, akun: r.akun?.[0]?.kode || AKUN_BAWAAN[0].kode }));
+          setForm((f) => ({
+            ...f,
+            akun: f.akun || r.akun?.[0]?.kode || AKUN_BAWAAN[0].kode,
+            penerima_nama: penerimaTetap.nama,
+            penerima_nip: penerimaTetap.nip,
+            penerima_jabatan: penerimaTetap.jabatan,
+          }));
         }
       })
-      .catch(() => {});
-
-    apiKwitansi({ url: "api/kwitansi/pegawai" })
-      .then((p) => setPegawai(Array.isArray(p) ? p : []))
       .catch(() => {});
   }, []);
 
@@ -318,9 +340,16 @@ export default function FormLangganan({ operator }) {
     if (baru) return;
     apiKwitansi({ url: `api/kwitansi/langganan-aplikasi/${id}` })
       .then((b) => {
+        const pt = penerimaTetapRef.current || PENERIMA_TETAP_BAWAAN;
         setTersimpan(b);
         setBidang(b.bidang);
-        setForm({ ...FORM_AWAL(), ...b.isian });
+        setForm({
+          ...FORM_AWAL(),
+          ...b.isian,
+          penerima_nama: pt.nama,
+          penerima_nip: pt.nip,
+          penerima_jabatan: pt.jabatan,
+        });
       })
       .catch((e) => setGalatMuat(e.message || "Gagal memuat data langganan aplikasi"));
   }, [id, baru]);
@@ -383,15 +412,6 @@ export default function FormLangganan({ operator }) {
     [ref],
   );
 
-  const daftarSaranPegawai = useMemo(
-    () =>
-      pegawai.map((p) => ({
-        utama: p.nama,
-        sub: [p.jabatan, p.nip ? `NIP ${p.nip}` : ""].filter(Boolean).join(" • "),
-      })),
-    [pegawai],
-  );
-
   const pilihAplikasi = (nama) => {
     const cocok = (ref?.aplikasiPopuler || []).find((a) => a.nama.toLowerCase() === nama.toLowerCase());
     setForm((f) => ({
@@ -401,20 +421,6 @@ export default function FormLangganan({ operator }) {
         ? {
             penyedia: cocok.penyedia || f.penyedia,
             paket: cocok.paket || f.paket,
-          }
-        : {}),
-    }));
-  };
-
-  const pilihPenerima = (nama) => {
-    const peg = pegawai.find((p) => p.nama === nama);
-    setForm((f) => ({
-      ...f,
-      penerima_nama: nama,
-      ...(peg
-        ? {
-            penerima_nip: String(peg.nip || "").replace(/\s+/g, ""),
-            penerima_jabatan: peg.jabatan || "",
           }
         : {}),
     }));
@@ -471,7 +477,13 @@ export default function FormLangganan({ operator }) {
     }));
   };
 
+  const daftarLampiran = Array.isArray(form.lampiran) ? form.lampiran : [];
+
   const buatPdf = async () => {
+    if (!(bendahara && !baru) && !daftarLampiran.length) {
+      kabari("Bukti / nota pembelian wajib diunggah minimal 1 berkas", "error");
+      return;
+    }
     setMembuatPdf(true);
     try {
       // Bendahara hanya membuka PDF data tersimpan; selain itu pratinjau
@@ -494,6 +506,10 @@ export default function FormLangganan({ operator }) {
   };
 
   const simpan = async () => {
+    if (!daftarLampiran.length) {
+      kabari("Bukti / nota pembelian wajib diunggah minimal 1 berkas", "error");
+      return;
+    }
     setMenyimpan(true);
     try {
       if (baru) {
@@ -522,12 +538,18 @@ export default function FormLangganan({ operator }) {
   };
 
   const ulangi = () => {
-    setForm({ ...FORM_AWAL(), akun: ref?.akun?.[0]?.kode || AKUN_BAWAAN[0].kode });
+    const pt = ref?.penerimaTetap || PENERIMA_TETAP_BAWAAN;
+    setForm({
+      ...FORM_AWAL(),
+      akun: ref?.akun?.[0]?.kode || AKUN_BAWAAN[0].kode,
+      penerima_nama: pt.nama,
+      penerima_nip: pt.nip,
+      penerima_jabatan: pt.jabatan,
+    });
   };
 
   const daftarBidang = Array.isArray(ref?.bidang) && ref.bidang.length ? ref.bidang : BIDANG_BAWAAN;
   const daftarSatuan = ref?.satuan || REF_BAWAAN.satuan;
-  const daftarLampiran = Array.isArray(form.lampiran) ? form.lampiran : [];
 
   return (
     <div className="min-h-screen bg-paper font-sans text-navy pb-16">
@@ -703,25 +725,27 @@ export default function FormLangganan({ operator }) {
 
               <div className="grid sm:grid-cols-2 gap-4">
                 <Medan label="Nama pegawai" petunjuk="Pegawai yang membayarkan langganan; menandatangani kwitansi">
-                  <InputSaranPutih
+                  <input
+                    className={kelasInputTerkunci}
                     value={form.penerima_nama}
-                    onChange={(v) => ubah("penerima_nama", v)}
-                    onSelect={(v) => pilihPenerima(v)}
-                    daftar={daftarSaranPegawai}
+                    readOnly
+                    disabled
                   />
                 </Medan>
                 <Medan label="NIP">
                   <input
-                    className={kelasInput}
+                    className={kelasInputTerkunci + " tabular-nums"}
                     value={form.penerima_nip}
-                    onChange={(e) => ubah("penerima_nip", e.target.value.replace(/\s+/g, ""))}
+                    readOnly
+                    disabled
                   />
                 </Medan>
                 <Medan label="Jabatan" className="sm:col-span-2">
                   <input
-                    className={kelasInput}
+                    className={kelasInputTerkunci}
                     value={form.penerima_jabatan}
-                    onChange={(e) => ubah("penerima_jabatan", e.target.value)}
+                    readOnly
+                    disabled
                   />
                 </Medan>
               </div>
@@ -814,9 +838,14 @@ export default function FormLangganan({ operator }) {
             <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6">
               <div className="flex items-center justify-between mb-3 gap-3">
                 <div>
-                  <h2 className="text-base font-extrabold">Upload Bukti / Nota Pembelian</h2>
+                  <h2 className="text-base font-extrabold flex items-center gap-2">
+                    Upload Bukti / Nota Pembelian
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-200">
+                      Wajib
+                    </span>
+                  </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Unggah foto/gambar kuitansi atau invoice langganan aplikasi untuk dilampirkan ke PDF SPBY.
+                    Wajib unggah minimal 1 foto/gambar kuitansi atau invoice langganan aplikasi untuk dilampirkan ke PDF SPBY.
                   </p>
                 </div>
                 <label className="inline-flex items-center gap-2 bg-brand hover:bg-navy text-white px-4 py-2.5 rounded-xl font-bold text-sm shadow-md transition-all active:scale-95 cursor-pointer shrink-0">
@@ -836,11 +865,14 @@ export default function FormLangganan({ operator }) {
               {!daftarLampiran.length ? (
                 <div
                   onClick={() => inputBerkasRef.current?.click()}
-                  className="mt-3 border-2 border-dashed border-mist hover:border-brand/50 rounded-2xl p-6 text-center cursor-pointer transition-colors bg-paper/40"
+                  className="mt-3 border-2 border-dashed border-amber-300 hover:border-brand/50 rounded-2xl p-6 text-center cursor-pointer transition-colors bg-amber-50/40"
                 >
-                  <ImageIcon className="w-7 h-7 mx-auto text-slate-400 mb-2" />
-                  <p className="text-xs font-bold text-slate-500">
+                  <ImageIcon className="w-7 h-7 mx-auto text-amber-500 mb-2" />
+                  <p className="text-xs font-bold text-slate-600">
                     Klik untuk memilih foto/gambar nota atau bukti pembelian
+                  </p>
+                  <p className="text-[11px] font-semibold text-amber-700 mt-1">
+                    Minimal 1 berkas bukti wajib diunggah sebelum melihat PDF atau menyimpan
                   </p>
                 </div>
               ) : (
@@ -933,10 +965,20 @@ export default function FormLangganan({ operator }) {
                 </div>
               )}
 
+              {!(bendahara && !baru) && hasil && !galatHitung && !daftarLampiran.length && (
+                <p className="mt-3 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl p-3 font-semibold flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>Unggah minimal 1 bukti / nota pembelian terlebih dahulu.</span>
+                </p>
+              )}
+
               <button
                 type="button"
                 onClick={buatPdf}
-                disabled={membuatPdf || (!(bendahara && !baru) && (!hasil || !!galatHitung))}
+                disabled={
+                  membuatPdf ||
+                  (!(bendahara && !baru) && (!hasil || !!galatHitung || !daftarLampiran.length))
+                }
                 className="mt-4 w-full inline-flex items-center justify-center gap-2 bg-brand hover:bg-navy disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-5 py-3 rounded-2xl font-bold text-sm shadow-md transition-all active:scale-95 cursor-pointer"
               >
                 {membuatPdf ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
@@ -949,6 +991,7 @@ export default function FormLangganan({ operator }) {
                 disabled={
                   !hasil ||
                   !!galatHitung ||
+                  !daftarLampiran.length ||
                   menyimpan ||
                   (admin && !bidang) ||
                   tersimpan?.status === "dibatalkan"

@@ -74,7 +74,11 @@ function untukPembayaran(h) {
     ? h.keperluan.replace(/^(untuk|dalam rangka)\s*/i, "")
     : "kebutuhan operasional perkantoran Biro Keuangan dan BMN";
   const bulan = bulanLayanan(h);
-  return `Biaya Langganan ${h.namaAplikasi} untuk ${untuk}${bulan ? ` bulan ${bulan}` : ""}, ${AKHIRAN}`;
+  const layanan = [h.namaAplikasi, h.paket]
+    .map((s) => String(s || "").trim())
+    .filter(Boolean)
+    .join(" ");
+  return `Biaya Langganan ${layanan} untuk ${untuk}${bulan ? ` bulan ${bulan}` : ""}, ${AKHIRAN}`;
 }
 
 function lebarIsi(doc) {

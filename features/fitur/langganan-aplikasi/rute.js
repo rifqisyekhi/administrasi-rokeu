@@ -106,7 +106,41 @@ function pecahAkunSpby(kodeLengkap, kegiatanInput, kodeInput) {
   };
 }
 
-function hitungLangganan(mentah, GalatKwitansi, pejabat) {
+// Penerima uang tetap (satu-satunya penanda tangan kwitansi langganan aplikasi).
+// Dapat ditimpa lewat .env bila diperlukan di lingkungan lain.
+const PENERIMA_TETAP_BAWAAN = {
+  nama: "Siti Nurhabibah. S.Pd.",
+  nip: "199509072025212016",
+  jabatan: "Penata Layanan Operasional",
+};
+
+function ambilPenerimaTetap() {
+  const nama = teks(process.env.KWITANSI_LANGGANAN_PENERIMA_NAMA, 200) || PENERIMA_TETAP_BAWAAN.nama;
+  const nip =
+    teks(process.env.KWITANSI_LANGGANAN_PENERIMA_NIP, 50).replace(/\s+/g, "") ||
+    PENERIMA_TETAP_BAWAAN.nip;
+  const jabatan =
+    teks(process.env.KWITANSI_LANGGANAN_PENERIMA_JABATAN, 200) || PENERIMA_TETAP_BAWAAN.jabatan;
+  return { nama, nip, jabatan };
+}
+
+function terapkanPenerimaTetap(isian, penerimaTetap) {
+  const dasar = isian && typeof isian === "object" ? isian : {};
+  return {
+    ...dasar,
+    penerima_nama: penerimaTetap.nama,
+    penerima_nip: penerimaTetap.nip,
+    penerima_jabatan: penerimaTetap.jabatan,
+  };
+}
+
+function hitungLangganan(
+  mentah,
+  GalatKwitansi,
+  pejabat,
+  penerimaTetap = ambilPenerimaTetap(),
+  { wajibLampiran = false } = {},
+) {
   const isian = mentah && typeof mentah === "object" ? mentah : {};
   const namaAplikasi = teks(isian.nama_aplikasi, 200);
   if (!namaAplikasi) throw new GalatKwitansi("Nama aplikasi atau layanan daring wajib diisi.");
@@ -129,10 +163,9 @@ function hitungLangganan(mentah, GalatKwitansi, pejabat) {
   const akun = akunDitemukan || { kode: kodeAkunLengkap, uraian: "Belanja Langganan Aplikasi" };
   const { kegiatanMak, kodeAkun } = pecahAkunSpby(akun.kode, isian.kegiatan_mak, isian.kode_akun);
 
-  const penerimaNama = teks(isian.penerima_nama, 200);
-  if (!penerimaNama) throw new GalatKwitansi("Nama pegawai penerima uang (penanda tangan kwitansi) wajib diisi.");
-  const penerimaNip = teks(isian.penerima_nip, 50).replace(/\s+/g, "");
-  const penerimaJabatan = teks(isian.penerima_jabatan, 200);
+  const penerimaNama = penerimaTetap.nama;
+  const penerimaNip = penerimaTetap.nip || "";
+  const penerimaJabatan = penerimaTetap.jabatan || "";
 
   const daftarRincian = Array.isArray(isian.rincian) && isian.rincian.length ? isian.rincian : [{}];
   if (daftarRincian.length > MAKS_RINCIAN) {
@@ -163,6 +196,9 @@ function hitungLangganan(mentah, GalatKwitansi, pejabat) {
 
   const jumlahLisensi = rincian.reduce((a, r) => a + r.volume, 0);
   const lampiran = periksaLampiran(isian.lampiran, GalatKwitansi);
+  if (wajibLampiran && !lampiran.length) {
+    throw new GalatKwitansi("Bukti / nota pembelian wajib diunggah minimal 1 berkas.");
+  }
 
   return {
     namaAplikasi,
@@ -263,14 +299,21 @@ function pasang(app, alat) {
       bidang: auth.BIDANG,
       maksLampiran: MAKS_LAMPIRAN,
       maksByteLampiran: MAKS_BYTE_LAMPIRAN,
+      penerimaTetap: ambilPenerimaTetap(),
     });
   });
 
   // Pratinjau perhitungan rincian biaya (tanpa lampiran & pejabat)
   app.post("/api/kwitansi/langganan-aplikasi/hitung", auth.wajibLogin, (req, res) => {
     try {
-      const isian = { ...isianDari(req.body), lampiran: undefined };
-      const { lampiran: _l, pejabat: _p, ...hasil } = hitungLangganan(isian, GalatKwitansi, pejabat);
+      const penerimaTetap = ambilPenerimaTetap();
+      const isian = { ...terapkanPenerimaTetap(isianDari(req.body), penerimaTetap), lampiran: undefined };
+      const { lampiran: _l, pejabat: _p, ...hasil } = hitungLangganan(
+        isian,
+        GalatKwitansi,
+        pejabat,
+        penerimaTetap,
+      );
       res.json(hasil);
     } catch (err) {
       balasGalat(res, err, "Gagal menghitung rincian langganan aplikasi");
@@ -282,7 +325,9 @@ function pasang(app, alat) {
   app.post("/api/kwitansi/langganan-aplikasi/pdf", auth.wajibLogin, auth.wajibPengubah, (req, res) => {
     let hitungan;
     try {
-      hitungan = hitungLangganan(isianDari(req.body), GalatKwitansi, pejabat);
+      const penerimaTetap = ambilPenerimaTetap();
+      const isian = terapkanPenerimaTetap(isianDari(req.body), penerimaTetap);
+      hitungan = hitungLangganan(isian, GalatKwitansi, pejabat, penerimaTetap, { wajibLampiran: true });
     } catch (err) {
       return balasGalat(res, err, "Gagal membuat pratinjau PDF langganan aplikasi");
     }
@@ -309,10 +354,11 @@ function pasang(app, alat) {
     async (req, res) => {
       try {
         const op = req.operator;
-        const isian = req.body?.isian || {};
+        const penerimaTetap = ambilPenerimaTetap();
+        const isian = terapkanPenerimaTetap(req.body?.isian || {}, penerimaTetap);
         const bidang = op.peran === "admin" ? String(req.body?.bidang || "") : op.bidang;
         if (!auth.BIDANG.includes(bidang)) throw new GalatKwitansi("Pilih bidang terlebih dahulu.");
-        const hitungan = hitungLangganan(isian, GalatKwitansi, pejabat);
+        const hitungan = hitungLangganan(isian, GalatKwitansi, pejabat, penerimaTetap, { wajibLampiran: true });
         res.status(201).json(await db.buat({ bidang, isian, hitungan, oleh: op.nama }));
       } catch (err) {
         balasGalat(res, err, "Gagal menyimpan langganan aplikasi");
@@ -342,8 +388,9 @@ function pasang(app, alat) {
         if (baris.status === "dibatalkan") {
           throw new GalatKwitansi("Langganan aplikasi yang dibatalkan tidak bisa diubah. Pulihkan dulu.");
         }
-        const isian = req.body?.isian || {};
-        const hitungan = hitungLangganan(isian, GalatKwitansi, pejabat);
+        const penerimaTetap = ambilPenerimaTetap();
+        const isian = terapkanPenerimaTetap(req.body?.isian || {}, penerimaTetap);
+        const hitungan = hitungLangganan(isian, GalatKwitansi, pejabat, penerimaTetap, { wajibLampiran: true });
         res.json(await db.ubah(baris.id, { isian, hitungan, oleh: req.operator.nama }));
       } catch (err) {
         balasGalat(res, err, "Gagal mengubah langganan aplikasi");
@@ -418,7 +465,8 @@ function pasang(app, alat) {
     try {
       const baris = await ambilMilik(req, res);
       if (!baris) return;
-      hitungan = hitungLangganan(baris.isian, GalatKwitansi, pejabat);
+      const penerimaTetap = ambilPenerimaTetap();
+      hitungan = hitungLangganan(baris.isian, GalatKwitansi, pejabat, penerimaTetap);
     } catch (err) {
       if (res.headersSent) return res.end();
       return balasGalat(res, err, "Gagal menyusun PDF langganan aplikasi");
