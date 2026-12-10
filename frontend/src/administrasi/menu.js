@@ -10,7 +10,7 @@
 // tersambung. Fitur baru: tambah folder + satu baris di bawah. nginx tidak
 // perlu diubah — :8005 sudah meneruskan semua /administrasi/....
 
-import { AppWindow, Coffee, Fuel, Plane, Printer, ScrollText } from "lucide-react";
+import { AppWindow, Coffee, FilePenLine, Fuel, MonitorCog, PackageOpen, Plane, Printer, ScrollText, Wrench } from "lucide-react";
 import { jalur } from "./jalur";
 import SuratTugas from "./fitur/surat-tugas";
 import PerjalananDinas from "./fitur/perjalanan-dinas";
@@ -18,6 +18,10 @@ import LanggananAplikasi from "./fitur/langganan-aplikasi";
 import Fotokopi from "./fitur/fotokopi";
 import BbmKepalaBiro from "./fitur/bbm-kepala-biro";
 import Konsumsi from "./fitur/konsumsi";
+import PeralatanKantor from "./fitur/peralatan-kantor";
+import ServisKendaraan from "./fitur/servis-kendaraan";
+import PemeliharaanKomputer from "./fitur/pemeliharaan-komputer";
+import SpbyManual from "./fitur/spby-manual";
 
 export const MENU_ADMINISTRASI = [
   {
@@ -63,4 +67,39 @@ export const MENU_ADMINISTRASI = [
     keterangan: "SPBY dan kwitansi pembelian konsumsi rapat/kegiatan.",
     Halaman: Konsumsi,
   },
+  {
+    slug: "peralatan-kantor",
+    label: "Peralatan Kantor",
+    Ikon: PackageOpen,
+    keterangan: "SPBY pembelian peralatan kantor, tanpa rincian barang.",
+    Halaman: PeralatanKantor,
+  },
+  {
+    slug: "servis-kendaraan",
+    label: "Servis Kendaraan",
+    Ikon: Wrench,
+    keterangan: "SPBY servis mobil dan motor dinas dari WhatsApp dan web.",
+    Halaman: ServisKendaraan,
+    // Operator bidang lain tidak melihat menu ini; admin dan bendahara tetap.
+    khususBidang: "TU",
+  },
+  {
+    slug: "pemeliharaan-komputer",
+    label: "Pemeliharaan Komputer",
+    Ikon: MonitorCog,
+    keterangan: "SPBY biaya pemeliharaan komputer, laptop, dan printer.",
+    Halaman: PemeliharaanKomputer,
+  },
+  {
+    slug: "spby-manual",
+    label: "SPBY Manual",
+    Ikon: FilePenLine,
+    pisah: true,
+    keterangan: "Satu SPBY yang semua isinya diketik sendiri.",
+    Halaman: SpbyManual,
+  },
 ].map((m) => ({ ...m, path: jalur(m.slug) }));
+
+// Menu yang tampil untuk akun ini. Penolakan sebenarnya ada di server.
+export const menuUntuk = (operator) =>
+  MENU_ADMINISTRASI.filter((m) => !m.khususBidang || operator.peran !== "operator" || operator.bidang === m.khususBidang);

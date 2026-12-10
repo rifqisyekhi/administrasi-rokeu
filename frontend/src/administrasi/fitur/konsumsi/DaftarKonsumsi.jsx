@@ -303,7 +303,7 @@ export default function DaftarKonsumsi({ operator }) {
               {operator?.peran === "operator" && (
                 <Link
                   to={jalur("konsumsi", "baru")}
-                  className="inline-flex items-center gap-2 bg-[#123B5D] hover:bg-[#0E2D47] text-white px-4 py-2.5 rounded-xl font-bold text-sm shadow-sm transition-all active:scale-95"
+                  className="inline-flex items-center gap-2 bg-brand text-white px-4 py-2.5 rounded-xl font-bold text-sm shadow-sm transition-all active:scale-95"
                 >
                   <Plus className="w-4 h-4 stroke-[2.5]" />
                   <span>Konsumsi baru</span>

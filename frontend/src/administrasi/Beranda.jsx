@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Loader2, Plus } from "lucide-react";
 import { apiKwitansi } from "../services/sesiKwitansi";
-import { MENU_ADMINISTRASI } from "./menu";
+import { menuUntuk } from "./menu";
 import { jalur } from "./jalur";
 import StatistikPerdin from "../StatistikPerdin";
 import PanelAnggaran from "./PanelAnggaran";
@@ -33,7 +33,7 @@ const tgl = (iso) => {
 const hariIni = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
 
 // Fitur yang sudah benar-benar berjalan (sisanya halaman "Segera hadir").
-const SUDAH_JADI = new Set(["surat-tugas", "perjalanan-dinas", "langganan-aplikasi", "fotokopi", "bbm-kepala-biro", "konsumsi"]);
+const SUDAH_JADI = new Set(["surat-tugas", "perjalanan-dinas", "langganan-aplikasi", "fotokopi", "bbm-kepala-biro", "konsumsi", "peralatan-kantor", "servis-kendaraan", "pemeliharaan-komputer", "spby-manual"]);
 
 function sapaan() {
   const jam = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", hour12: false }).format(new Date()));
@@ -86,7 +86,7 @@ export default function Beranda({ operator }) {
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 space-y-6">
         {/* Sambutan */}
-        <section className="rounded-3xl bg-gradient-to-br from-navy via-[#1e4d79] to-brand text-white p-6 sm:p-8 relative overflow-hidden">
+        <section className="rounded-3xl bg-gradient-to-br from-navy via-nav-hover to-brand text-white p-6 sm:p-8 relative overflow-hidden">
           <div className="absolute -top-16 -right-16 w-56 h-56 rounded-full bg-white/10 blur-2xl pointer-events-none" />
           <p className="text-sm text-white/80 font-semibold">{sapaan()},</p>
           <h2 className="text-2xl sm:text-3xl font-black tracking-tight mt-1">{namaDepan || "Pegawai"} 👋</h2>
@@ -151,7 +151,7 @@ export default function Beranda({ operator }) {
           <section>
             <h3 className="text-sm font-extrabold mb-3">Fitur</h3>
             <div className="grid sm:grid-cols-2 gap-3 sm:gap-4">
-              {MENU_ADMINISTRASI.map((m) => {
+              {menuUntuk(operator).map((m) => {
                 const jadi = SUDAH_JADI.has(m.slug);
                 return (
                   <Link

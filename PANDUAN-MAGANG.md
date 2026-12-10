@@ -38,6 +38,9 @@ hitungan, API, database, atau PDF.
   `rose` galat).
 - Samakan gaya dengan Dashboard: kartu `bg-white rounded-3xl border border-mist
   shadow-2xs p-5`, judul kecil `text-sm font-extrabold`, angka `tabular-nums`.
+- Font dan bentuk mengikuti GajiHub, sudah diatur di `index.css`. Jangan menulis
+  font atau warna hex sendiri (mis. `bg-[#123B5D]`); tombol utama cukup `bg-brand`.
+- Isi tabel otomatis rata tengah; kolom nama diberi kelas `col-nama`.
 - Harus rapi di **HP (lebar 375px)** dan layar laptop. Tidak boleh ada geser
   ke samping. Cek dengan DevTools (F12 → ikon HP).
 - Semua teks tampilan dalam **bahasa Indonesia**.

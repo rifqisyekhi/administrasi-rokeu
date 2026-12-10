@@ -126,7 +126,7 @@ export default function StatistikPerdin({ daftar, tahun, tampilBidang = true }) 
 // Palet kategori tervalidasi (dataviz: lolos uji buta warna antar-irisan
 // bersebelahan di permukaan putih). Warna mengikuti BIDANG, bukan urutan
 // besarnya, jadi saringan tidak mengecat ulang bidang yang tersisa.
-const WARNA = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300"];
+const WARNA = ["#2a5f93", "#58a6dd", "#8f5f13", "#2a9d8f", "#c0507e", "#7a5cc2"];
 const URUTAN_BIDANG = ["BMN", "PTUK", "TU", "AKLAP", "PA"];
 const warnaBidang = (b) => WARNA[URUTAN_BIDANG.indexOf(b) >= 0 ? URUTAN_BIDANG.indexOf(b) : WARNA.length - 1];
 

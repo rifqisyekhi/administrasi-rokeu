@@ -23,6 +23,9 @@ Panduan lengkap anak magang: `PANDUAN-MAGANG.md`.
 
 ## Gaya tampilan
 
+- Gaya mengikuti GajiHub (font Manrope). Font, warna, sudut, dan tombol utama
+  diatur di `frontend/src/index.css`; jangan menulis font atau warna hex sendiri.
+- Di tabel, isi sel otomatis rata tengah; kolom nama diberi kelas `col-nama`.
 - Warna dari `frontend/src/index.css`: `navy`, `brand`, `paper`, `mist`;
   status pakai `emerald` / `amber` / `rose` bawaan Tailwind.
 - Kartu: `bg-white rounded-3xl border border-mist shadow-2xs p-5`.
