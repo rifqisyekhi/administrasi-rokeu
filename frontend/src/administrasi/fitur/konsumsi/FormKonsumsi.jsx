@@ -1,17 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   RotateCcw,
-  Sparkles,
-  Plus,
-  Trash2,
   FileText,
   Save,
   CheckCircle2,
   AlertCircle,
   Loader2,
   ReceiptText,
+  ChevronDown,
 } from "lucide-react";
 import { apiTU } from "../../../services/ApiTU";
 import { apiKwitansi, bukaPdf } from "../../../services/sesiKwitansi";
@@ -23,10 +21,8 @@ import { jalur } from "../../jalur";
 //
 // Simpan & ubah hanya lewat API (Postgres); angka dihitung ulang server.
 // Penandatangan (PPK & bendahara) dari GET api/kwitansi/referensi → pejabat
-// (.env server), tidak diketik di form. localStorage hanya untuk draf form
-// BARU yang belum disimpan.
-
-const KUNCI_DRAF = "kwitansi-konsumsi-draf";
+// (.env server), tidak diketik di form. Form baru selalu mulai kosong
+// dengan status pajak bawaan bebas pajak (0%).
 
 const rupiah = (n) => "Rp " + Math.floor(Number(n) || 0).toLocaleString("id-ID");
 const hariIni = () => new Date().toISOString().slice(0, 10);
@@ -78,13 +74,27 @@ const SBM_KONSUMSI = {
 
 const DAFTAR_BIDANG = ["TU", "AKLAP", "PTUK", "BMN", "PA"];
 
-// 521119 sesuai contoh SPBY Konsumsi dari Tata Usaha.
-const DAFTAR_AKUN = [
-  "026.01.WA.2158.EBA.994.002.A.521119 — Belanja Barang Operasional Lainnya (Konsumsi Rapat)",
-  "026.01.WA.2158.EBA.994.002.A.521211 — Belanja Bahan (Konsumsi Rapat Biasa)",
-  "026.01.WA.2158.EBA.994.002.A.521219 — Belanja Bahan Lainnya",
-  "026.01.WA.2158.EBA.994.002.A.524111 — Belanja Perjalanan Dinas Paket Meeting",
+// Awalan dan 5 segmen kode anggaran (sesuai DIPA/POK Biro Keuangan & BMN).
+const AWALAN_AKUN = "026.01.WA.2158";
+const SEGMEN_AKUN = [
+  { kunci: "kro", pilihan: ["EBA", "EBC", "EBD"], bawaan: "EBA", petunjuk: "EBA / EBC / EBD" },
+  { kunci: "komponen", pilihan: ["994", "954", "955", "944"], bawaan: "994", petunjuk: "994 / 954 / 955 / 944" },
+  { kunci: "subkomponen", pilihan: ["002", "051", "022"], bawaan: "002", petunjuk: "002 / 051 / 022" },
+  { kunci: "sumber", pilihan: ["A", "ZA", "ZB"], bawaan: "A", petunjuk: "A / ZA / ZB" },
+  {
+    kunci: "akun",
+    pilihan: ["521119", "521211", "521219", "524111"],
+    bawaan: "521119",
+    petunjuk: "521119 / 521211 / 521219",
+  },
 ];
+const AKUN_BAWAAN = `${AWALAN_AKUN}.${SEGMEN_AKUN.map((s) => s.bawaan).join(".")}`;
+
+function pecahKodeAkun(raw) {
+  const kode = String(raw || AKUN_BAWAAN).split(" — ")[0].trim();
+  const bagian = kode.split(".");
+  return SEGMEN_AKUN.map((s, idx) => bagian[4 + idx] || s.bawaan);
+}
 
 const DAFTAR_PROVINSI = Object.keys(SBM_KONSUMSI);
 
@@ -95,33 +105,27 @@ const STATUS_PAJAK_OPTIONS = [
   { label: "Bebas Pajak / Tidak Dipungut (0%)", persen: 0 },
 ];
 
-const JENIS_KONSUMSI_OPTIONS = ["Makanan", "Snack", "Minuman"];
-
-const normalisasiJenis = (jenis) => {
-  if (jenis === "Snack" || jenis === "Kudapan") return "Snack";
-  if (jenis === "Minuman") return "Minuman";
-  return "Makanan";
-};
-
 const FORM_KOSONG = (bidangAwal = "") => ({
   bidang: bidangAwal,
-  akun: DAFTAR_AKUN[0],
+  akun: AKUN_BAWAAN,
   dalam_rangka: "",
-  tempat_kegiatan: "Ruang Rapat Rokeu, Gedung Kemnaker",
+  tempat_kegiatan: "",
   lokasi_provinsi: "D.K.I. Jakarta",
   dua_restoran: false,
   // Restoran 1 (Vendor Pertama)
   penyedia: "",
-  status_pajak: STATUS_PAJAK_OPTIONS[0].label,
-  persen_pph23: 2,
+  nominal: "",
+  status_pajak: STATUS_PAJAK_OPTIONS[2].label,
+  persen_pph23: 0,
   nomor_spby: "",
   ttd_penerima_nama: "",
   ttd_penerima_nip: "",
   ttd_penerima_bawah_tanggal: "",
   // Restoran 2 (Vendor Kedua)
   penyedia_2: "",
-  status_pajak_2: STATUS_PAJAK_OPTIONS[0].label,
-  persen_pph23_2: 2,
+  nominal_2: "",
+  status_pajak_2: STATUS_PAJAK_OPTIONS[2].label,
+  persen_pph23_2: 0,
   nomor_spby_2: "",
   ttd_penerima_nama_2: "",
   ttd_penerima_nip_2: "",
@@ -131,61 +135,159 @@ const FORM_KOSONG = (bidangAwal = "") => ({
   tanggal_spby: hariIni(),
   no_bku: "",
   no_bku_2: "",
-  items: [
-    {
-      jenis: "Makanan",
-      uraianMenu: "",
-      volume: 20,
-      satuan: "Pax",
-      hargaSatuan: 57000,
-      resto: 1,
-    },
-  ],
 });
 
-// Isian tersimpan (atau draf) → bentuk form. Baris lama memakai namaItem/porsi.
+// Isian tersimpan (atau draf) → bentuk form. Data lama yang masih menyimpan
+// rincian `items` otomatis dijumlahkan menjadi nominal langsung.
 const isianKeForm = (isian = {}, bidang = "") => {
   const dasar = FORM_KOSONG(bidang);
   const hasil = { ...dasar };
   for (const k of Object.keys(dasar)) {
-    if (k !== "items" && isian[k] !== undefined && isian[k] !== null) hasil[k] = isian[k];
+    if (isian[k] !== undefined && isian[k] !== null) hasil[k] = isian[k];
   }
   hasil.bidang = bidang;
   hasil.dalam_rangka = isian.dalam_rangka || isian.nama_kegiatan || "";
   hasil.dua_restoran = Boolean(isian.dua_restoran);
-  if (Array.isArray(isian.items) && isian.items.length) {
-    hasil.items = isian.items.map((it) => ({
-      jenis: normalisasiJenis(it.jenis),
-      uraianMenu: it.uraianMenu || it.namaItem || "",
-      volume: Number(it.volume ?? it.porsi) || 0,
-      satuan: it.satuan || "Pax",
-      hargaSatuan: Number(it.hargaSatuan ?? it.harga_satuan) || 0,
-      resto: Number(it.resto) === 2 ? 2 : 1,
-    }));
+
+  const itemsLama = Array.isArray(isian.items) ? isian.items : [];
+  if ((hasil.nominal === "" || hasil.nominal === undefined) && itemsLama.length) {
+    const sub1 = itemsLama
+      .filter((it) => !hasil.dua_restoran || Number(it.resto) !== 2)
+      .reduce(
+        (acc, it) =>
+          acc + (Number(it.volume ?? it.porsi) || 0) * (Number(it.hargaSatuan ?? it.harga_satuan) || 0),
+        0,
+      );
+    hasil.nominal = sub1 > 0 ? String(Math.round(sub1)) : "";
+  } else if (hasil.nominal !== "" && hasil.nominal !== undefined) {
+    const n1 = Math.max(0, Math.round(Number(hasil.nominal) || 0));
+    hasil.nominal = n1 > 0 ? String(n1) : "";
   }
+
+  if ((hasil.nominal_2 === "" || hasil.nominal_2 === undefined) && hasil.dua_restoran && itemsLama.length) {
+    const sub2 = itemsLama
+      .filter((it) => Number(it.resto) === 2)
+      .reduce(
+        (acc, it) =>
+          acc + (Number(it.volume ?? it.porsi) || 0) * (Number(it.hargaSatuan ?? it.harga_satuan) || 0),
+        0,
+      );
+    hasil.nominal_2 = sub2 > 0 ? String(Math.round(sub2)) : "";
+  } else if (hasil.nominal_2 !== "" && hasil.nominal_2 !== undefined) {
+    const n2 = Math.max(0, Math.round(Number(hasil.nominal_2) || 0));
+    hasil.nominal_2 = n2 > 0 ? String(n2) : "";
+  }
+
   return hasil;
 };
 
-function bacaDraf(bidang) {
-  try {
-    const d = JSON.parse(localStorage.getItem(KUNCI_DRAF) || "null");
-    if (d && typeof d === "object") return isianKeForm(d, bidang || d.bidang || "");
-  } catch {
-    // draf rusak atau storage diblokir — mulai dari form kosong
-  }
-  return FORM_KOSONG(bidang);
-}
-
-function hapusDraf() {
-  try {
-    localStorage.removeItem(KUNCI_DRAF);
-  } catch {
-    // abaikan
-  }
-}
-
 const kelasInput =
   "w-full px-3.5 py-2.5 rounded-xl bg-white border border-mist focus:border-brand focus:ring-4 focus:ring-brand/10 outline-none text-sm font-medium transition-all disabled:bg-slate-50 disabled:text-slate-500";
+
+function InputSegmenAkun({ value, onChange, pilihan = [], petunjuk }) {
+  const [terbuka, setTerbuka] = useState(false);
+  const wadahRef = useRef(null);
+
+  useEffect(() => {
+    const tutupLuar = (e) => {
+      if (wadahRef.current && !wadahRef.current.contains(e.target)) setTerbuka(false);
+    };
+    document.addEventListener("mousedown", tutupLuar);
+    return () => document.removeEventListener("mousedown", tutupLuar);
+  }, []);
+
+  return (
+    <div ref={wadahRef} className="min-w-0">
+      <div className="relative">
+        <input
+          className={kelasInput + " pr-7 font-mono text-sm font-semibold"}
+          value={value}
+          onFocus={() => setTerbuka(true)}
+          onChange={(e) => onChange(e.target.value.trim().toUpperCase())}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setTerbuka(false);
+          }}
+        />
+        <button
+          type="button"
+          tabIndex={-1}
+          onClick={() => setTerbuka((v) => !v)}
+          className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-navy cursor-pointer"
+        >
+          <ChevronDown className={`w-3.5 h-3.5 transition-transform ${terbuka ? "rotate-180" : ""}`} />
+        </button>
+
+        {terbuka && pilihan.length > 0 && (
+          <ul className="absolute left-0 right-0 z-40 mt-1 max-h-48 overflow-y-auto rounded-xl bg-white border border-mist shadow-lg py-1 divide-y divide-mist/40">
+            {pilihan.map((opsi) => (
+              <li key={opsi}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChange(opsi);
+                    setTerbuka(false);
+                  }}
+                  className={`w-full text-left px-3 py-1.5 text-xs font-mono font-bold transition-colors cursor-pointer ${
+                    value === opsi ? "bg-brand/10 text-brand" : "bg-white hover:bg-paper text-navy"
+                  }`}
+                >
+                  {opsi}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <p className="text-[11px] text-slate-400 mt-1 text-center truncate">{petunjuk}</p>
+    </div>
+  );
+}
+
+function InputAkunAnggaran({ value, onChange }) {
+  const segmen = useMemo(() => pecahKodeAkun(value), [value]);
+  const kodeLengkap = `${AWALAN_AKUN}.${segmen.join(".")}`;
+
+  const ubahSegmen = (idx, nilaiBaru) => {
+    const salinan = [...segmen];
+    salinan[idx] = nilaiBaru || SEGMEN_AKUN[idx].bawaan;
+    onChange(`${AWALAN_AKUN}.${salinan.join(".")}`);
+  };
+
+  return (
+    <div className="rounded-2xl border border-mist bg-white p-4 space-y-3">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div>
+          <label className="block text-xs font-bold text-slate-700">Akun</label>
+          <p className="text-[11px] text-slate-400 mt-0.5">
+            Pilih dari daftar atau ketik langsung sesuai kode anggaran
+          </p>
+        </div>
+        <span className="inline-flex items-center px-3 py-1 rounded-xl bg-slate-50 border border-mist text-xs font-mono font-bold text-slate-600 shrink-0 self-start sm:self-auto">
+          Awalan: {AWALAN_AKUN}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+        {SEGMEN_AKUN.map((s, idx) => (
+          <InputSegmenAkun
+            key={s.kunci}
+            value={segmen[idx]}
+            pilihan={s.pilihan}
+            petunjuk={s.petunjuk}
+            onChange={(v) => ubahSegmen(idx, v)}
+          />
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <span className="text-xs font-medium text-slate-500">Kode lengkap:</span>
+        <span className="px-2.5 py-1 rounded-lg bg-slate-50 border border-mist font-mono text-xs font-bold text-navy">
+          {kodeLengkap}
+        </span>
+      </div>
+    </div>
+  );
+}
 
 export default function FormKonsumsi({ operator }) {
   const { id } = useParams();
@@ -195,7 +297,7 @@ export default function FormKonsumsi({ operator }) {
   const bendahara = operator?.peran === "bendahara";
   const bidangTetap = operator?.peran === "operator" ? operator?.bidang || "" : "";
 
-  const [form, setForm] = useState(() => (baru ? bacaDraf(bidangTetap) : FORM_KOSONG(bidangTetap)));
+  const [form, setForm] = useState(() => FORM_KOSONG(bidangTetap));
   const [pejabat, setPejabat] = useState(null);
   const [statusTersimpan, setStatusTersimpan] = useState("");
   const [memuat, setMemuat] = useState(!baru);
@@ -237,38 +339,20 @@ export default function FormKonsumsi({ operator }) {
     };
   }, [id, baru]);
 
-  // Simpan draf setiap isian berubah (hanya form baru yang belum disimpan).
-  useEffect(() => {
-    if (!baru || bendahara) return;
-    try {
-      localStorage.setItem(KUNCI_DRAF, JSON.stringify(form));
-    } catch {
-      // storage tidak tersedia — draf tidak diingat, form tetap jalan
-    }
-  }, [form, baru, bendahara]);
-
   // Pratinjau angka di layar. Angka resmi dihitung ulang server saat simpan/PDF.
   const hitungan = useMemo(() => {
-    const sbm = SBM_KONSUMSI[form.lokasi_provinsi] || SBM_KONSUMSI["D.K.I. Jakarta"];
-    const items = form.items || [];
     const bulat = (v) => Math.max(0, Math.round(Number(v) || 0));
-    const totalPorsi = items.reduce((acc, it) => acc + bulat(it.volume), 0);
-
     const duaResto = Boolean(form.dua_restoran);
-    const itemsResto1 = duaResto ? items.filter((it) => (it.resto ?? 1) === 1) : items;
-    const itemsResto2 = duaResto ? items.filter((it) => it.resto === 2) : [];
 
-    const susun = (daftarItem, persen) => {
-      const subtotal = daftarItem.reduce((acc, it) => acc + bulat(it.volume) * bulat(it.hargaSatuan), 0);
+    const susun = (nominalMentah, persen) => {
+      const subtotal = bulat(nominalMentah);
       const pph = Math.round((subtotal * persen) / 100);
-      return { items: daftarItem, subtotal, pph, netto: subtotal - pph, persenPph: persen };
+      return { subtotal, pph, netto: subtotal - pph, persenPph: persen };
     };
-    const resto1 = susun(itemsResto1, Number(form.persen_pph23) || 0);
-    const resto2 = susun(itemsResto2, Number(form.persen_pph23_2) || 0);
+    const resto1 = susun(form.nominal, Number(form.persen_pph23) || 0);
+    const resto2 = duaResto ? susun(form.nominal_2, Number(form.persen_pph23_2) || 0) : { subtotal: 0, pph: 0, netto: 0, persenPph: 0 };
 
     return {
-      sbm,
-      totalPorsi,
       subtotalBruto: resto1.subtotal + resto2.subtotal,
       potonganPajak: resto1.pph + resto2.pph,
       bersihDibayarkan: resto1.netto + resto2.netto,
@@ -276,107 +360,17 @@ export default function FormKonsumsi({ operator }) {
       resto1,
       resto2,
     };
-  }, [form.items, form.lokasi_provinsi, form.persen_pph23, form.persen_pph23_2, form.dua_restoran]);
+  }, [form.nominal, form.nominal_2, form.persen_pph23, form.persen_pph23_2, form.dua_restoran]);
 
   // Handler ubah field form
   const setField = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
   };
 
-  // Handler ubah status pajak (persen hanya dari pilihan terbatas)
-  const ubahStatusPajak = (labelPajak, targetResto = 1) => {
-    const opsi = STATUS_PAJAK_OPTIONS.find((o) => o.label === labelPajak) || STATUS_PAJAK_OPTIONS[0];
-    if (targetResto === 2) {
-      setForm((prev) => ({ ...prev, status_pajak_2: opsi.label, persen_pph23_2: opsi.persen }));
-    } else {
-      setForm((prev) => ({ ...prev, status_pajak: opsi.label, persen_pph23: opsi.persen }));
-    }
-  };
-
-  // Handler ubah item konsumsi
-  const updateItem = (index, field, value) => {
-    setForm((prev) => {
-      const itemsBaru = [...prev.items];
-      itemsBaru[index] = { ...itemsBaru[index], [field]: value };
-
-      // Bila ganti jenis konsumsi (Makanan / Snack / Minuman), sesuaikan default harga sesuai batas SBM provinsi
-      if (field === "jenis") {
-        const sbm = SBM_KONSUMSI[prev.lokasi_provinsi] || SBM_KONSUMSI["D.K.I. Jakarta"];
-        const batas = value === "Makanan" ? sbm.makanan : sbm.kudapan;
-        itemsBaru[index].hargaSatuan = batas;
-      }
-
-      return { ...prev, items: itemsBaru };
-    });
-  };
-
-  // Tambah 1 item kosong
-  const tambahItem = (restoPilihan = 1) => {
-    const sbm = SBM_KONSUMSI[form.lokasi_provinsi] || SBM_KONSUMSI["D.K.I. Jakarta"];
-    setForm((prev) => ({
-      ...prev,
-      items: [
-        ...prev.items,
-        {
-          jenis: "Snack",
-          uraianMenu: "",
-          volume: prev.items[0]?.volume || 20,
-          satuan: "Pax",
-          hargaSatuan: sbm.kudapan,
-          resto: restoPilihan,
-        },
-      ],
-    }));
-  };
-
-  // Tombol "Paket Standar (Makan + Snack)"
-  const tambahPaketStandar = () => {
-    const sbm = SBM_KONSUMSI[form.lokasi_provinsi] || SBM_KONSUMSI["D.K.I. Jakarta"];
-    const vol = form.items[0]?.volume || 20;
-    setForm((prev) => ({
-      ...prev,
-      items: [
-        {
-          jenis: "Makanan",
-          uraianMenu: "Nasi Box Lengkap / Prasmanan",
-          volume: vol,
-          satuan: "Pax",
-          hargaSatuan: sbm.makanan,
-          resto: 1,
-        },
-        {
-          jenis: "Snack",
-          uraianMenu: "Snack Box (3 Macam Kue + Air Mineral)",
-          volume: vol,
-          satuan: "Pax",
-          hargaSatuan: sbm.kudapan,
-          resto: prev.dua_restoran ? 2 : 1,
-        },
-      ],
-    }));
-    kabari(
-      form.dua_restoran
-        ? "Paket standar diterapkan (Makan -> Resto 1, Snack -> Resto 2)"
-        : "Paket standar Makan & Snack diterapkan"
-    );
-  };
-
-  const hapusItem = (index) => {
-    if (form.items.length <= 1) {
-      kabari("Minimal harus ada satu item konsumsi", "error");
-      return;
-    }
-    setForm((prev) => ({
-      ...prev,
-      items: prev.items.filter((_, i) => i !== index),
-    }));
-  };
-
-  // Tombol "Kosongkan"
+  // Kembalikan form ke isian default
   const kosongkanForm = () => {
     setForm(FORM_KOSONG(bidangTetap || (baru ? "" : form.bidang)));
-    if (baru) hapusDraf();
-    kabari("Form dikosongkan");
+    kabari("Form dikosongkan ke isian default");
   };
 
   // Isian yang dikirim ke server (tanpa angka hasil hitung — server menghitung sendiri)
@@ -385,12 +379,9 @@ export default function FormKonsumsi({ operator }) {
     delete isian.bidang;
     return {
       ...isian,
-      items: form.items.map((it) => ({
-        ...it,
-        volume: Number(it.volume) || 0,
-        hargaSatuan: Number(it.hargaSatuan) || 0,
-        resto: Number(it.resto) === 2 ? 2 : 1,
-      })),
+      nominal: Number(form.nominal) || 0,
+      nominal_2: form.dua_restoran ? Number(form.nominal_2) || 0 : 0,
+      items: [],
     };
   };
 
@@ -414,13 +405,23 @@ export default function FormKonsumsi({ operator }) {
       kabari("Nama Restoran 2 wajib diisi saat opsi 2 Restoran aktif", "error");
       return;
     }
+    if ((Number(form.nominal) || 0) <= 0) {
+      kabari(
+        form.dua_restoran ? "Nominal konsumsi Restoran 1 wajib diisi" : "Nominal konsumsi wajib diisi",
+        "error",
+      );
+      return;
+    }
+    if (form.dua_restoran && (Number(form.nominal_2) || 0) <= 0) {
+      kabari("Nominal konsumsi Restoran 2 wajib diisi", "error");
+      return;
+    }
 
     setMenyimpan(true);
     try {
       const isian = siapkanIsian();
       if (baru) {
         await apiKwitansi({ url: "api/kwitansi/konsumsi", method: "POST", body: { isian, bidang: form.bidang } });
-        hapusDraf();
       } else {
         await apiKwitansi({ url: `api/kwitansi/konsumsi/${id}`, method: "PUT", body: { isian } });
       }
@@ -483,7 +484,7 @@ export default function FormKonsumsi({ operator }) {
                   {baru ? "Konsumsi Baru" : "Ubah Konsumsi"}
                 </h1>
                 <p className="text-xs text-slate-500 font-medium truncate mt-0.5">
-                  Tarif PMK 32 Tahun 2025 (SBM TA 2026)
+                  SPBY & Kwitansi Konsumsi Rapat
                 </p>
               </div>
             </div>
@@ -549,20 +550,10 @@ export default function FormKonsumsi({ operator }) {
                   </div>
 
                   {/* Akun */}
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">Akun</label>
-                    <select
-                      className={kelasInput}
-                      value={form.akun}
-                      onChange={(e) => setField("akun", e.target.value)}
-                    >
-                      {DAFTAR_AKUN.map((a) => (
-                        <option key={a} value={a}>
-                          {a}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <InputAkunAnggaran
+                    value={form.akun}
+                    onChange={(v) => setField("akun", v)}
+                  />
 
                   {/* Dalam rangka */}
                   <div>
@@ -625,20 +616,7 @@ export default function FormKonsumsi({ operator }) {
                     </div>
                     <button
                       type="button"
-                      onClick={() => {
-                        const aktifkan = !form.dua_restoran;
-                        setField("dua_restoran", aktifkan);
-                        if (aktifkan && form.items.length > 1 && !form.items.some((it) => it.resto === 2)) {
-                          setForm((prev) => ({
-                            ...prev,
-                            dua_restoran: true,
-                            items: prev.items.map((it, idx) => ({
-                              ...it,
-                              resto: it.jenis !== "Makanan" || idx > 0 ? 2 : 1,
-                            })),
-                          }));
-                        }
-                      }}
+                      onClick={() => setField("dua_restoran", !form.dua_restoran)}
                       className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${form.dua_restoran ? "bg-brand" : "bg-slate-300"}`}
                       title="Klik untuk mengaktifkan / menonaktifkan 2 restoran"
                     >
@@ -649,36 +627,18 @@ export default function FormKonsumsi({ operator }) {
                   {/* KONDISI 1: 1 RESTORAN (TAMPILAN TUNGGAL) */}
                   {!form.dua_restoran && (
                     <>
-                      {/* Penyedia & Status NPWP/PKP */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                        <div>
-                          <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                            Penyedia / Rekanan Katering <span className="text-rose-500">*</span>
-                          </label>
-                          <input
-                            className={kelasInput}
-                            placeholder="Contoh: RM. Sederhana / Dapur Nusantara"
-                            value={form.penyedia}
-                            onChange={(e) => setField("penyedia", e.target.value)}
-                            required
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                            Status NPWP / PKP Rekanan
-                          </label>
-                          <select
-                            className={kelasInput}
-                            value={form.status_pajak}
-                            onChange={(e) => ubahStatusPajak(e.target.value, 1)}
-                          >
-                            {STATUS_PAJAK_OPTIONS.map((o) => (
-                              <option key={o.label} value={o.label}>
-                                {o.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
+                      {/* Penyedia */}
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Penyedia / Rekanan Katering <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                          className={kelasInput}
+                          placeholder="Contoh: RM. Sederhana / Dapur Nusantara"
+                          value={form.penyedia}
+                          onChange={(e) => setField("penyedia", e.target.value)}
+                          required
+                        />
                       </div>
 
                       {/* Nomor SPBY & No. BKU */}
@@ -748,35 +708,17 @@ export default function FormKonsumsi({ operator }) {
                           </span>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                          <div>
-                            <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                              Nama Restoran 1 <span className="text-rose-500">*</span>
-                            </label>
-                            <input
-                              className={kelasInput}
-                              placeholder="Contoh: RM. Sederhana Masakan Padang"
-                              value={form.penyedia}
-                              onChange={(e) => setField("penyedia", e.target.value)}
-                              required
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                              Status NPWP / PKP Restoran 1
-                            </label>
-                            <select
-                              className={kelasInput}
-                              value={form.status_pajak}
-                              onChange={(e) => ubahStatusPajak(e.target.value, 1)}
-                            >
-                              {STATUS_PAJAK_OPTIONS.map((o) => (
-                                <option key={o.label} value={o.label}>
-                                  {o.label}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                            Nama Restoran 1 <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            className={kelasInput}
+                            placeholder="Contoh: RM. Sederhana Masakan Padang"
+                            value={form.penyedia}
+                            onChange={(e) => setField("penyedia", e.target.value)}
+                            required
+                          />
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -836,35 +778,17 @@ export default function FormKonsumsi({ operator }) {
                           </span>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                          <div>
-                            <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                              Nama Restoran 2 <span className="text-rose-500">*</span>
-                            </label>
-                            <input
-                              className={kelasInput}
-                              placeholder="Contoh: Toko Bakery & Snack Prima"
-                              value={form.penyedia_2}
-                              onChange={(e) => setField("penyedia_2", e.target.value)}
-                              required
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                              Status NPWP / PKP Restoran 2
-                            </label>
-                            <select
-                              className={kelasInput}
-                              value={form.status_pajak_2}
-                              onChange={(e) => ubahStatusPajak(e.target.value, 2)}
-                            >
-                              {STATUS_PAJAK_OPTIONS.map((o) => (
-                                <option key={o.label} value={o.label}>
-                                  {o.label}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                            Nama Restoran 2 <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            className={kelasInput}
+                            placeholder="Contoh: Toko Bakery & Snack Prima"
+                            value={form.penyedia_2}
+                            onChange={(e) => setField("penyedia_2", e.target.value)}
+                            required
+                          />
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -956,205 +880,75 @@ export default function FormKonsumsi({ operator }) {
                 </div>
               </div>
 
-              {/* CARD 2: ITEM KONSUMSI (N) */}
+              {/* CARD 2: NOMINAL KONSUMSI */}
               <div className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-mist pb-3">
-                  <h2 className="text-sm font-bold text-navy">Item Konsumsi ({form.items.length})</h2>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={tambahPaketStandar}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100 text-xs font-bold transition-all cursor-pointer"
-                    >
-                      <Sparkles className="w-3.5 h-3.5 text-sky-600" />
-                      <span>Paket Standar (Makan + Snack)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => tambahItem(1)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-brand hover:bg-navy text-white text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Tambah item</span>
-                    </button>
-                  </div>
+                <div className="flex items-center justify-between border-b border-mist pb-3">
+                  <h2 className="text-sm font-bold text-navy">Nominal Konsumsi</h2>
                 </div>
 
-                <div className="space-y-4 pt-1">
-                  {form.items.map((it, idx) => {
-                    const batasMaks =
-                      it.jenis === "Makanan" ? hitungan.sbm.makanan : hitungan.sbm.kudapan;
-                    const hargaValid = Number(it.hargaSatuan) <= batasMaks;
-                    const subtotalItem = (Number(it.volume) || 0) * (Number(it.hargaSatuan) || 0);
-
-                    return (
-                      <div
-                        key={idx}
-                        className="rounded-2xl border border-mist p-4 sm:p-5 bg-white space-y-3.5 shadow-2xs"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-black text-brand tracking-wider uppercase">
-                            ITEM KONSUMSI {idx + 1}
-                          </span>
-                          {form.items.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => hapusItem(idx)}
-                              className="text-slate-400 hover:text-rose-600 p-1 rounded-lg transition-colors cursor-pointer"
-                              title="Hapus Item"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )}
-                        </div>
-
-                        {/* Pilihan Restoran untuk Item ini bila 2 Restoran Aktif */}
-                        {form.dua_restoran && (
-                          <div className="flex flex-col sm:flex-row sm:items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-mist">
-                            <span className="text-[11px] font-bold text-slate-600 shrink-0">
-                              Dipesan dari:
-                            </span>
-                            <div className="flex items-center gap-2 flex-1">
-                              <button
-                                type="button"
-                                onClick={() => updateItem(idx, "resto", 1)}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                                  (it.resto ?? 1) === 1
-                                    ? "bg-brand text-white shadow-xs"
-                                    : "bg-white text-slate-600 border border-mist hover:bg-slate-100"
-                                }`}
-                              >
-                                Restoran 1: {form.penyedia || "Vendor 1"}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => updateItem(idx, "resto", 2)}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                                  it.resto === 2
-                                    ? "bg-purple-700 text-white shadow-xs"
-                                    : "bg-white text-slate-600 border border-mist hover:bg-slate-100"
-                                }`}
-                              >
-                                Restoran 2: {form.penyedia_2 || "Vendor 2"}
-                              </button>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Row 1: Jenis Konsumsi & Uraian Menu */}
-                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
-                          <div className="sm:col-span-4">
-                            <label className="block text-[11px] font-bold text-slate-600 mb-1.5">
-                              Jenis Konsumsi (SBM)
-                            </label>
-                            <select
-                              className={kelasInput}
-                              value={normalisasiJenis(it.jenis)}
-                              onChange={(e) => updateItem(idx, "jenis", e.target.value)}
-                            >
-                              {JENIS_KONSUMSI_OPTIONS.map((j) => (
-                                <option key={j} value={j}>
-                                  {j}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                          <div className="sm:col-span-8">
-                            <label className="block text-[11px] font-bold text-slate-600 mb-1.5">
-                              Uraian Menu / Paket <span className="text-rose-500">*</span>
-                            </label>
-                            <input
-                              className={kelasInput}
-                              placeholder={
-                                it.jenis === "Minuman"
-                                  ? "Ketik nama minuman, misal: Kopi / Teh / Air Mineral"
-                                  : it.jenis === "Snack"
-                                    ? "Ketik nama snack, misal: Snack Box (3 Macam Kue + Air Mineral)"
-                                    : "Ketik nama menu, misal: Nasi Box Ayam Bakar Komplit"
-                              }
-                              value={it.uraianMenu}
-                              onChange={(e) => updateItem(idx, "uraianMenu", e.target.value)}
-                            />
-                            <p className="text-[11px] text-slate-400 mt-1">
-                              Pilih saran menu atau ketik sesuai faktur penyedia
-                            </p>
-                          </div>
-                        </div>
-
-                        {/* Row 2: Volume, Satuan, Harga Satuan, Jumlah Harga */}
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-                          <div>
-                            <label className="block text-[11px] font-bold text-slate-600 mb-1.5">Volume</label>
-                            <input
-                              type="number"
-                              min="1"
-                              className={kelasInput + " tabular-nums"}
-                              value={it.volume}
-                              onChange={(e) => updateItem(idx, "volume", Number(e.target.value) || 0)}
-                            />
-                          </div>
-
-                          <div>
-                            <label className="block text-[11px] font-bold text-slate-600 mb-1.5">Satuan</label>
-                            <select
-                              className={kelasInput}
-                              value={it.satuan}
-                              onChange={(e) => updateItem(idx, "satuan", e.target.value)}
-                            >
-                              <option value="Pax">Pax</option>
-                              <option value="Porsi">Porsi</option>
-                              <option value="Kotak">Kotak</option>
-                              <option value="Box">Box</option>
-                              <option value="Paket">Paket</option>
-                              <option value="Cup">Cup</option>
-                              <option value="Gelas">Gelas</option>
-                              <option value="Botol">Botol</option>
-                              <option value="Dus">Dus</option>
-                            </select>
-                          </div>
-
-                          <div>
-                            <label className="block text-[11px] font-bold text-slate-600 mb-1.5">
-                              Harga Satuan (Rp)
-                            </label>
-                            <input
-                              type="number"
-                              step="500"
-                              className={kelasInput + " tabular-nums"}
-                              value={it.hargaSatuan}
-                              onChange={(e) => updateItem(idx, "hargaSatuan", Number(e.target.value) || 0)}
-                            />
-                            <p className="text-[11px] text-slate-400 mt-1">
-                              Batas maks: {rupiah(batasMaks)}
-                            </p>
-                          </div>
-
-                          <div>
-                            <label className="block text-[11px] font-bold text-slate-600 mb-1.5">
-                              Jumlah Harga
-                            </label>
-                            <div className="py-2.5 px-3.5 rounded-xl bg-slate-50 border border-mist font-bold text-navy text-sm tabular-nums truncate">
-                              {rupiah(subtotalItem)}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* SBM Validasi Status */}
-                        <div className="pt-1">
-                          {hargaValid ? (
-                            <p className="text-xs font-semibold text-emerald-700 flex items-center gap-1.5">
-                              <span>✓</span> Sesuai batas tertinggi PMK 32/2025 ({form.lokasi_provinsi}: maks. {rupiah(batasMaks)}/{it.satuan.toLowerCase()})
-                            </p>
-                          ) : (
-                            <p className="text-xs font-semibold text-rose-600 flex items-center gap-1.5">
-                              <span>⚠️</span> Melebihi batas tertinggi PMK 32/2025 ({form.lokasi_provinsi}: maks. {rupiah(batasMaks)}/{it.satuan.toLowerCase()})
-                            </p>
-                          )}
-                        </div>
+                {form.dua_restoran ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Nominal Restoran 1 ({form.penyedia || "Vendor 1"}) <span className="text-rose-500">*</span>
+                      </label>
+                      <div className="relative">
+                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">
+                          Rp
+                        </span>
+                        <input
+                          inputMode="numeric"
+                          className={kelasInput + " pl-10 tabular-nums"}
+                          placeholder="0"
+                          value={form.nominal === "" ? "" : Number(form.nominal).toLocaleString("id-ID")}
+                          onChange={(e) => setField("nominal", e.target.value.replace(/[^\d]/g, ""))}
+                          required
+                        />
                       </div>
-                    );
-                  })}
-                </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Nominal Restoran 2 ({form.penyedia_2 || "Vendor 2"}) <span className="text-rose-500">*</span>
+                      </label>
+                      <div className="relative">
+                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">
+                          Rp
+                        </span>
+                        <input
+                          inputMode="numeric"
+                          className={kelasInput + " pl-10 tabular-nums"}
+                          placeholder="0"
+                          value={form.nominal_2 === "" ? "" : Number(form.nominal_2).toLocaleString("id-ID")}
+                          onChange={(e) => setField("nominal_2", e.target.value.replace(/[^\d]/g, ""))}
+                          required
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="pt-1">
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      Nominal Tagihan Konsumsi (Rp) <span className="text-rose-500">*</span>
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">
+                        Rp
+                      </span>
+                      <input
+                        inputMode="numeric"
+                        className={kelasInput + " pl-10 text-base font-bold tabular-nums"}
+                        placeholder="Contoh: 480.000"
+                        value={form.nominal === "" ? "" : Number(form.nominal).toLocaleString("id-ID")}
+                        onChange={(e) => setField("nominal", e.target.value.replace(/[^\d]/g, ""))}
+                        required
+                      />
+                    </div>
+                    <p className="text-[11px] text-slate-400 mt-1.5">
+                      Masukkan langsung total nominal sesuai kuitansi/faktur penyedia.
+                    </p>
+                  </div>
+                )}
               </div>
             </fieldset>
 
@@ -1177,103 +971,58 @@ export default function FormKonsumsi({ operator }) {
                   </div>
                 )}
 
-                {/* Ringkasan Lokasi, Porsi, Subtotal */}
+                {/* Ringkasan Lokasi & Nominal */}
                 <div className="space-y-2.5 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="text-slate-500">Lokasi Provinsi</span>
                     <span className="font-bold text-navy">{form.lokasi_provinsi}</span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-500">Total Porsi (Orang/Kali)</span>
-                    <span className="font-bold text-navy">{hitungan.totalPorsi} porsi</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-500">Subtotal Bruto</span>
+                    <span className="text-slate-500">Subtotal</span>
                     <span className="font-bold text-navy text-sm tabular-nums">
                       {rupiah(hitungan.subtotalBruto)}
                     </span>
                   </div>
                 </div>
 
-                <hr className="border-mist" />
-
                 {/* KONDISI 2 RESTORAN: BREAKDOWN PER RESTORAN */}
-                {form.dua_restoran ? (
-                  <div className="space-y-3">
-                    <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                      Breakdown Realisasi 2 Restoran
-                    </p>
+                {form.dua_restoran && (
+                  <>
+                    <hr className="border-mist" />
+                    <div className="space-y-3">
+                      <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                        Breakdown Realisasi 2 Restoran
+                      </p>
 
-                    {/* Resto 1 */}
-                    <div className="p-3 rounded-xl bg-brand/5 border border-brand/20 space-y-1.5 text-xs">
-                      <div className="flex justify-between items-center font-bold text-brand">
-                        <span className="truncate">1. {form.penyedia || "Restoran 1"}</span>
-                        <span className="tabular-nums">{rupiah(hitungan.resto1.subtotal)}</span>
+                      {/* Resto 1 */}
+                      <div className="p-3 rounded-xl bg-brand/5 border border-brand/20 text-xs">
+                        <div className="flex justify-between items-center font-bold text-brand">
+                          <span className="truncate">1. {form.penyedia || "Restoran 1"}</span>
+                          <span className="tabular-nums">{rupiah(hitungan.resto1.subtotal)}</span>
+                        </div>
                       </div>
-                      <div className="flex justify-between text-[11px] text-slate-500">
-                        <span>PPh 23 ({hitungan.resto1.persenPph}%)</span>
-                        <span className="text-rose-600 tabular-nums">- {rupiah(hitungan.resto1.pph)}</span>
+
+                      {/* Resto 2 */}
+                      <div className="p-3 rounded-xl bg-purple-50/50 border border-purple-200 text-xs">
+                        <div className="flex justify-between items-center font-bold text-purple-700">
+                          <span className="truncate">2. {form.penyedia_2 || "Restoran 2"}</span>
+                          <span className="tabular-nums">{rupiah(hitungan.resto2.subtotal)}</span>
+                        </div>
                       </div>
-                      <div className="flex justify-between text-[11px] font-bold text-emerald-700 pt-1 border-t border-brand/10">
-                        <span>Netto Resto 1</span>
-                        <span className="tabular-nums">{rupiah(hitungan.resto1.netto)}</span>
+
+                      <div className="text-[11px] text-blue-700 font-semibold bg-blue-50 p-2.5 rounded-xl border border-blue-200 leading-relaxed">
+                        📄 Dokumen akan otomatis diekspor menjadi <b>2 SPBY & 2 Kwitansi</b> (Total 4 halaman).
                       </div>
                     </div>
-
-                    {/* Resto 2 */}
-                    <div className="p-3 rounded-xl bg-purple-50/50 border border-purple-200 space-y-1.5 text-xs">
-                      <div className="flex justify-between items-center font-bold text-purple-700">
-                        <span className="truncate">2. {form.penyedia_2 || "Restoran 2"}</span>
-                        <span className="tabular-nums">{rupiah(hitungan.resto2.subtotal)}</span>
-                      </div>
-                      <div className="flex justify-between text-[11px] text-slate-500">
-                        <span>PPh 23 ({hitungan.resto2.persenPph}%)</span>
-                        <span className="text-rose-600 tabular-nums">- {rupiah(hitungan.resto2.pph)}</span>
-                      </div>
-                      <div className="flex justify-between text-[11px] font-bold text-emerald-700 pt-1 border-t border-purple-200">
-                        <span>Netto Resto 2</span>
-                        <span className="tabular-nums">{rupiah(hitungan.resto2.netto)}</span>
-                      </div>
-                    </div>
-
-                    <div className="text-[11px] text-blue-700 font-semibold bg-blue-50 p-2.5 rounded-xl border border-blue-200 leading-relaxed">
-                      📄 Dokumen akan otomatis diekspor menjadi <b>2 SPBY & 2 Kwitansi</b> (Total 4 halaman).
-                    </div>
-                  </div>
-                ) : (
-                  /* KONDISI 1 RESTORAN: PERHITUNGAN PAJAK TUNGGAL */
-                  <div className="space-y-2">
-                    <p className="text-[11px] font-bold text-slate-500">Perhitungan Pajak SPBY / Kwitansi</p>
-                    <select
-                      className={kelasInput + " text-xs py-2"}
-                      value={form.status_pajak}
-                      disabled={bendahara || terkunciBatal}
-                      onChange={(e) => ubahStatusPajak(e.target.value, 1)}
-                    >
-                      {STATUS_PAJAK_OPTIONS.map((o) => (
-                        <option key={o.label} value={o.label}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
-
-                    <div className="flex items-center justify-between text-xs pt-1">
-                      <span className="text-slate-500">
-                        Potongan PPh Pasal 23 ({form.persen_pph23}%)
-                      </span>
-                      <span className="font-bold text-rose-600 tabular-nums">
-                        - {rupiah(hitungan.potonganPajak)}
-                      </span>
-                    </div>
-                  </div>
+                  </>
                 )}
 
                 <hr className="border-mist" />
 
-                {/* Total Tagihan & Bersih Dibayarkan (Gabungan) */}
+                {/* Total Tagihan & Bersih Dibayarkan */}
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-700">Total Tagihan (Gabungan)</span>
+                    <span className="text-xs font-bold text-slate-700">Total Tagihan</span>
                     <span className="text-base font-black text-navy tabular-nums">
                       {rupiah(hitungan.subtotalBruto)}
                     </span>

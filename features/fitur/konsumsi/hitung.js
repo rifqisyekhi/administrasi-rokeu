@@ -17,7 +17,7 @@ const STATUS_PAJAK = [
   { label: "Bebas Pajak / Tidak Dipungut (0%)", persen: 0 },
 ];
 const PILIHAN_PPH = STATUS_PAJAK.map((s) => s.persen);
-const PPH_BAWAAN = 2;
+const PPH_BAWAAN = 0;
 
 const BATAS_ITEM = 100;
 const BATAS_ANGKA = 1e12;
@@ -86,7 +86,6 @@ function periksaIsian(mentah) {
   const pajak2 = duaRestoran ? persenPph(isian.status_pajak_2, isian.persen_pph23_2, 2) : null;
 
   const itemMentah = Array.isArray(isian.items) ? isian.items : [];
-  if (!itemMentah.length) throw new GalatKwitansi("Minimal harus ada satu item konsumsi.");
   if (itemMentah.length > BATAS_ITEM) throw new GalatKwitansi(`Item konsumsi paling banyak ${BATAS_ITEM}.`);
   const items = itemMentah.map((it, i) => {
     const ke = `item ${i + 1}`;
@@ -101,6 +100,34 @@ function periksaIsian(mentah) {
     };
   });
 
+  // Nominal langsung (tanpa rincian item/volume/jenis). Data lama yang masih
+  // mengirim `items` tetap diterima dan nominalnya diturunkan dari rincian.
+  const pakaiNominalLangsung =
+    items.length === 0 || (isian.nominal !== undefined && isian.nominal !== "" && isian.nominal !== null);
+  let nominal = 0;
+  let nominal2 = 0;
+  if (pakaiNominalLangsung && items.length === 0) {
+    nominal = angkaSah(isian.nominal, duaRestoran ? "Nominal konsumsi Restoran 1" : "Nominal konsumsi");
+    nominal2 = duaRestoran ? angkaSah(isian.nominal_2, "Nominal konsumsi Restoran 2") : 0;
+    if (nominal <= 0) {
+      throw new GalatKwitansi(
+        duaRestoran
+          ? "Nominal konsumsi Restoran 1 wajib diisi (lebih dari Rp 0)."
+          : "Nominal konsumsi wajib diisi (lebih dari Rp 0).",
+      );
+    }
+    if (duaRestoran && nominal2 <= 0) {
+      throw new GalatKwitansi("Nominal konsumsi Restoran 2 wajib diisi (lebih dari Rp 0).");
+    }
+  } else {
+    nominal = items
+      .filter((it) => !duaRestoran || it.resto === 1)
+      .reduce((a, it) => a + it.volume * it.hargaSatuan, 0);
+    nominal2 = duaRestoran
+      ? items.filter((it) => it.resto === 2).reduce((a, it) => a + it.volume * it.hargaSatuan, 0)
+      : 0;
+  }
+
   return {
     akun: teks(isian.akun, 200),
     dalam_rangka: dalamRangka,
@@ -110,6 +137,7 @@ function periksaIsian(mentah) {
     tanggal_spby: tanggalSpby,
     dua_restoran: duaRestoran,
     penyedia,
+    nominal,
     status_pajak: pajak1.status,
     persen_pph23: pajak1.persen,
     nomor_spby: teks(isian.nomor_spby, 100),
@@ -118,6 +146,7 @@ function periksaIsian(mentah) {
     ttd_penerima_nip: teks(isian.ttd_penerima_nip, 30),
     ttd_penerima_bawah_tanggal: teks(isian.ttd_penerima_bawah_tanggal, 150),
     penyedia_2: penyedia2,
+    nominal_2: nominal2,
     status_pajak_2: pajak2 ? pajak2.status : "",
     persen_pph23_2: pajak2 ? pajak2.persen : 0,
     nomor_spby_2: duaRestoran ? teks(isian.nomor_spby_2, 100) : "",
@@ -142,7 +171,13 @@ function hitungKonsumsi(isian = {}) {
 
   const susun = (ke, daftarItem) => {
     const akhiran = ke === 2 ? "_2" : "";
-    const subtotal = daftarItem.reduce((a, it) => a + it.subtotal, 0);
+    const nominalLangsung = Math.max(
+      0,
+      Math.round(Number(ke === 2 ? isian.nominal_2 : isian.nominal ?? isian.total) || 0),
+    );
+    const subtotal = daftarItem.length
+      ? daftarItem.reduce((a, it) => a + it.subtotal, 0)
+      : nominalLangsung;
     const p = persen(ke === 2 ? isian.persen_pph23_2 : isian.persen_pph23);
     const pph = Math.round((subtotal * p) / 100);
     return {

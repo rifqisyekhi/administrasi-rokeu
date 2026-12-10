@@ -332,14 +332,6 @@ export default function DaftarKonsumsi({ operator }) {
               <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
                 {galat ? "Daftar tidak dapat dimuat." : "Tidak ada data konsumsi yang sesuai dengan saringan."}
               </p>
-              {!bendahara && !galat && (
-                <Link
-                  to={jalur("konsumsi", "baru")}
-                  className="inline-flex items-center gap-2 mt-4 bg-brand hover:bg-navy text-white px-4 py-2 rounded-xl font-bold text-xs shadow-sm transition-all"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Tambah Konsumsi Baru
-                </Link>
-              )}
             </div>
           ) : (
             <div className="overflow-x-auto -mx-4 sm:mx-0">
@@ -616,7 +608,8 @@ export default function DaftarKonsumsi({ operator }) {
                 </div>
               )}
 
-              {/* Rincian Menu Pesanan */}
+              {/* Rincian Menu Pesanan (hanya tampil untuk data lama yang memiliki rincian item) */}
+              {(modalDetail.isian?.items || []).length > 0 && (
               <div>
                 <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-amber-500" />
@@ -665,17 +658,20 @@ export default function DaftarKonsumsi({ operator }) {
                   </table>
                 </div>
               </div>
+              )}
 
-              {/* Ringkasan Biaya & Pajak */}
+              {/* Ringkasan Biaya */}
               <div className="p-3.5 rounded-2xl bg-emerald-50/60 border border-emerald-200/80 space-y-1.5 text-xs">
                 <div className="flex justify-between font-semibold text-slate-600">
-                  <span>Total Tagihan (Bruto):</span>
+                  <span>Total Tagihan:</span>
                   <span className="text-navy tabular-nums">{rupiah(modalDetail.total)}</span>
                 </div>
-                <div className="flex justify-between font-semibold text-rose-600">
-                  <span>Potongan Pajak (PPh Pasal 23):</span>
-                  <span className="tabular-nums">- {rupiah(modalDetail.pajak_pph23 || 0)}</span>
-                </div>
+                {(Number(modalDetail.pajak_pph23) || 0) > 0 && (
+                  <div className="flex justify-between font-semibold text-rose-600">
+                    <span>Potongan Pajak (PPh Pasal 23):</span>
+                    <span className="tabular-nums">- {rupiah(modalDetail.pajak_pph23)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between font-black text-emerald-800 pt-1.5 border-t border-emerald-200 text-sm">
                   <span>Bersih Dibayarkan:</span>
                   <span className="tabular-nums">{rupiah(modalDetail.netto || modalDetail.total - (modalDetail.pajak_pph23 || 0))}</span>

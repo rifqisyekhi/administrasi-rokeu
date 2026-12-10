@@ -141,13 +141,16 @@ function gabungDaftar(daftar) {
 }
 
 function susunUraianPembayaran(namaKegiatan, tglKegiatan, items = []) {
+  const rangka = String(namaKegiatan || "").replace(/^dalam rangka\s*/i, "");
+  if (!Array.isArray(items) || !items.length) {
+    return `Biaya pembelian konsumsi rapat dalam rangka ${rangka} pada tanggal ${tanggalPanjang(tglKegiatan)}, sesuai bukti/faktur terlampir`;
+  }
   const adaMakanan = items.some((it) => it.jenis === "Makanan");
   const adaSnack = items.some((it) => it.jenis === "Snack" || it.jenis === "Kudapan");
   const adaMinuman = items.some((it) => it.jenis === "Minuman");
   const kotak = gabungDaftar(
     [adaMakanan ? "nasi box" : "", adaSnack ? "snack box" : "", adaMinuman ? "minuman" : ""].filter(Boolean),
   );
-  const rangka = String(namaKegiatan || "").replace(/^dalam rangka\s*/i, "");
   return `Biaya pembelian konsumsi rapat (${kotak}) dalam rangka ${rangka} pada tanggal ${tanggalPanjang(tglKegiatan)}, sesuai bukti/faktur terlampir`;
 }
 
