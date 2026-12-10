@@ -8,16 +8,19 @@
 // pegawai di sini.
 
 const { satuBaris, semuaBaris } = require("./kolam");
+const { tanpaGelar } = require("../features/tanpaGelar");
 
 const KOLOM = `
   id, no_wa, nip, nama, jabatan, sub_unit, email,
   kategori_pegawai, foto_profil, atasan_nip
 `;
 
+// `nama` tanpa gelar; nama lengkap dari Master Data tetap ada di
+// `nama_lengkap` (dipakai mencocokkan daftar operator lama di .env).
 function keBentukLama(b) {
   if (!b) return null;
 
-  return { ...b, _id: b.id };
+  return { ...b, _id: b.id, nama: tanpaGelar(b.nama), nama_lengkap: b.nama };
 }
 
 // Seluruh pegawai, urut nama.
@@ -57,6 +60,7 @@ async function satuPerId(id) {
 }
 
 module.exports = {
+  tanpaGelar,
   semua,
   satuPerWaAtauNol,
   satuPerId,

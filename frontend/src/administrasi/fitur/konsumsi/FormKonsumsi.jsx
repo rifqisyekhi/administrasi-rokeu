@@ -72,7 +72,6 @@ const SBM_KONSUMSI = {
   "Papua Pegunungan": { makanan: 93000, kudapan: 42000 },
 };
 
-const DAFTAR_BIDANG = ["TU", "AKLAP", "PTUK", "BMN", "PA"];
 
 // Awalan dan 5 segmen kode anggaran (sesuai DIPA/POK Biro Keuangan & BMN).
 const AWALAN_AKUN = "026.01.WA.2158";
@@ -410,8 +409,9 @@ export default function FormKonsumsi({ operator }) {
   const simpanKeDaftar = async (e) => {
     if (e) e.preventDefault();
     if (bendahara) return;
-    if (!form.bidang) {
-      kabari("Pilih bidang pelaksana kegiatan", "error");
+    // Bidang tidak dipilih: server memakai bidang operator yang login.
+    if (baru && !bidangTetap) {
+      kabari("Data baru dibuat dari akun operator bidang", "error");
       return;
     }
     if (!form.dalam_rangka.trim()) {
@@ -442,7 +442,7 @@ export default function FormKonsumsi({ operator }) {
     try {
       const isian = siapkanIsian();
       if (baru) {
-        await apiKwitansi({ url: "api/kwitansi/konsumsi", method: "POST", body: { isian, bidang: form.bidang } });
+        await apiKwitansi({ url: "api/kwitansi/konsumsi", method: "POST", body: { isian } });
       } else {
         await apiKwitansi({ url: `api/kwitansi/konsumsi/${id}`, method: "PUT", body: { isian } });
       }
@@ -550,26 +550,6 @@ export default function FormKonsumsi({ operator }) {
                 </div>
 
                 <div className="space-y-4 pt-1">
-                  {/* Bidang */}
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Bidang <span className="text-rose-500">*</span>
-                    </label>
-                    <select
-                      className={kelasInput}
-                      value={form.bidang}
-                      disabled={Boolean(bidangTetap) || !baru}
-                      onChange={(e) => setField("bidang", e.target.value)}
-                    >
-                      <option value="">— Pilih bidang —</option>
-                      {DAFTAR_BIDANG.map((b) => (
-                        <option key={b} value={b}>
-                          {b}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
                   {/* Akun */}
                   <InputAkunAnggaran
                     value={form.akun}
@@ -931,7 +911,7 @@ export default function FormKonsumsi({ operator }) {
                 {/* Banner Peringatan Bidang */}
                 {!form.bidang ? (
                   <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200/80 text-amber-900 text-xs font-medium leading-relaxed">
-                    Bidang pelaksana kegiatan belum dipilih.
+                    Data baru dibuat dari akun operator bidang (bidang otomatis dari login).
                   </div>
                 ) : (
                   <div className="p-2.5 rounded-xl bg-sky-50/70 border border-sky-200/70 text-sky-900 text-xs font-semibold">

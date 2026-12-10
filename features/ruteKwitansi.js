@@ -18,6 +18,9 @@ const db = require("../db/perjalananDinas");
 const dbPegawai = require("../db/pegawai");
 const { pasangSemuaFitur } = require("./fitur");
 const { pasangRuteAkses } = require("./ruteAkses");
+const { pasangRuteSuratTugas } = require("./ruteSuratTugas");
+const { gabungKePerjalanan } = require("./suratTugas");
+const dbSuratTugas = require("../db/suratTugas");
 
 const tanggalHariIni = () =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
@@ -35,7 +38,8 @@ function pasangRuteKwitansi(app) {
   // pada nominatif kota sekitar Jakarta.
   const kirimPdf = (req, res, kegiatan, awalan = "Kwitansi") => {
     kegiatan.pembuat = { nama: req.operator?.nama || "", nip: req.operator?.nip || "" };
-    const nama = `${awalan}_${kegiatan.kotaTujuan}_${kegiatan.tanggalBerangkat}.pdf`.replace(/[^\w.-]+/g, "_");
+    const awal = kegiatan.tahap === "uang_muka" ? "Uang_Muka" : awalan;
+    const nama = `${awal}_${kegiatan.kotaTujuan}_${kegiatan.tanggalBerangkat}.pdf`.replace(/[^\w.-]+/g, "_");
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", `inline; filename="${nama}"`);
     try {
@@ -47,8 +51,38 @@ function pasangRuteKwitansi(app) {
     }
   };
 
+  // Isian dari form sebelum disimpan. Cara bayar wajib dipilih. Tahap dan
+  // uang muka yang sudah dibayar TIDAK diambil dari browser: perjalanan
+  // baru luar kota mulai dari tahap uang muka, perjalanan tersimpan
+  // mempertahankan tahap dan uang mukanya (diubah hanya lewat rute
+  // selesaikan / kembali-uang-muka).
+  const siapkanIsian = (dariForm, simpanan = null) => {
+    const isian = { ...(dariForm || {}) };
+    if (!["tunai", "transfer"].includes(isian.cara_bayar)) {
+      throw new GalatKwitansi("Pilih cara pembayaran: tunai atau transfer.");
+    }
+    delete isian.uang_muka;
+    if (simpanan) {
+      isian.tahap = simpanan.tahap || "selesai";
+      if (Array.isArray(simpanan.uang_muka)) isian.uang_muka = simpanan.uang_muka;
+    } else {
+      isian.tahap = isian.jenis === "luar" ? "uang_muka" : "selesai";
+    }
+    const kegiatan = hitungKegiatan(isian);
+    // Pindah ke dalam kota = tidak ada tahap uang muka lagi.
+    isian.tahap = kegiatan.tahap;
+    return { isian, kegiatan };
+  };
+
   // Baris milik bidang operator, atau balasan 404/403 sudah dikirim.
+  // Perjalanan dinas dari surat tugas: data kegiatan dan peserta selalu
+  // dibaca dari surat tugasnya (lihat features/suratTugas.js), sehingga
+  // semua rute di bawah (form, PDF, batal, selesaikan) memakai data terkini.
   const ambilMilik = async (req, res) => {
+    if (!/^\d+$/.test(String(req.params.id))) {
+      res.status(400).json({ error: "Id perjalanan dinas tidak sah." });
+      return null;
+    }
     const baris = await db.satu(req.params.id);
     if (!baris) {
       res.status(404).json({ error: "Perjalanan dinas tidak ditemukan" });
@@ -57,6 +91,13 @@ function pasangRuteKwitansi(app) {
     if (!auth.bolehBidang(req.operator, baris.bidang)) {
       res.status(403).json({ error: "Perjalanan dinas ini milik bidang lain" });
       return null;
+    }
+    if (baris.surat_tugas_id) {
+      const st = await dbSuratTugas.satu(baris.surat_tugas_id);
+      if (st) {
+        baris.isian = gabungKePerjalanan(baris.isian, st.isian, baris.pembatalan);
+        baris.surat_tugas = { id: st.id, nomor: st.nomor, tanggal: st.tanggal };
+      }
     }
     return baris;
   };
@@ -69,6 +110,9 @@ function pasangRuteKwitansi(app) {
 
   // ---------- Kelola akses (khusus admin) ----------
   pasangRuteAkses(app);
+
+  // ---------- Surat tugas (tahap 1 perjalanan dinas) ----------
+  pasangRuteSuratTugas(app);
 
   // Daftar pegawai untuk isian peserta: hanya nama, NIP, dan jabatan.
   // Modul perjalanan dinas punya port sendiri di VPS dan tidak membuka
@@ -127,14 +171,19 @@ function pasangRuteKwitansi(app) {
     }
   });
 
-  app.post("/api/kwitansi/perjalanan", auth.wajibLogin, auth.wajibPengubah, async (req, res) => {
+  app.post("/api/kwitansi/perjalanan", auth.wajibLogin, auth.wajibOperator, async (req, res) => {
     try {
+      // Perjalanan dinas baru WAJIB dari surat tugas: bidang, kegiatan,
+      // dan peserta mengikuti surat tugasnya; satu surat tugas satu perjalanan.
       const op = req.operator;
-      const isian = req.body?.isian || {};
-      const bidang = op.peran === "admin" ? String(req.body?.bidang || "") : op.bidang;
-      if (!auth.BIDANG.includes(bidang)) throw new GalatKwitansi("Pilih bidang.");
-      const kegiatan = hitungKegiatan(isian);
-      res.status(201).json(await db.buat({ bidang, isian, kegiatan, oleh: op.nama }));
+      const stId = String(req.body?.surat_tugas_id || "");
+      if (!/^\d+$/.test(stId)) throw new GalatKwitansi("Perjalanan dinas dibuat dari Surat Tugas. Pilih surat tugasnya dulu.");
+      const st = await dbSuratTugas.satu(stId);
+      if (!st) throw new GalatKwitansi("Surat tugas tidak ditemukan.");
+      if (!auth.bolehBidang(op, st.bidang)) return res.status(403).json({ error: "Surat tugas ini milik bidang lain" });
+      if (st.perjalanan_id) throw new GalatKwitansi("Surat tugas ini sudah punya perjalanan dinas.");
+      const { isian, kegiatan } = siapkanIsian(gabungKePerjalanan(req.body?.isian, st.isian));
+      res.status(201).json(await db.buat({ bidang: st.bidang, isian, kegiatan, oleh: op.nama, suratTugasId: st.id }));
     } catch (err) {
       balasGalat(res, err, "Gagal menyimpan perjalanan dinas");
     }
@@ -145,11 +194,52 @@ function pasangRuteKwitansi(app) {
       const baris = await ambilMilik(req, res);
       if (!baris) return;
       if (baris.status === "dibatalkan") throw new GalatKwitansi("Perjalanan dinas yang dibatalkan tidak bisa diubah. Pulihkan dulu.");
-      const isian = req.body?.isian || {};
-      const kegiatan = hitungKegiatan(isian);
+      // baris.isian sudah digabung dengan surat tugasnya (ambilMilik).
+      const st = baris.surat_tugas_id ? await dbSuratTugas.satu(baris.surat_tugas_id) : null;
+      const dariForm = st ? gabungKePerjalanan(req.body?.isian, st.isian, baris.pembatalan) : req.body?.isian;
+      const { isian, kegiatan } = siapkanIsian(dariForm, baris.isian);
       res.json(await db.ubah(baris.id, { isian, kegiatan, oleh: req.operator.nama }));
     } catch (err) {
       balasGalat(res, err, "Gagal mengubah perjalanan dinas");
+    }
+  });
+
+  // Luar kota, setelah pulang: uang muka per peserta (uang harian +
+  // representasi saat ini) dicatat sebagai sudah dibayar, lalu tahap
+  // berganti "selesai" supaya biaya riil dilengkapi dan dokumen lengkap
+  // dicetak dengan Perhitungan SPD Rampung (kurang/lebih bayar).
+  app.post("/api/kwitansi/perjalanan/:id/selesaikan", auth.wajibLogin, auth.wajibPengubah, async (req, res) => {
+    try {
+      const baris = await ambilMilik(req, res);
+      if (!baris) return;
+      if (baris.status === "dibatalkan") throw new GalatKwitansi("Perjalanan dinas yang dibatalkan tidak bisa diselesaikan.");
+      if ((baris.isian?.tahap || "selesai") !== "uang_muka") throw new GalatKwitansi("Perjalanan dinas ini tidak sedang di tahap uang muka.");
+      const kegiatanAwal = hitungKegiatan(baris.isian);
+      const uang_muka = kegiatanAwal.peserta.map((p) => ({ nama: p.nama, nip: p.nip, jumlah: p.uangMukaRencana }));
+      const isian = { ...baris.isian, tahap: "selesai", uang_muka };
+      const kegiatan = hitungKegiatan(isian);
+      res.json(await db.ubah(baris.id, { isian, kegiatan, oleh: req.operator.nama, aksi: "uang muka dicatat, dilanjutkan" }));
+    } catch (err) {
+      balasGalat(res, err, "Gagal melanjutkan perjalanan dinas");
+    }
+  });
+
+  // Kalau "selesaikan" tertekan keliru: kembali ke tahap uang muka, catatan
+  // uang muka yang dibayar dihapus.
+  app.post("/api/kwitansi/perjalanan/:id/kembali-uang-muka", auth.wajibLogin, auth.wajibPengubah, async (req, res) => {
+    try {
+      const baris = await ambilMilik(req, res);
+      if (!baris) return;
+      if (baris.status === "dibatalkan") throw new GalatKwitansi("Perjalanan dinas yang dibatalkan tidak bisa diubah.");
+      if (baris.jenis !== "luar" || !Array.isArray(baris.isian?.uang_muka)) {
+        throw new GalatKwitansi("Perjalanan dinas ini tidak punya tahap uang muka.");
+      }
+      const { uang_muka: _, ...sisa } = baris.isian;
+      const isian = { ...sisa, tahap: "uang_muka" };
+      const kegiatan = hitungKegiatan(isian);
+      res.json(await db.ubah(baris.id, { isian, kegiatan, oleh: req.operator.nama, aksi: "kembali ke tahap uang muka" }));
+    } catch (err) {
+      balasGalat(res, err, "Gagal mengembalikan ke tahap uang muka");
     }
   });
 

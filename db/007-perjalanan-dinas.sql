@@ -57,4 +57,21 @@ CREATE INDEX IF NOT EXISTS perjalanan_dinas_bidang_idx
 ALTER TABLE perjalanan_dinas
     ADD COLUMN IF NOT EXISTS pembatalan JSONB NOT NULL DEFAULT '[]'::jsonb;
 
+-- Uang muka (luar kota): uang harian + representasi yang dibayar sebelum
+-- berangkat. Tahap ('uang_muka' / 'selesai'), cara bayar, dan uang muka
+-- per peserta yang sudah dibayar disimpan di `isian` (tahap, cara_bayar,
+-- uang_muka); kolom ini hanya ringkasan untuk daftar.
+ALTER TABLE perjalanan_dinas
+    ADD COLUMN IF NOT EXISTS uang_muka BIGINT NOT NULL DEFAULT 0;
+
+-- Surat Tugas asal (db/013-surat-tugas.sql). Satu surat tugas = satu
+-- perjalanan dinas. Kosong untuk data lama sebelum alur surat tugas.
+-- Sengaja tanpa foreign key: urutan migrasi 007/013 saat server menyala
+-- tidak dijamin; keterkaitan dijaga oleh rute API.
+ALTER TABLE perjalanan_dinas
+    ADD COLUMN IF NOT EXISTS surat_tugas_id BIGINT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS perjalanan_dinas_surat_tugas_uniq
+    ON perjalanan_dinas (surat_tugas_id) WHERE surat_tugas_id IS NOT NULL;
+
 COMMIT;

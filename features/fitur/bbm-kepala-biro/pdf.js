@@ -12,6 +12,7 @@
 const fs = require("fs");
 const path = require("path");
 const PDFDocument = require("pdfkit");
+const { tanpaGelar } = require("../../tanpaGelar");
 
 const angka = (n) => Math.floor(Number(n) || 0).toLocaleString("id-ID");
 
@@ -211,7 +212,7 @@ function halamanSpbyPersis(doc, h, { terbilangRupiah }) {
   doc.font(ARIAL).fontSize(H).text("Kepada", xLabel, y, { lineBreak: false });
   doc.text(":", xTitik, y, { lineBreak: false });
   // Kepada = pegawai penerima uang, bukan penyedia (SPBU).
-  doc.font(ARIAL_TEBAL).fontSize(H).text(h.penerima?.nama || "-", xIsi, y, { width: wIsi });
+  doc.font(ARIAL_TEBAL).fontSize(H).text(tanpaGelar(h.penerima?.nama) || "-", xIsi, y, { width: wIsi });
   y = Math.max(doc.y, y + 14) + 4;
 
   doc.font(ARIAL).fontSize(H).text("Untuk pembayaran", xLabel, y, { lineBreak: false });
@@ -369,7 +370,7 @@ function halamanKwitansiBbm(doc, h, { terbilangRupiah, tanggalPanjang }) {
   const blok = [
     {
       judul: ["Setuju dibayar", "Pejabat Pembuat Komitmen", "Biro Keuangan Kemnaker"],
-      nama: namaPpk,
+      nama: tanpaGelar(namaPpk),
       nip: h.pejabat?.ppk?.nip || "",
     },
     {
@@ -379,7 +380,7 @@ function halamanKwitansiBbm(doc, h, { terbilangRupiah, tanggalPanjang }) {
     },
     {
       judul: [tglJakarta, "", ""],
-      nama: h.penerima.nama,
+      nama: tanpaGelar(h.penerima.nama),
       nip: h.penerima.nip,
     },
   ];

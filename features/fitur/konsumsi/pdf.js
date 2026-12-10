@@ -11,6 +11,7 @@
 const fs = require("fs");
 const path = require("path");
 const PDFDocument = require("pdfkit");
+const { tanpaGelar } = require("../../tanpaGelar");
 
 const FONT_DIR = path.join(__dirname, "..", "..", "..", "assets", "fonts");
 
@@ -295,7 +296,7 @@ function halamanKwitansiKonsumsi(doc, data, pejabat) {
   if (ppk.nama) namaSebaris(doc, ppk.nama, xCol1, yLineTtd - 14, colW);
   if (bendahara.nama) namaSebaris(doc, bendahara.nama, xCol2, yLineTtd - 14, colW);
   // Nama di kolom ketiga di atas garis (kiri di form)
-  const ttdPenerimaNama = isian.ttd_penerima_nama || data.ttd_penerima_nama || "";
+  const ttdPenerimaNama = tanpaGelar(isian.ttd_penerima_nama || data.ttd_penerima_nama || "");
   if (ttdPenerimaNama && String(ttdPenerimaNama).trim()) {
     namaSebaris(doc, String(ttdPenerimaNama).trim(), xCol3, yLineTtd - 14, colW);
   }

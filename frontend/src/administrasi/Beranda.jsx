@@ -33,7 +33,7 @@ const tgl = (iso) => {
 const hariIni = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
 
 // Fitur yang sudah benar-benar berjalan (sisanya halaman "Segera hadir").
-const SUDAH_JADI = new Set(["perjalanan-dinas", "langganan-aplikasi", "fotokopi", "bbm-kepala-biro", "konsumsi"]);
+const SUDAH_JADI = new Set(["surat-tugas", "perjalanan-dinas", "langganan-aplikasi", "fotokopi", "bbm-kepala-biro", "konsumsi"]);
 
 function sapaan() {
   const jam = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", hour12: false }).format(new Date()));
@@ -95,12 +95,12 @@ export default function Beranda({ operator }) {
               ? "Pantau SPJ seluruh bidang: perjalanan dinas dan pengeluaran lain, lengkap dengan PDF-nya."
               : "Susun SPBY, kwitansi, dan SPJ bidang Anda dari satu tempat, langsung jadi PDF."}
           </p>
-          {!bendahara && (
+          {operator.peran === "operator" && (
             <Link
-              to={jalur("perjalanan-dinas", "baru")}
+              to={jalur("surat-tugas", "baru")}
               className="mt-5 inline-flex items-center gap-2 bg-white text-navy hover:bg-paper px-4 py-2.5 rounded-xl font-bold text-sm shadow-md transition-all active:scale-95"
             >
-              <Plus className="w-4 h-4" /> Perjalanan dinas baru
+              <Plus className="w-4 h-4" /> Surat tugas baru
             </Link>
           )}
         </section>

@@ -319,13 +319,12 @@ function pasang(app, alat) {
   app.post(
     "/api/kwitansi/bbm-kepala-biro",
     auth.wajibLogin,
-    auth.wajibPengubah,
+    auth.wajibOperator,
     async (req, res) => {
       try {
         const op = req.operator;
         const isian = req.body?.isian || {};
-        const bidang = op.peran === "admin" ? String(req.body?.bidang || "") : op.bidang;
-        if (!auth.BIDANG.includes(bidang)) throw new GalatKwitansi("Pilih bidang terlebih dahulu.");
+        const bidang = op.bidang; // selalu bidang operator yang login
         const hitungan = hitungBbm(isian, GalatKwitansi, pejabat);
         res.status(201).json(await db.buat({ bidang, isian, hitungan, oleh: op.nama }));
       } catch (err) {
