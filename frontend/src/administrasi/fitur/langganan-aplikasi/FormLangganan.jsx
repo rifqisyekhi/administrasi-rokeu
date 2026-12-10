@@ -13,8 +13,6 @@ import {
   RotateCcw,
   Loader2,
   Save,
-  Upload,
-  Image as ImageIcon,
   ChevronDown,
 } from "lucide-react";
 
@@ -23,8 +21,8 @@ import {
 // =========================================================
 //
 // Operator mengisi data langganan aplikasi, penerima (Kepada),
-// rincian biaya, serta mengunggah bukti/nota pembelian. Server
-// menyusun PDF Surat Perintah Bayar (SPBY) beserta lampiran bukti.
+// dan rincian biaya. Server menyusun PDF Surat Perintah Bayar (SPBY)
+// beserta kwitansinya.
 // Simpan/ubah hanya lewat API; angka pratinjau dihitung server
 // (POST .../hitung). localStorage hanya untuk draf form baru yang belum
 // disimpan.
@@ -32,6 +30,78 @@ import {
 const KUNCI_DRAF = "kwitansi-langganan-draf";
 
 const BIDANG_BAWAAN = ["BMN", "PTUK", "TU", "AKLAP", "PA"];
+
+const AWALAN_AKUN_BAWAAN = "026.01.WA.2158";
+
+const SEGMEN_AKUN_BAWAAN = {
+  kro: ["EBA", "EBC", "EBD"],
+  ro: ["994", "954", "955", "944"],
+  komponen: ["002", "051", "022"],
+  sub: ["A", "ZA", "ZB"],
+  kode: [
+    { kode: "522119", uraian: "Belanja Langganan Daya dan Jasa Lainnya" },
+    { kode: "521219", uraian: "Belanja Barang Non Operasional Lainnya" },
+    { kode: "521111", uraian: "Belanja Keperluan Perkantoran" },
+  ],
+};
+
+const NILAI_SEGMEN_AWAL = {
+  kro: "EBA",
+  ro: "994",
+  komponen: "002",
+  sub: "A",
+  kode: "522119",
+};
+
+function susunKodeAkun(segmen, awalan = AWALAN_AKUN_BAWAAN) {
+  const kro = String(segmen.kro || "").trim().toUpperCase();
+  const ro = String(segmen.ro || "").trim().toUpperCase();
+  const komponen = String(segmen.komponen || "").trim().toUpperCase();
+  const sub = String(segmen.sub || "").trim().toUpperCase();
+  const kode = String(segmen.kode || "").trim().replace(/\s+/g, "");
+  return {
+    akun: [awalan, kro, ro, komponen, sub, kode].join("."),
+    kegiatan_mak: `2158.${kro}.${ro}`,
+    kode_akun: kode,
+  };
+}
+
+function lengkapiSegmenIsian(isian = {}, awalan = AWALAN_AKUN_BAWAAN) {
+  const adaSegmen = ["akun_kro", "akun_ro", "akun_komponen", "akun_sub", "akun_kode"].some(
+    (k) => isian[k] !== undefined,
+  );
+  let kro = NILAI_SEGMEN_AWAL.kro;
+  let ro = NILAI_SEGMEN_AWAL.ro;
+  let komponen = NILAI_SEGMEN_AWAL.komponen;
+  let sub = NILAI_SEGMEN_AWAL.sub;
+  let kode = NILAI_SEGMEN_AWAL.kode;
+
+  if (adaSegmen) {
+    kro = String(isian.akun_kro ?? "").toUpperCase();
+    ro = String(isian.akun_ro ?? "").toUpperCase();
+    komponen = String(isian.akun_komponen ?? "").toUpperCase();
+    sub = String(isian.akun_sub ?? "").toUpperCase();
+    kode = String(isian.akun_kode ?? "").replace(/\s+/g, "");
+  } else if (isian.akun) {
+    const bagian = String(isian.akun).trim().split(".");
+    if (bagian.length >= 9) {
+      kro = bagian[4].toUpperCase();
+      ro = bagian[5].toUpperCase();
+      komponen = bagian[6].toUpperCase();
+      sub = bagian[7].toUpperCase();
+      kode = bagian[8];
+    }
+  }
+
+  return {
+    akun_kro: kro,
+    akun_ro: ro,
+    akun_komponen: komponen,
+    akun_sub: sub,
+    akun_kode: kode,
+    ...susunKodeAkun({ kro, ro, komponen, sub, kode }, awalan),
+  };
+}
 
 const AKUN_BAWAAN = [
   {
@@ -48,6 +118,9 @@ const APLIKASI_POPULER_BAWAAN = [
   { nama: "Google Workspace", penyedia: "Google Workspace" },
   { nama: "Open AI", penyedia: "OpenAI OpCo,LLC" },
   { nama: "Canva", penyedia: "CANVA" },
+  { nama: "Plaude", penyedia: "Plaude" },
+  { nama: "Gemini", penyedia: "Gemini" },
+  { nama: "Getcontact", penyedia: "Getcontact" },
 ];
 
 
@@ -60,6 +133,9 @@ const PENERIMA_TETAP_BAWAAN = {
 const REF_BAWAAN = {
   bidang: BIDANG_BAWAAN,
   akun: AKUN_BAWAAN,
+  awalanAkun: AWALAN_AKUN_BAWAAN,
+  segmenAkun: SEGMEN_AKUN_BAWAAN,
+  segmenAkunBawaan: NILAI_SEGMEN_AWAL,
   aplikasiPopuler: APLIKASI_POPULER_BAWAAN,
   periode: ["Bulanan", "Triwulanan", "Semesteran", "Tahunan", "Sekali Bayar"],
   satuan: ["Lisensi", "Akun", "Bulan", "Tahun", "Paket", "Unit"],
@@ -80,9 +156,13 @@ const hariIni = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta
 const FORM_AWAL = () => {
   const t = hariIni();
   return {
-    akun: AKUN_BAWAAN[0].kode,
-    kegiatan_mak: "2158.EBA.994",
-    kode_akun: "522119",
+    ...lengkapiSegmenIsian({
+      akun_kro: NILAI_SEGMEN_AWAL.kro,
+      akun_ro: NILAI_SEGMEN_AWAL.ro,
+      akun_komponen: NILAI_SEGMEN_AWAL.komponen,
+      akun_sub: NILAI_SEGMEN_AWAL.sub,
+      akun_kode: NILAI_SEGMEN_AWAL.kode,
+    }),
     nama_aplikasi: "",
     penyedia: "",
     paket: "",
@@ -106,9 +186,15 @@ function bacaDraf() {
   try {
     const d = JSON.parse(localStorage.getItem(KUNCI_DRAF) || "null");
     if (d && Array.isArray(d.rincian)) {
+      const awal = FORM_AWAL();
+      const tanggalMulai = d.tanggal_mulai || awal.tanggal_mulai;
       return {
-        ...FORM_AWAL(),
+        ...awal,
         ...d,
+        ...lengkapiSegmenIsian(d),
+        rincian: d.rincian.map((item) => ({ ...RINCIAN_KOSONG, ...item, pajak: "" })),
+        tanggal_mulai: tanggalMulai,
+        tanggal_selesai: tanggalMulai,
         penerima_nama: PENERIMA_TETAP_BAWAAN.nama,
         penerima_nip: PENERIMA_TETAP_BAWAAN.nip,
         penerima_jabatan: PENERIMA_TETAP_BAWAAN.jabatan,
@@ -120,50 +206,6 @@ function bacaDraf() {
   }
   return FORM_AWAL();
 }
-
-// Kompres gambar yang dipilih menjadi JPEG dataUrl agar ringan disimpan dan ditanam ke PDF.
-function kompresGambarKeDataUrl(berkas) {
-  return new Promise((resolve, reject) => {
-    const pembaca = new FileReader();
-    pembaca.onerror = () => reject(new Error(`Gagal membaca berkas ${berkas.name}`));
-    pembaca.onload = () => {
-      const img = new window.Image();
-      img.onerror = () => reject(new Error(`Format gambar ${berkas.name} tidak didukung`));
-      img.onload = () => {
-        const SISI_MAKS = 1400;
-        let w = img.width || 800;
-        let h = img.height || 600;
-        if (w > SISI_MAKS || h > SISI_MAKS) {
-          if (w >= h) {
-            h = Math.round((h * SISI_MAKS) / w);
-            w = SISI_MAKS;
-          } else {
-            w = Math.round((w * SISI_MAKS) / h);
-            h = SISI_MAKS;
-          }
-        }
-        const canvas = document.createElement("canvas");
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext("2d");
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, w, h);
-        ctx.drawImage(img, 0, 0, w, h);
-        resolve({
-          nama: berkas.name,
-          dataUrl: canvas.toDataURL("image/jpeg", 0.78),
-        });
-      };
-      img.src = pembaca.result;
-    };
-    pembaca.readAsDataURL(berkas);
-  });
-}
-
-// Batas lampiran (disamakan dengan server; nilai dari referensi bila ada).
-const MAKS_LAMPIRAN = 5;
-const MAKS_BYTE_LAMPIRAN = 1024 * 1024;
-const ukuranDataUrl = (dataUrl) => Math.floor((String(dataUrl).split(",")[1] || "").length * 0.75);
 
 const rupiah = (n) => "Rp " + Math.floor(Number(n) || 0).toLocaleString("id-ID");
 
@@ -196,7 +238,16 @@ function InputRupiah({ value, onChange }) {
 }
 
 // Dropdown saran berwarna putih bersih (menggantikan <datalist> bawaan browser yang gelap).
-function InputSaranPutih({ value, onChange, onSelect, daftar = [] }) {
+function InputSaranPutih({
+  value,
+  onChange,
+  onSelect,
+  daftar = [],
+  placeholder = "",
+  inputClassName = "",
+  dropdownClassName = "left-0 right-0",
+  padat = false,
+}) {
   const [terbuka, setTerbuka] = useState(false);
   const [modeSemua, setModeSemua] = useState(false);
   const wadahRef = useRef(null);
@@ -226,8 +277,13 @@ function InputSaranPutih({ value, onChange, onSelect, daftar = [] }) {
     <div ref={wadahRef} className="relative">
       <div className="relative">
         <input
-          className={kelasInput + " pr-9"}
+          className={
+            padat
+              ? `w-full pl-2.5 pr-6 py-2.5 rounded-xl bg-white hover:bg-paper/40 focus:bg-white border border-mist focus:border-brand focus:ring-4 focus:ring-brand/10 outline-none text-sm font-medium transition-all ${inputClassName}`
+              : `${kelasInput} pr-9 ${inputClassName}`
+          }
           value={value}
+          placeholder={placeholder}
           onFocus={() => {
             setModeSemua(true);
             setTerbuka(true);
@@ -248,14 +304,18 @@ function InputSaranPutih({ value, onChange, onSelect, daftar = [] }) {
             setModeSemua(true);
             setTerbuka((v) => !v);
           }}
-          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-navy cursor-pointer"
+          className={`absolute ${padat ? "right-1" : "right-2.5"} top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-navy cursor-pointer`}
         >
-          <ChevronDown className={`w-4 h-4 transition-transform ${terbuka ? "rotate-180" : ""}`} />
+          <ChevronDown
+            className={`${padat ? "w-3.5 h-3.5" : "w-4 h-4"} transition-transform ${terbuka ? "rotate-180" : ""}`}
+          />
         </button>
       </div>
 
       {terbuka && tersaring.length > 0 && (
-        <ul className="absolute left-0 right-0 z-40 mt-1.5 max-h-60 overflow-y-auto rounded-2xl bg-white border border-mist shadow-xl py-1.5 divide-y divide-mist/50">
+        <ul
+          className={`absolute ${dropdownClassName} z-40 mt-1.5 max-h-60 overflow-y-auto rounded-2xl bg-white border border-mist shadow-xl py-1.5 divide-y divide-mist/50`}
+        >
           {tersaring.map((item, idx) => {
             const aktif = String(value || "").toLowerCase() === item.utama.toLowerCase();
             return (
@@ -271,6 +331,11 @@ function InputSaranPutih({ value, onChange, onSelect, daftar = [] }) {
                   }`}
                 >
                   <span className="block text-sm font-bold leading-snug">{item.utama}</span>
+                  {item.sub && (
+                    <span className="block text-[11px] font-medium text-slate-500 mt-0.5 leading-snug">
+                      {item.sub}
+                    </span>
+                  )}
                 </button>
               </li>
             );
@@ -297,10 +362,8 @@ export default function FormLangganan({ operator }) {
   const [galatHitung, setGalatHitung] = useState("");
   const [menghitung, setMenghitung] = useState(false);
   const [membuatPdf, setMembuatPdf] = useState(false);
-  const [mengunggah, setMengunggah] = useState(false);
   const [toast, setToast] = useState(null);
   const urutanHitung = useRef(0);
-  const inputBerkasRef = useRef(null);
   const penerimaTetapRef = useRef(PENERIMA_TETAP_BAWAAN);
 
   const kabari = (text, type = "success") => {
@@ -326,7 +389,7 @@ export default function FormLangganan({ operator }) {
           }));
           setForm((f) => ({
             ...f,
-            akun: f.akun || r.akun?.[0]?.kode || AKUN_BAWAAN[0].kode,
+            ...lengkapiSegmenIsian(f, r.awalanAkun || AWALAN_AKUN_BAWAAN),
             penerima_nama: penerimaTetap.nama,
             penerima_nip: penerimaTetap.nip,
             penerima_jabatan: penerimaTetap.jabatan,
@@ -341,11 +404,16 @@ export default function FormLangganan({ operator }) {
     apiKwitansi({ url: `api/kwitansi/langganan-aplikasi/${id}` })
       .then((b) => {
         const pt = penerimaTetapRef.current || PENERIMA_TETAP_BAWAAN;
+        const awal = FORM_AWAL();
+        const tanggalMulai = b.isian?.tanggal_mulai || b.isian?.tanggal_bayar || awal.tanggal_mulai;
         setTersimpan(b);
         setBidang(b.bidang);
         setForm({
-          ...FORM_AWAL(),
+          ...awal,
           ...b.isian,
+          ...lengkapiSegmenIsian(b.isian),
+          tanggal_mulai: tanggalMulai,
+          tanggal_selesai: tanggalMulai,
           penerima_nama: pt.nama,
           penerima_nip: pt.nip,
           penerima_jabatan: pt.jabatan,
@@ -390,17 +458,49 @@ export default function FormLangganan({ operator }) {
 
   const ubah = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
-  const gantiAkun = (kodeLengkap) => {
-    const bagian = String(kodeLengkap || "").split(".");
-    const kodeUjung = bagian[bagian.length - 1] || "522119";
-    const kegiatan = bagian.length >= 6 ? bagian.slice(3, 6).join(".") : "2158.EBA.994";
-    setForm((f) => ({
-      ...f,
-      akun: kodeLengkap,
-      kegiatan_mak: kegiatan,
-      kode_akun: kodeUjung,
-    }));
+  const awalanAkun = ref?.awalanAkun || AWALAN_AKUN_BAWAAN;
+  const segmenRef = ref?.segmenAkun || SEGMEN_AKUN_BAWAAN;
+
+  const ubahSegmenAkun = (kolom, nilaiMentah) => {
+    const bersih =
+      kolom === "kode"
+        ? String(nilaiMentah || "").replace(/[^\d]/g, "").slice(0, 6)
+        : String(nilaiMentah || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 5);
+    setForm((f) => {
+      const berikutnya = { ...f, [`akun_${kolom}`]: bersih };
+      return {
+        ...berikutnya,
+        ...susunKodeAkun(
+          {
+            kro: berikutnya.akun_kro,
+            ro: berikutnya.akun_ro,
+            komponen: berikutnya.akun_komponen,
+            sub: berikutnya.akun_sub,
+            kode: berikutnya.akun_kode,
+          },
+          awalanAkun,
+        ),
+      };
+    });
   };
+
+  const opsiSegmen = useMemo(
+    () => ({
+      kro: (segmenRef.kro || SEGMEN_AKUN_BAWAAN.kro).map((v) => ({ utama: v })),
+      ro: (segmenRef.ro || SEGMEN_AKUN_BAWAAN.ro).map((v) => ({ utama: v })),
+      komponen: (segmenRef.komponen || SEGMEN_AKUN_BAWAAN.komponen).map((v) => ({ utama: v })),
+      sub: (segmenRef.sub || SEGMEN_AKUN_BAWAAN.sub).map((v) => ({ utama: v })),
+      kode: (segmenRef.kode || SEGMEN_AKUN_BAWAAN.kode).map((item) =>
+        typeof item === "string" ? { utama: item } : { utama: item.kode, sub: item.uraian },
+      ),
+    }),
+    [segmenRef],
+  );
+
+  const uraianKodeTerpilih = useMemo(() => {
+    const cocok = opsiSegmen.kode.find((item) => item.utama === form.akun_kode);
+    return cocok?.sub || "";
+  }, [opsiSegmen.kode, form.akun_kode]);
 
   const daftarSaranAplikasi = useMemo(
     () =>
@@ -432,58 +532,7 @@ export default function FormLangganan({ operator }) {
       rincian: f.rincian.map((r, j) => (j === i ? { ...r, [k]: v } : r)),
     }));
 
-  const pilihBerkasBukti = async (e) => {
-    const daftarBerkas = Array.from(e.target.files || []);
-    if (!daftarBerkas.length) return;
-    const maks = Number(ref?.maksLampiran) || MAKS_LAMPIRAN;
-    const maksByte = Number(ref?.maksByteLampiran) || MAKS_BYTE_LAMPIRAN;
-    const sisa = maks - (Array.isArray(form.lampiran) ? form.lampiran.length : 0);
-    if (sisa <= 0) {
-      kabari(`Lampiran gambar paling banyak ${maks} berkas`, "error");
-      if (inputBerkasRef.current) inputBerkasRef.current.value = "";
-      return;
-    }
-    setMengunggah(true);
-    try {
-      const hasilUnggah = [];
-      for (const berkas of daftarBerkas.slice(0, sisa)) {
-        const terkompres = await kompresGambarKeDataUrl(berkas);
-        if (ukuranDataUrl(terkompres.dataUrl) > maksByte) {
-          throw new Error(`Gambar ${berkas.name} terlalu besar (maksimal 1 MB setelah dikompres)`);
-        }
-        hasilUnggah.push(terkompres);
-      }
-      setForm((f) => ({
-        ...f,
-        lampiran: [...(Array.isArray(f.lampiran) ? f.lampiran : []), ...hasilUnggah].slice(0, maks),
-      }));
-      if (daftarBerkas.length > sisa) {
-        kabari(`Hanya ${sisa} berkas ditambahkan (maksimal ${maks} lampiran)`, "error");
-        return;
-      }
-      kabari(`${hasilUnggah.length} bukti pembayaran ditambahkan`);
-    } catch (err) {
-      kabari(err.message || "Gagal memuat berkas bukti", "error");
-    } finally {
-      setMengunggah(false);
-      if (inputBerkasRef.current) inputBerkasRef.current.value = "";
-    }
-  };
-
-  const hapusLampiran = (indeks) => {
-    setForm((f) => ({
-      ...f,
-      lampiran: (f.lampiran || []).filter((_, i) => i !== indeks),
-    }));
-  };
-
-  const daftarLampiran = Array.isArray(form.lampiran) ? form.lampiran : [];
-
   const buatPdf = async () => {
-    if (!(bendahara && !baru) && !daftarLampiran.length) {
-      kabari("Bukti / nota pembelian wajib diunggah minimal 1 berkas", "error");
-      return;
-    }
     setMembuatPdf(true);
     try {
       // Bendahara hanya membuka PDF data tersimpan; selain itu pratinjau
@@ -506,10 +555,6 @@ export default function FormLangganan({ operator }) {
   };
 
   const simpan = async () => {
-    if (!daftarLampiran.length) {
-      kabari("Bukti / nota pembelian wajib diunggah minimal 1 berkas", "error");
-      return;
-    }
     setMenyimpan(true);
     try {
       if (baru) {
@@ -539,9 +584,19 @@ export default function FormLangganan({ operator }) {
 
   const ulangi = () => {
     const pt = ref?.penerimaTetap || PENERIMA_TETAP_BAWAAN;
+    const def = ref?.segmenAkunBawaan || NILAI_SEGMEN_AWAL;
     setForm({
       ...FORM_AWAL(),
-      akun: ref?.akun?.[0]?.kode || AKUN_BAWAAN[0].kode,
+      ...lengkapiSegmenIsian(
+        {
+          akun_kro: def.kro,
+          akun_ro: def.ro,
+          akun_komponen: def.komponen,
+          akun_sub: def.sub,
+          akun_kode: def.kode,
+        },
+        awalanAkun,
+      ),
       penerima_nama: pt.nama,
       penerima_nip: pt.nip,
       penerima_jabatan: pt.jabatan,
@@ -622,16 +677,111 @@ export default function FormLangganan({ operator }) {
                   </Medan>
                 )}
 
-                <Medan label="Akun" className="sm:col-span-2">
-                  <select className={kelasInput} value={form.akun} onChange={(e) => gantiAkun(e.target.value)}>
-                    <option value="">— Pilih akun —</option>
-                    {(ref?.akun || []).map((a) => (
-                      <option key={a.kode} value={a.kode}>
-                        {a.kode} — {a.uraian}
-                      </option>
-                    ))}
-                  </select>
-                </Medan>
+                <div className="sm:col-span-2 rounded-2xl border border-mist bg-paper/40 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div>
+                      <span className="block text-xs font-bold text-slate-700">Akun</span>
+                      <span className="block text-[11px] text-slate-400">
+                        Pilih dari daftar atau ketik langsung sesuai kode anggaran
+                      </span>
+                    </div>
+                    <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-white border border-mist text-[11px] font-bold text-slate-500 tabular-nums">
+                      Awalan: {awalanAkun}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-[0.95fr_0.95fr_1.3fr_0.8fr_1.45fr] gap-2 items-start">
+                    <div>
+                      <InputSaranPutih
+                        padat
+                        value={form.akun_kro}
+                        placeholder="EBA"
+                        inputClassName="font-bold uppercase tabular-nums"
+                        onChange={(v) => ubahSegmenAkun("kro", v)}
+                        onSelect={(v) => ubahSegmenAkun("kro", v)}
+                        daftar={opsiSegmen.kro}
+                      />
+                      <span className="block text-[10px] text-slate-400 mt-1 text-center whitespace-nowrap">
+                        EBA / EBC / EBD
+                      </span>
+                    </div>
+
+                    <div>
+                      <InputSaranPutih
+                        padat
+                        value={form.akun_ro}
+                        placeholder="994"
+                        inputClassName="font-bold uppercase tabular-nums"
+                        onChange={(v) => ubahSegmenAkun("ro", v)}
+                        onSelect={(v) => ubahSegmenAkun("ro", v)}
+                        daftar={opsiSegmen.ro}
+                      />
+                      <span className="block text-[10px] text-slate-400 mt-1 text-center whitespace-nowrap">
+                        994 / 954 / 955
+                      </span>
+                    </div>
+
+                    <div>
+                      <InputSaranPutih
+                        padat
+                        value={form.akun_komponen}
+                        placeholder="002"
+                        inputClassName="font-bold uppercase tabular-nums"
+                        onChange={(v) => ubahSegmenAkun("komponen", v)}
+                        onSelect={(v) => ubahSegmenAkun("komponen", v)}
+                        daftar={opsiSegmen.komponen}
+                      />
+                      <span className="block text-[10px] text-slate-400 mt-1 text-center whitespace-nowrap">
+                        002 / 051 / 022
+                      </span>
+                    </div>
+
+                    <div>
+                      <InputSaranPutih
+                        padat
+                        value={form.akun_sub}
+                        placeholder="A"
+                        inputClassName="font-bold uppercase tabular-nums"
+                        onChange={(v) => ubahSegmenAkun("sub", v)}
+                        onSelect={(v) => ubahSegmenAkun("sub", v)}
+                        daftar={opsiSegmen.sub}
+                      />
+                      <span className="block text-[10px] text-slate-400 mt-1 text-center whitespace-nowrap">
+                        A / ZA / ZB
+                      </span>
+                    </div>
+
+                    <div className="col-span-2 sm:col-span-1">
+                      <InputSaranPutih
+                        padat
+                        value={form.akun_kode}
+                        placeholder="522119"
+                        inputClassName="font-bold tabular-nums"
+                        dropdownClassName="left-0 right-0 sm:left-auto sm:right-0 sm:w-72"
+                        onChange={(v) => ubahSegmenAkun("kode", v)}
+                        onSelect={(v) => ubahSegmenAkun("kode", v)}
+                        daftar={opsiSegmen.kode}
+                      />
+                      <span className="block text-[10px] text-slate-400 mt-1 text-center whitespace-nowrap">
+                        522119 / 521219
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 pt-2.5 border-t border-mist/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-slate-500 font-semibold shrink-0">Kode lengkap:</span>
+                      <code className="px-2 py-0.5 rounded-md bg-white border border-mist text-navy font-bold tabular-nums truncate">
+                        {form.akun}
+                      </code>
+                    </div>
+                    {uraianKodeTerpilih && (
+                      <span className="text-[11px] font-semibold text-brand truncate">
+                        {uraianKodeTerpilih}
+                      </span>
+                    )}
+                  </div>
+                </div>
 
                 <Medan
                   label="Nama aplikasi / layanan daring"
@@ -684,19 +834,9 @@ export default function FormLangganan({ operator }) {
                       setForm((f) => ({
                         ...f,
                         tanggal_mulai: v,
-                        tanggal_selesai: !f.tanggal_selesai || f.tanggal_selesai < v ? v : f.tanggal_selesai,
+                        tanggal_selesai: v,
                       }));
                     }}
-                  />
-                </Medan>
-
-                <Medan label="Tanggal batas akhir">
-                  <input
-                    type="date"
-                    className={kelasInput}
-                    value={form.tanggal_selesai}
-                    min={form.tanggal_mulai}
-                    onChange={(e) => ubah("tanggal_selesai", e.target.value)}
                   />
                 </Medan>
 
@@ -709,7 +849,7 @@ export default function FormLangganan({ operator }) {
                   />
                 </Medan>
 
-                <Medan label="Nomor SPBY" petunjuk="Boleh dikosongkan">
+                <Medan label="Nomor SPBY" className="sm:col-span-2" petunjuk="Boleh dikosongkan">
                   <input
                     className={kelasInput}
                     value={form.nomor_spby}
@@ -814,14 +954,7 @@ export default function FormLangganan({ operator }) {
                         />
                       </Medan>
 
-                      <Medan label="PPN / biaya admin (Rp)" petunjuk="Opsional (kosong = 0)">
-                        <InputRupiah
-                          value={r.pajak}
-                          onChange={(v) => ubahRincian(i, "pajak", v)}
-                        />
-                      </Medan>
-
-                      <Medan label="Keterangan" petunjuk="Opsional">
+                      <Medan label="Keterangan" className="sm:col-span-2" petunjuk="Opsional">
                         <input
                           className={kelasInput}
                           value={r.keterangan}
@@ -834,77 +967,6 @@ export default function FormLangganan({ operator }) {
               </div>
             </section>
 
-            {/* ---------- Upload Bukti / Nota Pembelian ---------- */}
-            <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6">
-              <div className="flex items-center justify-between mb-3 gap-3">
-                <div>
-                  <h2 className="text-base font-extrabold flex items-center gap-2">
-                    Upload Bukti / Nota Pembelian
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-200">
-                      Wajib
-                    </span>
-                  </h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Wajib unggah minimal 1 foto/gambar kuitansi atau invoice langganan aplikasi untuk dilampirkan ke PDF SPBY.
-                  </p>
-                </div>
-                <label className="inline-flex items-center gap-2 bg-brand hover:bg-navy text-white px-4 py-2.5 rounded-xl font-bold text-sm shadow-md transition-all active:scale-95 cursor-pointer shrink-0">
-                  {mengunggah ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                  Pilih berkas
-                  <input
-                    ref={inputBerkasRef}
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    className="hidden"
-                    onChange={pilihBerkasBukti}
-                  />
-                </label>
-              </div>
-
-              {!daftarLampiran.length ? (
-                <div
-                  onClick={() => inputBerkasRef.current?.click()}
-                  className="mt-3 border-2 border-dashed border-amber-300 hover:border-brand/50 rounded-2xl p-6 text-center cursor-pointer transition-colors bg-amber-50/40"
-                >
-                  <ImageIcon className="w-7 h-7 mx-auto text-amber-500 mb-2" />
-                  <p className="text-xs font-bold text-slate-600">
-                    Klik untuk memilih foto/gambar nota atau bukti pembelian
-                  </p>
-                  <p className="text-[11px] font-semibold text-amber-700 mt-1">
-                    Minimal 1 berkas bukti wajib diunggah sebelum melihat PDF atau menyimpan
-                  </p>
-                </div>
-              ) : (
-                <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {daftarLampiran.map((item, idx) => (
-                    <div
-                      key={idx}
-                      className="group relative rounded-2xl border border-mist bg-paper/40 p-2 flex flex-col"
-                    >
-                      <img
-                        src={item.dataUrl}
-                        alt={item.nama}
-                        className="w-full h-32 object-contain rounded-xl bg-white"
-                      />
-                      <div className="mt-2 flex items-center justify-between gap-2 px-1">
-                        <span className="text-[11px] font-semibold text-slate-600 truncate">
-                          {item.nama || `Bukti ${idx + 1}`}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => hapusLampiran(idx)}
-                          className="p-1 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer shrink-0"
-                          title="Hapus bukti"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
           </div>
 
           {/* ---------- Pratinjau ---------- */}
@@ -936,11 +998,6 @@ export default function FormLangganan({ operator }) {
                     <p className="text-[11px] text-slate-500 mt-0.5">
                       MAK: {hasil.kegiatanMak} • Kode: {hasil.kodeAkun}
                     </p>
-                    {daftarLampiran.length > 0 && (
-                      <p className="text-[11px] font-bold text-brand mt-1">
-                        {daftarLampiran.length} berkas bukti terlampir
-                      </p>
-                    )}
                     <table className="w-full text-xs mt-2">
                       <tbody>
                         {hasil.rincian.map((r, j) => (
@@ -965,20 +1022,10 @@ export default function FormLangganan({ operator }) {
                 </div>
               )}
 
-              {!(bendahara && !baru) && hasil && !galatHitung && !daftarLampiran.length && (
-                <p className="mt-3 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl p-3 font-semibold flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>Unggah minimal 1 bukti / nota pembelian terlebih dahulu.</span>
-                </p>
-              )}
-
               <button
                 type="button"
                 onClick={buatPdf}
-                disabled={
-                  membuatPdf ||
-                  (!(bendahara && !baru) && (!hasil || !!galatHitung || !daftarLampiran.length))
-                }
+                disabled={membuatPdf || (!(bendahara && !baru) && (!hasil || !!galatHitung))}
                 className="mt-4 w-full inline-flex items-center justify-center gap-2 bg-brand hover:bg-navy disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-5 py-3 rounded-2xl font-bold text-sm shadow-md transition-all active:scale-95 cursor-pointer"
               >
                 {membuatPdf ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
@@ -991,7 +1038,6 @@ export default function FormLangganan({ operator }) {
                 disabled={
                   !hasil ||
                   !!galatHitung ||
-                  !daftarLampiran.length ||
                   menyimpan ||
                   (admin && !bidang) ||
                   tersimpan?.status === "dibatalkan"
@@ -1003,7 +1049,7 @@ export default function FormLangganan({ operator }) {
               </button>
               )}
               <p className="text-[11px] text-slate-400 mt-2 text-center">
-                Surat Perintah Bayar (SPBY) + lampiran bukti pembelian
+                Surat Perintah Bayar (SPBY) + Kwitansi
               </p>
             </section>
           </aside>

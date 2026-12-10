@@ -15,14 +15,51 @@
 const db = require("../../../db/langgananAplikasi");
 const { tulisLanggananPdf } = require("./pdf");
 
-// Kode akun (MAK) — perlu dipastikan ke Tata Usaha sebelum dipakai resmi.
-// Akun mengikuti contoh SPBY langganan dari Tata Usaha (SPBY Open AI Oktober).
-const AKUN_LANGGANAN = [
-  {
-    kode: "026.01.WA.2158.EBA.994.002.A.522119",
-    uraian: "522119 — Belanja Langganan Daya dan Jasa Lainnya",
-  },
+// Kode akun (MAK) dipecah menjadi 5 kolom segmen supaya operator mudah memilih
+// atau mengetik tiap bagian:
+//   026.01.WA.2158 . [KRO] . [RO] . [Komponen] . [Subkomponen] . [Kode Akun]
+const AWALAN_AKUN = "026.01.WA.2158";
+const KEGIATAN_AKUN = "2158";
+
+const SEGMEN_AKUN = {
+  kro: ["EBA", "EBC", "EBD"],
+  ro: ["994", "954", "955", "944"],
+  komponen: ["002", "051", "022"],
+  sub: ["A", "ZA", "ZB"],
+  kode: [
+    { kode: "522119", uraian: "Belanja Langganan Daya dan Jasa Lainnya" },
+    { kode: "521219", uraian: "Belanja Barang Non Operasional Lainnya" },
+    { kode: "521111", uraian: "Belanja Keperluan Perkantoran" },
+  ],
+};
+
+const SEGMEN_BAWAAN = {
+  kro: "EBA",
+  ro: "994",
+  komponen: "002",
+  sub: "A",
+  kode: "522119",
+};
+
+const ATURAN_SEGMEN = [
+  ["kro", "Kolom KRO (mis. EBA/EBC/EBD)", /^[A-Z0-9]{2,5}$/],
+  ["ro", "Kolom RO (mis. 994/954/955/944)", /^[A-Z0-9]{2,5}$/],
+  ["komponen", "Kolom Komponen (mis. 002/051/022)", /^[A-Z0-9]{2,5}$/],
+  ["sub", "Kolom Subkomponen (mis. A/ZA/ZB)", /^[A-Z0-9]{1,4}$/],
+  ["kode", "Kolom Kode Akun (6 angka, mis. 522119/521219)", /^\d{6}$/],
 ];
+
+const AKUN_LANGGANAN = SEGMEN_AKUN.kode.map((a) => ({
+  kode: [
+    AWALAN_AKUN,
+    SEGMEN_BAWAAN.kro,
+    SEGMEN_BAWAAN.ro,
+    SEGMEN_BAWAAN.komponen,
+    SEGMEN_BAWAAN.sub,
+    a.kode,
+  ].join("."),
+  uraian: `${a.kode} — ${a.uraian}`,
+}));
 
 // Penyedia = "Kepada" di SPBY, persis seperti di contoh Tata Usaha.
 const APLIKASI_POPULER = [
@@ -33,6 +70,9 @@ const APLIKASI_POPULER = [
   { nama: "Google Workspace", penyedia: "Google Workspace" },
   { nama: "Open AI", penyedia: "OpenAI OpCo,LLC" },
   { nama: "Canva", penyedia: "CANVA" },
+  { nama: "Plaude", penyedia: "Plaude" },
+  { nama: "Gemini", penyedia: "Gemini" },
+  { nama: "Getcontact", penyedia: "Getcontact" },
 ];
 
 const PERIODE = ["Bulanan", "Triwulanan", "Semesteran", "Tahunan", "Sekali Bayar"];
@@ -96,14 +136,39 @@ function periksaLampiran(mentah, GalatKwitansi) {
   });
 }
 
-function pecahAkunSpby(kodeLengkap, kegiatanInput, kodeInput) {
-  const bagian = String(kodeLengkap || "").split(".");
-  const kodeBawaan = bagian[bagian.length - 1] || "522119";
-  const kegiatanBawaan = bagian.length >= 6 ? bagian.slice(3, 6).join(".") : "2158.EBA.994";
-  return {
-    kegiatanMak: teks(kegiatanInput, 100) || kegiatanBawaan,
-    kodeAkun: teks(kodeInput, 50) || kodeBawaan,
-  };
+// Membaca 5 segmen akun dari isian baru (`akun_kro`, dst.) maupun data lama (`akun` utuh).
+function bacaSegmenAkun(isian, GalatKwitansi) {
+  const adaSegmen = ["akun_kro", "akun_ro", "akun_komponen", "akun_sub", "akun_kode"].some(
+    (k) => isian[k] !== undefined,
+  );
+  let segmen;
+  if (adaSegmen) {
+    segmen = {
+      kro: teks(isian.akun_kro, 10).toUpperCase(),
+      ro: teks(isian.akun_ro, 10).toUpperCase(),
+      komponen: teks(isian.akun_komponen, 10).toUpperCase(),
+      sub: teks(isian.akun_sub, 10).toUpperCase(),
+      kode: teks(isian.akun_kode, 10).replace(/\s+/g, ""),
+    };
+  } else {
+    const bagian = teks(isian.akun, 120).split(".");
+    segmen =
+      bagian.length >= 9
+        ? {
+            kro: bagian[4].toUpperCase(),
+            ro: bagian[5].toUpperCase(),
+            komponen: bagian[6].toUpperCase(),
+            sub: bagian[7].toUpperCase(),
+            kode: bagian[8],
+          }
+        : { ...SEGMEN_BAWAAN };
+  }
+
+  for (const [k, label, pola] of ATURAN_SEGMEN) {
+    if (!segmen[k]) throw new GalatKwitansi(`${label} wajib diisi.`);
+    if (!pola.test(segmen[k])) throw new GalatKwitansi(`${label} tidak valid ("${segmen[k]}").`);
+  }
+  return segmen;
 }
 
 // Penerima uang tetap (satu-satunya penanda tangan kwitansi langganan aplikasi).
@@ -134,13 +199,7 @@ function terapkanPenerimaTetap(isian, penerimaTetap) {
   };
 }
 
-function hitungLangganan(
-  mentah,
-  GalatKwitansi,
-  pejabat,
-  penerimaTetap = ambilPenerimaTetap(),
-  { wajibLampiran = false } = {},
-) {
+function hitungLangganan(mentah, GalatKwitansi, pejabat, penerimaTetap = ambilPenerimaTetap()) {
   const isian = mentah && typeof mentah === "object" ? mentah : {};
   const namaAplikasi = teks(isian.nama_aplikasi, 200);
   if (!namaAplikasi) throw new GalatKwitansi("Nama aplikasi atau layanan daring wajib diisi.");
@@ -153,15 +212,22 @@ function hitungLangganan(
 
   const tanggalBayar = tanggalAtau(isian.tanggal_bayar, tanggalHariIni(), "Tanggal bayar", GalatKwitansi);
   const tanggalMulai = tanggalAtau(isian.tanggal_mulai, tanggalBayar, "Tanggal pembelian", GalatKwitansi);
-  const tanggalSelesai = tanggalAtau(isian.tanggal_selesai, tanggalMulai, "Tanggal batas akhir", GalatKwitansi);
-  if (tanggalSelesai < tanggalMulai) {
-    throw new GalatKwitansi("Tanggal batas akhir tidak boleh sebelum tanggal pembelian.");
-  }
+  const tanggalSelesai = tanggalMulai;
 
-  const kodeAkunLengkap = teks(isian.akun, 120) || AKUN_LANGGANAN[0].kode;
-  const akunDitemukan = AKUN_LANGGANAN.find((a) => a.kode === kodeAkunLengkap);
-  const akun = akunDitemukan || { kode: kodeAkunLengkap, uraian: "Belanja Langganan Aplikasi" };
-  const { kegiatanMak, kodeAkun } = pecahAkunSpby(akun.kode, isian.kegiatan_mak, isian.kode_akun);
+  const segmenAkun = bacaSegmenAkun(isian, GalatKwitansi);
+  const kodeAkunLengkap = [
+    AWALAN_AKUN,
+    segmenAkun.kro,
+    segmenAkun.ro,
+    segmenAkun.komponen,
+    segmenAkun.sub,
+    segmenAkun.kode,
+  ].join(".");
+  const uraianKode =
+    SEGMEN_AKUN.kode.find((a) => a.kode === segmenAkun.kode)?.uraian || "Belanja Langganan Aplikasi";
+  const akun = { kode: kodeAkunLengkap, uraian: uraianKode };
+  const kegiatanMak = `${KEGIATAN_AKUN}.${segmenAkun.kro}.${segmenAkun.ro}`;
+  const kodeAkun = segmenAkun.kode;
 
   const penerimaNama = penerimaTetap.nama;
   const penerimaNip = penerimaTetap.nip || "";
@@ -196,9 +262,6 @@ function hitungLangganan(
 
   const jumlahLisensi = rincian.reduce((a, r) => a + r.volume, 0);
   const lampiran = periksaLampiran(isian.lampiran, GalatKwitansi);
-  if (wajibLampiran && !lampiran.length) {
-    throw new GalatKwitansi("Bukti / nota pembelian wajib diunggah minimal 1 berkas.");
-  }
 
   return {
     namaAplikasi,
@@ -217,6 +280,7 @@ function hitungLangganan(
     atasDasarKuitansi: teks(isian.atas_dasar_kuitansi, 200),
     atasDasarNota: teks(isian.atas_dasar_nota, 200),
     akun,
+    segmenAkun,
     kegiatanMak,
     kodeAkun,
     penerima: {
@@ -293,6 +357,9 @@ function pasang(app, alat) {
   app.get("/api/kwitansi/langganan-aplikasi/referensi", auth.wajibLogin, (req, res) => {
     res.json({
       akun: AKUN_LANGGANAN,
+      awalanAkun: AWALAN_AKUN,
+      segmenAkun: SEGMEN_AKUN,
+      segmenAkunBawaan: SEGMEN_BAWAAN,
       aplikasiPopuler: APLIKASI_POPULER,
       periode: PERIODE,
       satuan: SATUAN,
@@ -327,7 +394,7 @@ function pasang(app, alat) {
     try {
       const penerimaTetap = ambilPenerimaTetap();
       const isian = terapkanPenerimaTetap(isianDari(req.body), penerimaTetap);
-      hitungan = hitungLangganan(isian, GalatKwitansi, pejabat, penerimaTetap, { wajibLampiran: true });
+      hitungan = hitungLangganan(isian, GalatKwitansi, pejabat, penerimaTetap);
     } catch (err) {
       return balasGalat(res, err, "Gagal membuat pratinjau PDF langganan aplikasi");
     }
@@ -358,7 +425,7 @@ function pasang(app, alat) {
         const isian = terapkanPenerimaTetap(req.body?.isian || {}, penerimaTetap);
         const bidang = op.peran === "admin" ? String(req.body?.bidang || "") : op.bidang;
         if (!auth.BIDANG.includes(bidang)) throw new GalatKwitansi("Pilih bidang terlebih dahulu.");
-        const hitungan = hitungLangganan(isian, GalatKwitansi, pejabat, penerimaTetap, { wajibLampiran: true });
+        const hitungan = hitungLangganan(isian, GalatKwitansi, pejabat, penerimaTetap);
         res.status(201).json(await db.buat({ bidang, isian, hitungan, oleh: op.nama }));
       } catch (err) {
         balasGalat(res, err, "Gagal menyimpan langganan aplikasi");
@@ -390,7 +457,7 @@ function pasang(app, alat) {
         }
         const penerimaTetap = ambilPenerimaTetap();
         const isian = terapkanPenerimaTetap(req.body?.isian || {}, penerimaTetap);
-        const hitungan = hitungLangganan(isian, GalatKwitansi, pejabat, penerimaTetap, { wajibLampiran: true });
+        const hitungan = hitungLangganan(isian, GalatKwitansi, pejabat, penerimaTetap);
         res.json(await db.ubah(baris.id, { isian, hitungan, oleh: req.operator.nama }));
       } catch (err) {
         balasGalat(res, err, "Gagal mengubah langganan aplikasi");

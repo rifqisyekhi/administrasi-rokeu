@@ -12,7 +12,6 @@ import {
   AlertCircle,
   CheckCircle2,
   AppWindow,
-  Camera,
   X,
 } from "lucide-react";
 import { apiKwitansi, bukaPdf } from "../../../services/sesiKwitansi";
@@ -24,7 +23,7 @@ import StatistikLangganan from "./StatistikLangganan";
 // =========================================================
 //
 // Daftar langganan aplikasi bidang operator yang masuk (admin/bendahara:
-// semua bidang), dengan aksi lihat bukti, cetak PDF SPBY, buka/ubah,
+// semua bidang), dengan aksi cetak PDF SPBY, buka/ubah,
 // batalkan/pulihkan, dan hapus. Semua data lewat API (Postgres); galat API
 // ditampilkan sebagai pesan merah, tidak pernah dianggap berhasil.
 
@@ -52,7 +51,6 @@ export default function DaftarLangganan({ operator }) {
   const [bidang, setBidang] = useState("");
   const [daftarBidang, setDaftarBidang] = useState(BIDANG_BAWAAN);
   const [batal, setBatal] = useState(null);
-  const [lihatBukti, setLihatBukti] = useState(null);
   const [lihatUraian, setLihatUraian] = useState(null);
   const [toast, setToast] = useState(null);
 
@@ -123,20 +121,6 @@ export default function DaftarLangganan({ operator }) {
       await bukaPdf({ url: `api/kwitansi/langganan-aplikasi/${d.id}/pdf` });
     } catch (e) {
       kabari(e.message || "Gagal membuka PDF", "error");
-    }
-  };
-
-  const bukaModalBukti = async (d) => {
-    try {
-      const detail = await apiKwitansi({ url: `api/kwitansi/langganan-aplikasi/${d.id}` });
-      const lampiran = detail?.isian?.lampiran || [];
-      if (!lampiran.length) {
-        kabari("Belum ada foto bukti yang diunggah pada data ini", "error");
-        return;
-      }
-      setLihatBukti({ baris: d, lampiran });
-    } catch (e) {
-      kabari(e.message || "Gagal memuat foto bukti", "error");
     }
   };
 
@@ -289,7 +273,7 @@ export default function DaftarLangganan({ operator }) {
                     <th className="py-3.5 px-4 font-bold text-center">APLIKASI</th>
                     <th className="py-3.5 px-4 font-bold text-center">BIAYA</th>
                     <th className="py-3.5 px-4 font-bold text-center">URAIAN</th>
-                    <th className="py-3.5 px-4 font-bold text-center">FOTO</th>
+                    <th className="py-3.5 px-4 font-bold text-center">PDF</th>
                     <th className="py-3.5 px-4 font-bold text-center">AKSI</th>
                   </tr>
                 </thead>
@@ -346,14 +330,6 @@ export default function DaftarLangganan({ operator }) {
 
                         <td className="py-3.5 px-4">
                           <div className="flex items-center justify-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => bukaModalBukti(d)}
-                              title="Lihat foto bukti pembelian"
-                              className={kelasTombolKotak + " text-brand hover:text-navy"}
-                            >
-                              <Camera className="w-4 h-4" />
-                            </button>
                             <button
                               type="button"
                               onClick={() => pdf(d)}
@@ -428,14 +404,6 @@ export default function DaftarLangganan({ operator }) {
         />
       )}
 
-      {lihatBukti && (
-        <ModalBukti
-          baris={lihatBukti.baris}
-          lampiran={lihatBukti.lampiran}
-          tutup={() => setLihatBukti(null)}
-        />
-      )}
-
       {batal && (
         <ModalBatal
           baris={batal}
@@ -502,87 +470,6 @@ function ModalUraian({ baris, tutup }) {
         <div className="p-3 bg-paper/40">
           <div className="rounded-xl border border-mist bg-white px-3 py-2.5 text-xs text-navy leading-relaxed whitespace-pre-wrap break-words">
             {isiUraian}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ModalBukti({ baris, lampiran, tutup }) {
-  const [indeks, setIndeks] = useState(0);
-  const aktif = lampiran[indeks] || lampiran[0] || {};
-
-  useEffect(() => {
-    const tombol = (e) => {
-      if (e.key === "Escape") tutup();
-      if (e.key === "ArrowRight" && lampiran.length > 1) setIndeks((i) => (i + 1) % lampiran.length);
-      if (e.key === "ArrowLeft" && lampiran.length > 1) setIndeks((i) => (i - 1 + lampiran.length) % lampiran.length);
-    };
-    document.addEventListener("keydown", tombol);
-    return () => document.removeEventListener("keydown", tombol);
-  }, [tutup, lampiran.length]);
-
-  return (
-    <div
-      className="fixed inset-0 z-50 bg-navy/50 backdrop-blur-[2px] flex items-center justify-center p-4 sm:p-6"
-      onClick={tutup}
-    >
-      <div
-        className="w-full max-w-lg max-h-[88vh] flex flex-col bg-white rounded-3xl shadow-2xl border border-mist overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-5 py-3.5 border-b border-mist flex items-center justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <h2 className="text-sm sm:text-base font-extrabold text-navy truncate">Foto Bukti Pembelian</h2>
-            <p className="text-xs text-slate-500 truncate">
-              {baris.nama_aplikasi} {baris.penerima_nama ? `• ${baris.penerima_nama}` : ""}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={tutup}
-            className="w-8 h-8 rounded-xl border border-mist bg-white hover:bg-paper inline-flex items-center justify-center text-slate-500 hover:text-navy cursor-pointer shrink-0"
-            title="Tutup"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="p-4 flex-1 min-h-0 flex flex-col items-center justify-center bg-paper/50">
-          <div className="w-full flex-1 min-h-0 flex items-center justify-center rounded-2xl border border-mist bg-white p-2 overflow-hidden">
-            <img
-              src={aktif.dataUrl}
-              alt={aktif.nama || `Bukti ${indeks + 1}`}
-              className="max-w-full max-h-[58vh] w-auto h-auto object-contain rounded-xl mx-auto"
-            />
-          </div>
-
-          <div className="w-full mt-2.5 px-1 flex items-center justify-between gap-2 shrink-0">
-            <p className="text-xs font-semibold text-slate-500 truncate flex-1 text-center">
-              {aktif.nama || `Bukti ${indeks + 1}`}
-            </p>
-            {lampiran.length > 1 && (
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setIndeks((i) => (i - 1 + lampiran.length) % lampiran.length)}
-                  className="px-2.5 py-1 rounded-lg border border-mist bg-white hover:bg-paper text-xs font-bold text-navy cursor-pointer"
-                >
-                  ‹
-                </button>
-                <span className="text-xs font-bold text-slate-500 tabular-nums">
-                  {indeks + 1}/{lampiran.length}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setIndeks((i) => (i + 1) % lampiran.length)}
-                  className="px-2.5 py-1 rounded-lg border border-mist bg-white hover:bg-paper text-xs font-bold text-navy cursor-pointer"
-                >
-                  ›
-                </button>
-              </div>
-            )}
           </div>
         </div>
       </div>
