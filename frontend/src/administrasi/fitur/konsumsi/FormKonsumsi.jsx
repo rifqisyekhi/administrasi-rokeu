@@ -289,6 +289,18 @@ function InputAkunAnggaran({ value, onChange }) {
   );
 }
 
+// Nama & NIP penanda tangan kolom ke-3 kwitansi: dari akun operator,
+// hanya ditampilkan (server yang mengisinya saat disimpan).
+function TtdDariAkun({ ttd }) {
+  return (
+    <div className="rounded-xl border border-mist bg-slate-50 px-3.5 py-2.5">
+      <p className="text-sm font-bold text-navy break-words">{ttd.nama || "-"}</p>
+      <p className="text-xs text-slate-500 tabular-nums">NIP {ttd.nip || "-"}</p>
+      <p className="text-[11px] text-slate-400 mt-1">Otomatis dari akun operator yang membuat data ini</p>
+    </div>
+  );
+}
+
 export default function FormKonsumsi({ operator }) {
   const { id } = useParams();
   const baru = !id || id === "baru";
@@ -362,6 +374,11 @@ export default function FormKonsumsi({ operator }) {
     };
   }, [form.nominal, form.nominal_2, form.persen_pph23, form.persen_pph23_2, form.dua_restoran]);
 
+  // Penanda tangan kolom ke-3: pembuat data (tersimpan) atau akun ini.
+  const akunLogin = { nama: String(operator?.nama || "").split(",")[0].trim(), nip: operator?.nip || "" };
+  const ttd1 = !baru && form.ttd_penerima_nama ? { nama: form.ttd_penerima_nama, nip: form.ttd_penerima_nip } : akunLogin;
+  const ttd2 = !baru && form.ttd_penerima_nama_2 ? { nama: form.ttd_penerima_nama_2, nip: form.ttd_penerima_nip_2 } : ttd1;
+
   // Handler ubah field form
   const setField = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -382,6 +399,10 @@ export default function FormKonsumsi({ operator }) {
       nominal: Number(form.nominal) || 0,
       nominal_2: form.dua_restoran ? Number(form.nominal_2) || 0 : 0,
       items: [],
+      ttd_penerima_nama: ttd1.nama,
+      ttd_penerima_nip: ttd1.nip,
+      ttd_penerima_nama_2: form.dua_restoran ? ttd2.nama : "",
+      ttd_penerima_nip_2: form.dua_restoran ? ttd2.nip : "",
     };
   };
 
@@ -670,26 +691,7 @@ export default function FormKonsumsi({ operator }) {
                         <label className="block text-xs font-bold text-slate-700">
                           Kolom Tanda Tangan Ke-3 Kwitansi
                         </label>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                          <div>
-                            <label className="block text-xs font-bold text-slate-700 mb-1.5">Nama</label>
-                            <input
-                              className={kelasInput}
-                              placeholder="Nama"
-                              value={form.ttd_penerima_nama}
-                              onChange={(e) => setField("ttd_penerima_nama", e.target.value)}
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-xs font-bold text-slate-700 mb-1.5">NIP</label>
-                            <input
-                              className={kelasInput}
-                              placeholder="NIP"
-                              value={form.ttd_penerima_nip}
-                              onChange={(e) => setField("ttd_penerima_nip", e.target.value)}
-                            />
-                          </div>
-                        </div>
+                        <TtdDariAkun ttd={ttd1} />
                       </div>
                     </>
                   )}
@@ -746,24 +748,7 @@ export default function FormKonsumsi({ operator }) {
                           <label className="block text-xs font-bold text-slate-700">
                             Kolom Tanda Tangan Kwitansi Restoran 1
                           </label>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                            <div>
-                              <input
-                                className={kelasInput}
-                                placeholder="Nama"
-                                value={form.ttd_penerima_nama}
-                                onChange={(e) => setField("ttd_penerima_nama", e.target.value)}
-                              />
-                            </div>
-                            <div>
-                              <input
-                                className={kelasInput}
-                                placeholder="NIP"
-                                value={form.ttd_penerima_nip}
-                                onChange={(e) => setField("ttd_penerima_nip", e.target.value)}
-                              />
-                            </div>
-                          </div>
+                          <TtdDariAkun ttd={ttd1} />
                         </div>
                       </div>
 
@@ -816,24 +801,7 @@ export default function FormKonsumsi({ operator }) {
                           <label className="block text-xs font-bold text-slate-700">
                             Kolom Tanda Tangan Kwitansi Restoran 2
                           </label>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                            <div>
-                              <input
-                                className={kelasInput}
-                                placeholder="Nama"
-                                value={form.ttd_penerima_nama_2}
-                                onChange={(e) => setField("ttd_penerima_nama_2", e.target.value)}
-                              />
-                            </div>
-                            <div>
-                              <input
-                                className={kelasInput}
-                                placeholder="NIP"
-                                value={form.ttd_penerima_nip_2}
-                                onChange={(e) => setField("ttd_penerima_nip_2", e.target.value)}
-                              />
-                            </div>
-                          </div>
+                          <TtdDariAkun ttd={ttd2} />
                         </div>
                       </div>
                     </div>
