@@ -10,8 +10,9 @@
 // tersambung. Fitur baru: tambah folder + satu baris di bawah. nginx tidak
 // perlu diubah — :8005 sudah meneruskan semua /administrasi/....
 
-import { AppWindow, Coffee, Fuel, Plane, Printer } from "lucide-react";
+import { AppWindow, Coffee, Fuel, Plane, Printer, ScrollText } from "lucide-react";
 import { jalur } from "./jalur";
+import SuratTugas from "./fitur/surat-tugas";
 import PerjalananDinas from "./fitur/perjalanan-dinas";
 import LanggananAplikasi from "./fitur/langganan-aplikasi";
 import Fotokopi from "./fitur/fotokopi";
@@ -20,10 +21,17 @@ import Konsumsi from "./fitur/konsumsi";
 
 export const MENU_ADMINISTRASI = [
   {
+    slug: "surat-tugas",
+    label: "Surat Tugas",
+    Ikon: ScrollText,
+    keterangan: "Tahap 1 perjalanan dinas: surat tugas dan pegawai yang ditugaskan.",
+    Halaman: SuratTugas,
+  },
+  {
     slug: "perjalanan-dinas",
     label: "Perjalanan Dinas",
     Ikon: Plane,
-    keterangan: "Kwitansi, rincian, SPD, nominatif, dan SPBY perjalanan dinas.",
+    keterangan: "Tahap 2 dari surat tugas: SPBY, kwitansi, rincian, SPD, dan nominatif.",
     Halaman: PerjalananDinas,
   },
   {

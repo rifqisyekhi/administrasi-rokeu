@@ -424,7 +424,8 @@ export default function FormBbm({ operator }) {
   const { id } = useParams();
   const baru = !id || id === "baru";
   const navigate = useNavigate();
-  const admin = operator?.peran === "admin";
+  // Data baru hanya dari operator bidang; bidangnya dari login.
+  const bolehBuat = operator?.peran === "operator";
   const bendahara = operator?.peran === "bendahara";
   const [ref, setRef] = useState(REF_BAWAAN);
   const [pegawai, setPegawai] = useState([]);
@@ -623,7 +624,7 @@ export default function FormBbm({ operator }) {
         await apiKwitansi({
           url: "api/kwitansi/bbm-kepala-biro",
           method: "POST",
-          body: { isian: form, bidang },
+          body: { isian: form },
         });
         try {
           localStorage.removeItem(KUNCI_DRAF);
@@ -648,7 +649,6 @@ export default function FormBbm({ operator }) {
     setForm({ ...FORM_AWAL(), akun: ref?.akun?.[0]?.kode || AKUN_BAWAAN[0].kode });
   };
 
-  const daftarBidang = Array.isArray(ref?.bidang) && ref.bidang.length ? ref.bidang : BIDANG_BAWAAN;
   const daftarSatuan = ref?.satuan || REF_BAWAAN.satuan;
   const daftarLampiran = Array.isArray(form.lampiran) ? form.lampiran : [];
 
@@ -701,28 +701,6 @@ export default function FormBbm({ operator }) {
             {/* ---------- Data BBM & Pembebanan ---------- */}
             <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6">
               <div className="grid sm:grid-cols-2 gap-4">
-                {admin && (
-                  <Medan
-                    label="Bidang"
-                    className="sm:col-span-2"
-                    petunjuk={baru ? undefined : "Bidang tidak bisa diubah setelah disimpan"}
-                  >
-                    <select
-                      className={kelasInput}
-                      value={bidang}
-                      disabled={!baru}
-                      onChange={(e) => setBidang(e.target.value)}
-                    >
-                      <option value="">— Pilih bidang —</option>
-                      {daftarBidang.map((b) => (
-                        <option key={b} value={b}>
-                          {b}
-                        </option>
-                      ))}
-                    </select>
-                  </Medan>
-                )}
-
                 <Medan label="Akun" className="sm:col-span-2">
                   <select className={kelasInput} value={form.akun} onChange={(e) => ubah("akun", e.target.value)}>
                     <option value="">— Pilih akun —</option>
@@ -1065,6 +1043,11 @@ export default function FormBbm({ operator }) {
                 {membuatPdf ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
                 Lihat PDF
               </button>
+              {baru && !bolehBuat && (
+                <p className="mt-3 text-[11px] font-semibold text-amber-700 text-center">
+                  Data baru dibuat dari akun operator bidang (bidang otomatis dari login).
+                </p>
+              )}
               {!bendahara && (
               <button
                 type="button"
@@ -1073,7 +1056,7 @@ export default function FormBbm({ operator }) {
                   !hasil ||
                   !!galatHitung ||
                   menyimpan ||
-                  (admin && !bidang) ||
+                  (baru && !bolehBuat) ||
                   tersimpan?.status === "dibatalkan"
                 }
                 className="mt-2 w-full inline-flex items-center justify-center gap-2 border-2 border-brand text-brand hover:bg-brand hover:text-white disabled:border-slate-300 disabled:text-slate-400 disabled:bg-transparent disabled:cursor-not-allowed px-5 py-2.5 rounded-2xl font-bold text-sm transition-all active:scale-95 cursor-pointer"

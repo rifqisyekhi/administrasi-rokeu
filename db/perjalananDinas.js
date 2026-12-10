@@ -9,6 +9,7 @@
 const fs = require("fs");
 const path = require("path");
 const { kueri, satuBaris, semuaBaris } = require("./kolam");
+const { tanpaGelar } = require("../features/tanpaGelar");
 
 const BERKAS_SKEMA = path.join(__dirname, "007-perjalanan-dinas.sql");
 
@@ -16,7 +17,9 @@ const KOLOM_RINGKAS = `
   id, bidang, status, nomor_nota_dinas, jenis, maksud, provinsi, kota_tujuan,
   to_char(tanggal_berangkat, 'YYYY-MM-DD') AS tanggal_berangkat,
   to_char(tanggal_kembali, 'YYYY-MM-DD') AS tanggal_kembali,
-  jumlah_peserta, nama_peserta, total, alasan_batal,
+  jumlah_peserta, nama_peserta, total, uang_muka, surat_tugas_id, alasan_batal,
+  COALESCE(isian->>'tahap', 'selesai') AS tahap,
+  COALESCE(isian->>'cara_bayar', 'tunai') AS cara_bayar,
   to_char(tanggal_batal, 'YYYY-MM-DD') AS tanggal_batal,
   dibatalkan_oleh, dibuat_oleh, diubah_oleh, dibuat_pada, diubah_pada,
   jsonb_array_length(pembatalan) AS jumlah_pembatalan,
@@ -60,6 +63,9 @@ function ringkasan(kegiatan, isian) {
     jumlah_peserta: kegiatan.peserta.length,
     nama_peserta: kegiatan.peserta.map((p) => p.nama).join(", "),
     total: kegiatan.total,
+    // Tahap uang muka: yang akan/sudah dibayar di depan; tahap selesai:
+    // uang muka yang tercatat (0 kalau tanpa uang muka).
+    uang_muka: kegiatan.tahap === "uang_muka" ? kegiatan.uangMukaRencana : kegiatan.uangMuka || 0,
   };
 }
 
@@ -90,37 +96,37 @@ async function satu(id) {
   return satuBaris(`SELECT ${KOLOM_RINGKAS}, isian, riwayat, pembatalan FROM perjalanan_dinas WHERE id = $1`, [Number(id)]);
 }
 
-async function buat({ bidang, isian, kegiatan, oleh }) {
+async function buat({ bidang, isian, kegiatan, oleh, suratTugasId = null }) {
   const r = ringkasan(kegiatan, isian);
   return satuBaris(
     `INSERT INTO perjalanan_dinas
        (bidang, nomor_nota_dinas, jenis, maksud, provinsi, kota_tujuan,
         tanggal_berangkat, tanggal_kembali, jumlah_peserta, nama_peserta, total,
-        isian, dibuat_oleh, diubah_oleh, riwayat)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13,$14)
+        isian, dibuat_oleh, diubah_oleh, riwayat, uang_muka, surat_tugas_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13,$14,$15,$16)
      RETURNING ${KOLOM_RINGKAS}`,
     [
       bidang, r.nomor_nota_dinas, r.jenis, r.maksud, r.provinsi, r.kota_tujuan,
       r.tanggal_berangkat, r.tanggal_kembali, r.jumlah_peserta, r.nama_peserta, r.total,
-      JSON.stringify(isian), oleh, jejak(oleh, "dibuat"),
+      JSON.stringify(isian), oleh, jejak(oleh, "dibuat"), r.uang_muka, suratTugasId,
     ],
   );
 }
 
-async function ubah(id, { isian, kegiatan, oleh }) {
+async function ubah(id, { isian, kegiatan, oleh, aksi = "diubah" }) {
   const r = ringkasan(kegiatan, isian);
   return satuBaris(
     `UPDATE perjalanan_dinas SET
        nomor_nota_dinas = $2, jenis = $3, maksud = $4, provinsi = $5, kota_tujuan = $6,
        tanggal_berangkat = $7, tanggal_kembali = $8, jumlah_peserta = $9,
        nama_peserta = $10, total = $11, isian = $12, diubah_oleh = $13,
-       riwayat = riwayat || $14::jsonb, diubah_pada = now()
+       riwayat = riwayat || $14::jsonb, uang_muka = $15, diubah_pada = now()
      WHERE id = $1
      RETURNING ${KOLOM_RINGKAS}`,
     [
       Number(id), r.nomor_nota_dinas, r.jenis, r.maksud, r.provinsi, r.kota_tujuan,
       r.tanggal_berangkat, r.tanggal_kembali, r.jumlah_peserta, r.nama_peserta, r.total,
-      JSON.stringify(isian), oleh, jejak(oleh, "diubah"),
+      JSON.stringify(isian), oleh, jejak(oleh, aksi), r.uang_muka,
     ],
   );
 }
@@ -147,12 +153,12 @@ async function batalkan(id, { kejadian, isian = null, kegiatan = null, oleh }) {
     `UPDATE perjalanan_dinas SET
        jumlah_peserta = $2, nama_peserta = $3, total = $4, isian = $5,
        pembatalan = pembatalan || $6::jsonb, diubah_oleh = $7,
-       riwayat = riwayat || $8::jsonb, diubah_pada = now()
+       riwayat = riwayat || $8::jsonb, uang_muka = $9, diubah_pada = now()
      WHERE id = $1
      RETURNING ${KOLOM_RINGKAS}`,
     [
       Number(id), r.jumlah_peserta, r.nama_peserta, r.total, JSON.stringify(isian),
-      JSON.stringify([kejadian]), oleh, jejak(oleh, "peserta dibatalkan", `${nama}: ${kejadian.alasan}`),
+      JSON.stringify([kejadian]), oleh, jejak(oleh, "peserta dibatalkan", `${nama}: ${kejadian.alasan}`), r.uang_muka,
     ],
   );
 }
@@ -165,11 +171,11 @@ async function pulihkan(id, { isian, kegiatan, oleh }) {
     `UPDATE perjalanan_dinas SET
        status = 'aktif', alasan_batal = '', tanggal_batal = NULL, dibatalkan_oleh = '',
        jumlah_peserta = $2, nama_peserta = $3, total = $4, isian = $5,
-       pembatalan = '[]'::jsonb,
+       pembatalan = '[]'::jsonb, uang_muka = $8,
        diubah_oleh = $6, riwayat = riwayat || $7::jsonb, diubah_pada = now()
      WHERE id = $1
      RETURNING ${KOLOM_RINGKAS}`,
-    [Number(id), r.jumlah_peserta, r.nama_peserta, r.total, JSON.stringify(isian), oleh, jejak(oleh, "dipulihkan")],
+    [Number(id), r.jumlah_peserta, r.nama_peserta, r.total, JSON.stringify(isian), oleh, jejak(oleh, "dipulihkan"), r.uang_muka],
   );
 }
 
@@ -177,12 +183,18 @@ async function pulihkan(id, { isian, kegiatan, oleh }) {
 // .env lebih dulu, lalu Master Data pegawai.
 async function kepalaBiro() {
   if (process.env.KWITANSI_KABIRO_NAMA) {
-    return { nama: process.env.KWITANSI_KABIRO_NAMA, nip: process.env.KWITANSI_KABIRO_NIP || "" };
+    return { nama: tanpaGelar(process.env.KWITANSI_KABIRO_NAMA), nip: process.env.KWITANSI_KABIRO_NIP || "" };
   }
   const r = await satuBaris(
     `SELECT nama, nip FROM pegawai WHERE jabatan ~* '^kepala biro keuangan' LIMIT 1`,
   ).catch(() => null);
-  return r || { nama: "", nip: "" };
+  // Dari Master Data: nama tanpa gelar (dari .env: apa adanya).
+  return r ? { nama: tanpaGelar(r.nama), nip: r.nip || "" } : { nama: "", nip: "" };
+}
+
+// Perjalanan dinas yang dibuat dari surat tugas tertentu (atau null).
+async function satuPerSuratTugas(suratTugasId) {
+  return satuBaris(`SELECT ${KOLOM_RINGKAS}, isian, riwayat, pembatalan FROM perjalanan_dinas WHERE surat_tugas_id = $1`, [Number(suratTugasId)]);
 }
 
 async function hapus(id) {
@@ -201,4 +213,5 @@ module.exports = {
   pulihkan,
   hapus,
   kepalaBiro,
+  satuPerSuratTugas,
 };
