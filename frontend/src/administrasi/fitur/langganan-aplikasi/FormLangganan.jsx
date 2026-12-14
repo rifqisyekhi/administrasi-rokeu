@@ -124,10 +124,11 @@ const APLIKASI_POPULER_BAWAAN = [
 ];
 
 
+// Diisi dari server (.env KWITANSI_LANGGANAN_PENERIMA_*).
 const PENERIMA_TETAP_BAWAAN = {
-  nama: "Siti Nurhabibah. S.Pd.",
-  nip: "199509072025212016",
-  jabatan: "Penata Layanan Operasional",
+  nama: "",
+  nip: "",
+  jabatan: "",
 };
 
 const REF_BAWAAN = {
@@ -350,7 +351,6 @@ export default function FormLangganan({ operator }) {
   const { id } = useParams();
   const baru = !id || id === "baru";
   const navigate = useNavigate();
-  const admin = operator?.peran === "admin";
   const bendahara = operator?.peran === "bendahara";
   const [ref, setRef] = useState(REF_BAWAAN);
   const [galatMuat, setGalatMuat] = useState("");
@@ -603,7 +603,6 @@ export default function FormLangganan({ operator }) {
     });
   };
 
-  const daftarBidang = Array.isArray(ref?.bidang) && ref.bidang.length ? ref.bidang : BIDANG_BAWAAN;
   const daftarSatuan = ref?.satuan || REF_BAWAAN.satuan;
 
   return (
@@ -655,28 +654,6 @@ export default function FormLangganan({ operator }) {
             {/* ---------- Data Langganan & Pembebanan ---------- */}
             <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6">
               <div className="grid sm:grid-cols-2 gap-4">
-                {admin && (
-                  <Medan
-                    label="Bidang"
-                    className="sm:col-span-2"
-                    petunjuk={baru ? undefined : "Bidang tidak bisa diubah setelah disimpan"}
-                  >
-                    <select
-                      className={kelasInput}
-                      value={bidang}
-                      disabled={!baru}
-                      onChange={(e) => setBidang(e.target.value)}
-                    >
-                      <option value="">— Pilih bidang —</option>
-                      {daftarBidang.map((b) => (
-                        <option key={b} value={b}>
-                          {b}
-                        </option>
-                      ))}
-                    </select>
-                  </Medan>
-                )}
-
                 <div className="sm:col-span-2 rounded-2xl border border-mist bg-paper/40 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <div>
@@ -1039,7 +1016,6 @@ export default function FormLangganan({ operator }) {
                   !hasil ||
                   !!galatHitung ||
                   menyimpan ||
-                  (admin && !bidang) ||
                   tersimpan?.status === "dibatalkan"
                 }
                 className="mt-2 w-full inline-flex items-center justify-center gap-2 border-2 border-brand text-brand hover:bg-brand hover:text-white disabled:border-slate-300 disabled:text-slate-400 disabled:bg-transparent disabled:cursor-not-allowed px-5 py-2.5 rounded-2xl font-bold text-sm transition-all active:scale-95 cursor-pointer"

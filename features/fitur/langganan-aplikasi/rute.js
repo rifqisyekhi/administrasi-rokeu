@@ -421,7 +421,10 @@ function pasang(app, alat) {
     async (req, res) => {
       try {
         const op = req.operator;
-
+        const penerimaTetap = ambilPenerimaTetap();
+        const isian = terapkanPenerimaTetap(req.body?.isian || {}, penerimaTetap);
+        const bidang = op.bidang; // selalu bidang operator yang login
+        const hitungan = hitungLangganan(isian, GalatKwitansi, pejabat, penerimaTetap);
         res.status(201).json(await db.buat({ bidang, isian, hitungan, oleh: op.nama }));
       } catch (err) {
         balasGalat(res, err, "Gagal menyimpan langganan aplikasi");
