@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   RotateCcw,
-  Sparkles,
   Plus,
   Trash2,
   FileText,
@@ -11,21 +10,20 @@ import {
   CheckCircle2,
   AlertCircle,
   Loader2,
+  ChevronDown,
 } from "lucide-react";
 import { apiTU } from "../../../services/ApiTU";
 import { apiKwitansi, bukaPdf } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
 
 // =========================================================
-// FORM FOTOKOPI & PENGGANDAAN
+// FORM JASA SEWA MESIN FOTOKOPI
 // =========================================================
 //
 // Simpan & ubah hanya lewat API (Postgres); angka dihitung ulang server.
 // Penandatangan (PPK & bendahara) dari GET api/kwitansi/referensi → pejabat
-// (.env server), tidak diketik di form. localStorage hanya untuk draf form
-// BARU yang belum disimpan.
-
-const KUNCI_DRAF = "kwitansi-fotokopi-draf";
+// (.env server), tidak diketik di form. Form baru selalu mulai dari default
+// kosong tanpa menyimpan draf di localStorage.
 
 const rupiah = (n) => "Rp " + Math.floor(Number(n) || 0).toLocaleString("id-ID");
 const hariIni = () => new Date().toISOString().slice(0, 10);
@@ -38,13 +36,27 @@ const DAFTAR_BIDANG = [
   { kode: "PA", label: "PA — Bidang Perencanaan & Anggaran" },
 ];
 
-// 521119 sesuai contoh SPBY penjilidan/fotokopi dari Tata Usaha.
-const DAFTAR_AKUN = [
-  "026.01.WA.2158.EBA.994.002.A.521119 — Belanja Barang Operasional Lainnya",
-  "026.01.WA.2158.EBA.994.002.A.521111 — Belanja Keperluan Perkantoran (Fotokopi & Penggandaan)",
-  "026.01.WA.2158.EBA.994.002.A.521211 — Belanja Bahan (Penggandaan Rapat & Bahan Sidang)",
-  "026.01.WA.2158.EBA.994.002.A.521219 — Belanja Barang Non Operasional Lainnya",
+// Awalan dan 5 segmen kode anggaran (sesuai DIPA/POK Biro Keuangan & BMN).
+const AWALAN_AKUN = "026.01.WA.2158";
+const SEGMEN_AKUN = [
+  { kunci: "kro", pilihan: ["EBD", "EBA", "EBC"], bawaan: "EBD", petunjuk: "EBD / EBA / EBC" },
+  { kunci: "komponen", pilihan: ["955", "954", "994", "944"], bawaan: "955", petunjuk: "955 / 954 / 994 / 944" },
+  { kunci: "subkomponen", pilihan: ["051", "022", "002"], bawaan: "051", petunjuk: "051 / 022 / 002" },
+  { kunci: "sumber", pilihan: ["E", "A", "ZA", "ZB"], bawaan: "E", petunjuk: "E / A / ZA / ZB" },
+  {
+    kunci: "akun",
+    pilihan: ["522141", "521119", "521211", "521219"],
+    bawaan: "522141",
+    petunjuk: "522141 / 521119 / 521219",
+  },
 ];
+const AKUN_BAWAAN = `${AWALAN_AKUN}.${SEGMEN_AKUN.map((s) => s.bawaan).join(".")}`;
+
+function pecahKodeAkun(raw) {
+  const kode = String(raw || AKUN_BAWAAN).split(" — ")[0].trim();
+  const bagian = kode.split(".");
+  return SEGMEN_AKUN.map((s, idx) => bagian[4 + idx] || s.bawaan);
+}
 
 const DAFTAR_PROVINSI = [
   "D.K.I. Jakarta",
@@ -59,17 +71,17 @@ const DAFTAR_PROVINSI = [
 // Pilihan terbatas; server mencocokkan label yang sama persis.
 const STATUS_PAJAK_OPTIONS = [
   {
-    label: "UMKM / Fotokopi Eceran Tanpa Potongan Pajak",
+    label: "Tanpa Potongan Pajak (0%)",
     persen: 0,
-    labelRingkas: "Tanpa Potongan Pajak (Non-PKP / Tunai)",
+    labelRingkas: "Tanpa Potongan Pajak (0%)",
   },
   {
-    label: "Ber-NPWP — Jasa Percetakan/Fotokopi (PPh Pasal 23: 2%)",
+    label: "Ber-NPWP — Jasa Sewa (PPh Pasal 23: 2%)",
     persen: 2,
     labelRingkas: "PPh Pasal 23 (2%) — Rekanan NPWP",
   },
   {
-    label: "Non-NPWP — Jasa Percetakan/Fotokopi (PPh Pasal 23: 4%)",
+    label: "Non-NPWP — Jasa Sewa (PPh Pasal 23: 4%)",
     persen: 4,
     labelRingkas: "PPh Pasal 23 (4%) — Rekanan Non-NPWP",
   },
@@ -80,23 +92,13 @@ const STATUS_PAJAK_OPTIONS = [
   },
 ];
 
-const JENIS_PEKERJAAN_OPTIONS = [
-  { jenis: "Fotokopi Hitam Putih", satuan: "Lembar", hargaDefault: 300 },
-  { jenis: "Fotokopi Warna", satuan: "Lembar", hargaDefault: 1500 },
-  { jenis: "Cetak / Print Dokumen", satuan: "Lembar", hargaDefault: 1000 },
-  { jenis: "Penjilidan Spiral Kawat", satuan: "Buku", hargaDefault: 10000 },
-  { jenis: "Penjilidan Lakban / Mika Biasa", satuan: "Buku", hargaDefault: 5000 },
-  { jenis: "Penjilidan Hard Cover", satuan: "Buku", hargaDefault: 35000 },
-  { jenis: "Lainnya", satuan: "Set", hargaDefault: 5000 },
-];
-
-const DAFTAR_SATUAN = ["Lembar", "Buku", "Eksemplar", "Set", "Jilid"];
+const DAFTAR_SATUAN = ["Bulan", "Unit", "Paket", "Hari", "Lembar"];
 
 const FORM_KOSONG = (bidangAwal = "") => ({
   bidang: bidangAwal,
-  akun: DAFTAR_AKUN[0],
+  akun: AKUN_BAWAAN,
   dalam_rangka: "",
-  tempat_kegiatan: "Biro Keuangan dan BMN, Gedung Kemnaker",
+  tempat_kegiatan: "",
   lokasi_provinsi: "D.K.I. Jakarta",
   penyedia: "",
   status_pajak: STATUS_PAJAK_OPTIONS[0].label,
@@ -106,14 +108,15 @@ const FORM_KOSONG = (bidangAwal = "") => ({
   ttd_penerima_nama: "",
   ttd_penerima_nip: "",
   tanggal_kegiatan: hariIni(),
+  tanggal_selesai: hariIni(),
   tanggal_spby: hariIni(),
   items: [
     {
-      jenis: "Fotokopi Hitam Putih",
+      jenis: "",
       uraianMenu: "",
-      volume: 100,
-      satuan: "Lembar",
-      hargaSatuan: 300,
+      volume: 1,
+      satuan: "Bulan",
+      hargaSatuan: "",
     },
   ],
 });
@@ -133,42 +136,216 @@ const isianKeForm = (isian = {}, bidang = "") => {
   }
   hasil.bidang = bidang;
   hasil.dalam_rangka = isian.dalam_rangka || isian.nama_kegiatan || "";
-  hasil.tempat_kegiatan = isian.tempat_kegiatan || isian.lokasi_detail || dasar.tempat_kegiatan;
+  hasil.tempat_kegiatan = isian.tempat_kegiatan || isian.lokasi_detail || "";
+  hasil.tanggal_selesai = isian.tanggal_selesai || isian.tanggal_kegiatan || dasar.tanggal_selesai;
   const opsi = cariStatusPajak(isian.status_pajak, isian.persen_pph);
   hasil.status_pajak = opsi.label;
   hasil.persen_pph = opsi.persen;
   if (Array.isArray(isian.items) && isian.items.length) {
     hasil.items = isian.items.map((it) => ({
-      jenis: it.jenis || "Fotokopi Hitam Putih",
+      jenis: it.jenis || "",
       uraianMenu: it.uraianMenu || it.namaItem || "",
       volume: Number(it.volume ?? it.porsi) || 0,
-      satuan: it.satuan || "Lembar",
+      satuan: it.satuan || "Bulan",
       hargaSatuan: Number(it.hargaSatuan ?? it.harga_satuan) || 0,
     }));
   }
   return hasil;
 };
 
-function bacaDraf(bidang) {
-  try {
-    const d = JSON.parse(localStorage.getItem(KUNCI_DRAF) || "null");
-    if (d && typeof d === "object") return isianKeForm(d, bidang || d.bidang || "");
-  } catch {
-    // draf rusak atau storage diblokir — mulai dari form kosong
-  }
-  return FORM_KOSONG(bidang);
-}
-
-function hapusDraf() {
-  try {
-    localStorage.removeItem(KUNCI_DRAF);
-  } catch {
-    // abaikan
-  }
-}
-
 const kelasInput =
   "w-full px-3.5 py-2.5 rounded-xl bg-white border border-mist focus:border-brand focus:ring-4 focus:ring-brand/10 outline-none text-sm font-medium transition-all disabled:bg-slate-50 disabled:text-slate-500";
+
+function InputSegmenAkun({ value, onChange, pilihan = [], petunjuk, disabled = false }) {
+  const [terbuka, setTerbuka] = useState(false);
+  const wadahRef = useRef(null);
+
+  useEffect(() => {
+    const tutupLuar = (e) => {
+      if (wadahRef.current && !wadahRef.current.contains(e.target)) setTerbuka(false);
+    };
+    document.addEventListener("mousedown", tutupLuar);
+    return () => document.removeEventListener("mousedown", tutupLuar);
+  }, []);
+
+  return (
+    <div ref={wadahRef} className="min-w-0">
+      <div className="relative">
+        <input
+          className={kelasInput + " pr-7 font-mono text-sm font-semibold"}
+          value={value}
+          disabled={disabled}
+          onFocus={() => setTerbuka(true)}
+          onChange={(e) => onChange(e.target.value.trim().toUpperCase())}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setTerbuka(false);
+          }}
+        />
+        <button
+          type="button"
+          tabIndex={-1}
+          disabled={disabled}
+          onClick={() => setTerbuka((v) => !v)}
+          className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-navy cursor-pointer disabled:cursor-not-allowed"
+        >
+          <ChevronDown className={`w-3.5 h-3.5 transition-transform ${terbuka ? "rotate-180" : ""}`} />
+        </button>
+
+        {terbuka && !disabled && pilihan.length > 0 && (
+          <ul className="absolute left-0 right-0 z-40 mt-1 max-h-48 overflow-y-auto rounded-xl bg-white border border-mist shadow-lg py-1 divide-y divide-mist/40">
+            {pilihan.map((opsi) => (
+              <li key={opsi}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChange(opsi);
+                    setTerbuka(false);
+                  }}
+                  className={`w-full text-left px-3 py-1.5 text-xs font-mono font-bold transition-colors cursor-pointer ${
+                    value === opsi ? "bg-brand/10 text-brand" : "bg-white hover:bg-paper text-navy"
+                  }`}
+                >
+                  {opsi}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <p className="text-[11px] text-slate-400 mt-1 text-center truncate">{petunjuk}</p>
+    </div>
+  );
+}
+
+function InputAkunAnggaran({ value, onChange, disabled = false }) {
+  const segmen = useMemo(() => pecahKodeAkun(value), [value]);
+  const kodeLengkap = `${AWALAN_AKUN}.${segmen.join(".")}`;
+
+  const ubahSegmen = (idx, nilaiBaru) => {
+    const salinan = [...segmen];
+    salinan[idx] = nilaiBaru || SEGMEN_AKUN[idx].bawaan;
+    onChange(`${AWALAN_AKUN}.${salinan.join(".")}`);
+  };
+
+  return (
+    <div className="rounded-2xl border border-mist bg-white p-4 space-y-3">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div>
+          <label className="block text-xs font-bold text-slate-700">Akun</label>
+          <p className="text-[11px] text-slate-400 mt-0.5">
+            Pilih dari daftar atau ketik langsung sesuai kode anggaran
+          </p>
+        </div>
+        <span className="inline-flex items-center px-3 py-1 rounded-xl bg-slate-50 border border-mist text-xs font-mono font-bold text-slate-600 shrink-0 self-start sm:self-auto">
+          Awalan: {AWALAN_AKUN}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+        {SEGMEN_AKUN.map((s, idx) => (
+          <InputSegmenAkun
+            key={s.kunci}
+            value={segmen[idx]}
+            pilihan={s.pilihan}
+            petunjuk={s.petunjuk}
+            disabled={disabled}
+            onChange={(v) => ubahSegmen(idx, v)}
+          />
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <span className="text-xs font-medium text-slate-500">Kode lengkap:</span>
+        <span className="px-2.5 py-1 rounded-lg bg-slate-50 border border-mist font-mono text-xs font-bold text-navy">
+          {kodeLengkap}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function InputSaranPegawai({ value, onChange, onSelect, daftar = [], disabled = false }) {
+  const [terbuka, setTerbuka] = useState(false);
+  const [modeSemua, setModeSemua] = useState(false);
+  const wadahRef = useRef(null);
+
+  useEffect(() => {
+    const tutupLuar = (e) => {
+      if (wadahRef.current && !wadahRef.current.contains(e.target)) setTerbuka(false);
+    };
+    document.addEventListener("mousedown", tutupLuar);
+    return () => document.removeEventListener("mousedown", tutupLuar);
+  }, []);
+
+  const tersaring = useMemo(() => {
+    const k = String(value || "").trim().toLowerCase();
+    if (!k || modeSemua) return daftar;
+    const cocok = daftar.filter((item) => item.nama.toLowerCase().includes(k));
+    return cocok.length ? cocok : daftar;
+  }, [value, daftar, modeSemua]);
+
+  return (
+    <div ref={wadahRef} className="relative">
+      <div className="relative">
+        <input
+          className={kelasInput + " pr-9"}
+          placeholder="Pilih atau ketik nama pegawai"
+          value={value}
+          disabled={disabled}
+          onFocus={() => {
+            setModeSemua(true);
+            setTerbuka(true);
+          }}
+          onChange={(e) => {
+            setModeSemua(false);
+            setTerbuka(true);
+            onChange(e.target.value);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setTerbuka(false);
+          }}
+        />
+        <button
+          type="button"
+          tabIndex={-1}
+          disabled={disabled}
+          onClick={() => {
+            setModeSemua(true);
+            setTerbuka((v) => !v);
+          }}
+          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-navy cursor-pointer disabled:cursor-not-allowed"
+        >
+          <ChevronDown className={`w-4 h-4 transition-transform ${terbuka ? "rotate-180" : ""}`} />
+        </button>
+      </div>
+
+      {terbuka && !disabled && tersaring.length > 0 && (
+        <ul className="absolute left-0 right-0 z-40 mt-1.5 max-h-56 overflow-y-auto rounded-2xl bg-white border border-mist shadow-xl py-1.5 divide-y divide-mist/50">
+          {tersaring.map((item, idx) => {
+            const aktif = String(value || "").toLowerCase() === item.nama.toLowerCase();
+            return (
+              <li key={idx}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelect(item);
+                    setTerbuka(false);
+                  }}
+                  className={`w-full text-left px-3.5 py-2 transition-colors cursor-pointer ${
+                    aktif ? "bg-brand/10 text-brand" : "bg-white hover:bg-paper text-navy"
+                  }`}
+                >
+                  <span className="block text-sm font-bold leading-snug">{item.nama}</span>
+                  {item.nip && <span className="block text-[11px] text-slate-400">NIP. {item.nip}</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 export default function FormFotokopi({ operator }) {
   const { id } = useParams();
@@ -178,8 +355,9 @@ export default function FormFotokopi({ operator }) {
   const bendahara = operator?.peran === "bendahara";
   const bidangTetap = operator?.peran === "operator" ? operator?.bidang || "" : "";
 
-  const [form, setForm] = useState(() => (baru ? bacaDraf(bidangTetap) : FORM_KOSONG(bidangTetap)));
+  const [form, setForm] = useState(() => FORM_KOSONG(bidangTetap));
   const [pejabat, setPejabat] = useState(null);
+  const [pegawai, setPegawai] = useState([]);
   const [statusTersimpan, setStatusTersimpan] = useState("");
   const [memuat, setMemuat] = useState(!baru);
   const [menyimpan, setMenyimpan] = useState(false);
@@ -195,11 +373,15 @@ export default function FormFotokopi({ operator }) {
     setTimeout(() => setToast(null), 3500);
   };
 
-  // Penandatangan dari server (.env)
+  // Penandatangan dari server (.env) & daftar pegawai untuk kolom ke-3 kwitansi
   useEffect(() => {
     apiTU({ url: "api/kwitansi/referensi" })
       .then((r) => setPejabat(r?.pejabat || null))
       .catch(() => setPejabat(null));
+
+    apiKwitansi({ url: "api/kwitansi/pegawai" })
+      .then((p) => setPegawai(Array.isArray(p) ? p : []))
+      .catch(() => setPegawai([]));
   }, []);
 
   // Muat data tersimpan untuk diubah
@@ -224,16 +406,6 @@ export default function FormFotokopi({ operator }) {
     };
   }, [id, baru]);
 
-  // Simpan draf setiap isian berubah (hanya form baru yang belum disimpan).
-  useEffect(() => {
-    if (!baru || bendahara) return;
-    try {
-      localStorage.setItem(KUNCI_DRAF, JSON.stringify(form));
-    } catch {
-      // storage tidak tersedia — draf tidak diingat, form tetap jalan
-    }
-  }, [form, baru, bendahara]);
-
   // Pratinjau angka di layar. Angka resmi dihitung ulang server saat simpan/PDF.
   const hitungan = useMemo(() => {
     const items = form.items || [];
@@ -255,25 +427,10 @@ export default function FormFotokopi({ operator }) {
     setForm((prev) => ({ ...prev, [field]: value }));
   };
 
-  // Ubah status pajak (persen hanya dari pilihan tetap)
-  const ubahStatusPajak = (labelPajak) => {
-    const opsi = cariStatusPajak(labelPajak);
-    setForm((prev) => ({ ...prev, status_pajak: opsi.label, persen_pph: opsi.persen }));
-  };
-
   const updateItem = (index, field, value) => {
     setForm((prev) => {
       const itemsBaru = [...prev.items];
       itemsBaru[index] = { ...itemsBaru[index], [field]: value };
-
-      if (field === "jenis") {
-        const standar = JENIS_PEKERJAAN_OPTIONS.find((j) => j.jenis === value);
-        if (standar) {
-          itemsBaru[index].satuan = standar.satuan;
-          itemsBaru[index].hargaSatuan = standar.hargaDefault;
-        }
-      }
-
       return { ...prev, items: itemsBaru };
     });
   };
@@ -284,42 +441,19 @@ export default function FormFotokopi({ operator }) {
       items: [
         ...prev.items,
         {
-          jenis: "Fotokopi Hitam Putih",
+          jenis: "",
           uraianMenu: "",
-          volume: 100,
-          satuan: "Lembar",
-          hargaSatuan: 300,
+          volume: 1,
+          satuan: "Bulan",
+          hargaSatuan: "",
         },
       ],
     }));
-  };
-
-  const tambahPaketStandar = () => {
-    setForm((prev) => ({
-      ...prev,
-      items: [
-        {
-          jenis: "Fotokopi Hitam Putih",
-          uraianMenu: "Fotokopi HVS A4 70gr Bolak Balik",
-          volume: 2500,
-          satuan: "Lembar",
-          hargaSatuan: 500,
-        },
-        {
-          jenis: "Penjilidan Spiral Kawat",
-          uraianMenu: "Jilid Spiral Kawat + Cover Mika Bening / Biru",
-          volume: 20,
-          satuan: "Buku",
-          hargaSatuan: 10000,
-        },
-      ],
-    }));
-    kabari("Paket standar Fotokopi + Penjilidan diterapkan");
   };
 
   const hapusItem = (index) => {
     if (form.items.length <= 1) {
-      kabari("Minimal harus ada satu rincian item pekerjaan", "error");
+      kabari("Minimal harus ada satu rincian sewa", "error");
       return;
     }
     setForm((prev) => ({
@@ -330,9 +464,7 @@ export default function FormFotokopi({ operator }) {
 
   // Tombol "Kosongkan"
   const kosongkanForm = () => {
-    if (!window.confirm("Kosongkan seluruh isian form pengajuan fotokopi?")) return;
     setForm(FORM_KOSONG(bidangTetap || (baru ? "" : form.bidang)));
-    if (baru) hapusDraf();
     kabari("Form dikosongkan");
   };
 
@@ -343,6 +475,7 @@ export default function FormFotokopi({ operator }) {
     tempat_kegiatan: form.tempat_kegiatan,
     lokasi_provinsi: form.lokasi_provinsi,
     tanggal_kegiatan: form.tanggal_kegiatan,
+    tanggal_selesai: form.tanggal_selesai || form.tanggal_kegiatan,
     tanggal_spby: form.tanggal_spby,
     penyedia: form.penyedia,
     status_pajak: form.status_pajak,
@@ -355,7 +488,7 @@ export default function FormFotokopi({ operator }) {
       jenis: it.jenis,
       uraianMenu: it.uraianMenu,
       volume: Number(it.volume) || 0,
-      satuan: it.satuan || "Lembar",
+      satuan: it.satuan || "Unit",
       hargaSatuan: Number(it.hargaSatuan) || 0,
     })),
   });
@@ -368,11 +501,11 @@ export default function FormFotokopi({ operator }) {
       return;
     }
     if (!form.dalam_rangka.trim()) {
-      kabari("Isi nama kegiatan / dalam rangka terlebih dahulu", "error");
+      kabari("Isi nama kegiatan / keperluan sewa terlebih dahulu", "error");
       return;
     }
     if (!form.penyedia.trim()) {
-      kabari("Isi nama rekanan / penyedia fotokopi terlebih dahulu", "error");
+      kabari("Isi nama rekanan / penyedia jasa sewa terlebih dahulu", "error");
       return;
     }
 
@@ -381,7 +514,6 @@ export default function FormFotokopi({ operator }) {
       const isian = siapkanIsian();
       if (baru) {
         await apiKwitansi({ url: "api/kwitansi/fotokopi", method: "POST", body: { isian, bidang: form.bidang } });
-        hapusDraf();
       } else {
         await apiKwitansi({ url: `api/kwitansi/fotokopi/${id}`, method: "PUT", body: { isian } });
       }
@@ -443,10 +575,10 @@ export default function FormFotokopi({ operator }) {
               </Link>
               <div className="min-w-0">
                 <h1 className="text-xl sm:text-2xl font-black text-navy tracking-tight truncate">
-                  {baru ? "Fotokopi Baru" : "Ubah Fotokopi"}
+                  {baru ? "Sewa Mesin Fotokopi Baru" : "Ubah Sewa Mesin Fotokopi"}
                 </h1>
                 <p className="text-xs text-slate-500 font-medium truncate mt-0.5">
-                  Belanja Penggandaan, Fotokopi & Penjilidan Dokumen (TA 2026)
+                  Belanja Jasa Sewa Mesin Fotokopi (TA 2026)
                 </p>
               </div>
             </div>
@@ -484,9 +616,9 @@ export default function FormFotokopi({ operator }) {
               {/* CARD 1: DATA KEGIATAN & FOTOKOPI */}
               <div className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6 space-y-5">
                 <div className="flex items-center justify-between border-b border-mist pb-3">
-                  <h2 className="text-sm font-bold text-navy">Data Kegiatan & Fotokopi</h2>
+                  <h2 className="text-sm font-bold text-navy">Data Sewa Mesin Fotokopi</h2>
                   <span className="text-[11px] font-semibold text-slate-500 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200">
-                    SPBY & Kwitansi Penggandaan
+                    SPBY & Kwitansi Jasa Sewa
                   </span>
                 </div>
 
@@ -513,20 +645,11 @@ export default function FormFotokopi({ operator }) {
                   </div>
 
                   {/* Akun */}
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">Akun</label>
-                    <select
-                      className={kelasInput}
-                      value={form.akun}
-                      onChange={(e) => setField("akun", e.target.value)}
-                    >
-                      {DAFTAR_AKUN.map((a) => (
-                        <option key={a} value={a}>
-                          {a}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <InputAkunAnggaran
+                    value={form.akun}
+                    disabled={terkunci}
+                    onChange={(v) => setField("akun", v)}
+                  />
 
                   {/* Dalam rangka */}
                   <div>
@@ -536,7 +659,7 @@ export default function FormFotokopi({ operator }) {
                     <textarea
                       rows={3}
                       className={kelasInput}
-                      placeholder="Contoh: Penggandaan dan penjilidan dokumen Laporan Keuangan Semester II TA 2026 Biro Keuangan"
+                      placeholder="Contoh: Sewa Mesin Fotokopi Biro Keuangan dan BMN bulan Desember 2026"
                       value={form.dalam_rangka}
                       onChange={(e) => setField("dalam_rangka", e.target.value)}
                       required
@@ -574,36 +697,18 @@ export default function FormFotokopi({ operator }) {
                     </div>
                   </div>
 
-                  {/* Penyedia & Status NPWP / PKP Rekanan */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                        Penyedia / Rekanan Fotokopi <span className="text-rose-500">*</span>
-                      </label>
-                      <input
-                        className={kelasInput}
-                        placeholder="Contoh: CV. Mitra Grafika / Fotokopi Abadi"
-                        value={form.penyedia}
-                        onChange={(e) => setField("penyedia", e.target.value)}
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                        Status NPWP / PKP Rekanan
-                      </label>
-                      <select
-                        className={kelasInput}
-                        value={form.status_pajak}
-                        onChange={(e) => ubahStatusPajak(e.target.value)}
-                      >
-                        {STATUS_PAJAK_OPTIONS.map((o) => (
-                          <option key={o.label} value={o.label}>
-                            {o.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                  {/* Penyedia */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      Penyedia / Rekanan Jasa Sewa <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      className={kelasInput}
+                      placeholder="Contoh: PT. Astra Graphia / CV. Mitra Usaha"
+                      value={form.penyedia}
+                      onChange={(e) => setField("penyedia", e.target.value)}
+                      required
+                    />
                   </div>
 
                   {/* Nomor SPBY & No. BKU */}
@@ -630,42 +735,67 @@ export default function FormFotokopi({ operator }) {
                     </div>
                   </div>
 
-                  {/* Kolom ke-3 kwitansi: pegawai yang membayarkan (contoh Tata Usaha) */}
+                  {/* Kolom ke-3 kwitansi: pegawai yang membayarkan */}
                   <div className="border-t border-mist/80 pt-3 space-y-2">
                     <label className="block text-xs font-bold text-slate-700">
                       Pegawai yang membayarkan (tanda tangan kolom ke-3 kwitansi)
                     </label>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                       <div>
-                        <input
-                          className={kelasInput}
-                          placeholder="Nama pegawai"
+                        <InputSaranPegawai
                           value={form.ttd_penerima_nama}
-                          onChange={(e) => setField("ttd_penerima_nama", e.target.value)}
+                          disabled={terkunci}
+                          daftar={pegawai}
+                          onChange={(v) => setField("ttd_penerima_nama", v)}
+                          onSelect={(peg) =>
+                            setForm((prev) => ({
+                              ...prev,
+                              ttd_penerima_nama: peg.nama,
+                              ttd_penerima_nip: String(peg.nip || "").replace(/\s+/g, ""),
+                            }))
+                          }
                         />
                       </div>
                       <div>
                         <input
                           className={kelasInput}
-                          placeholder="NIP"
+                          placeholder="NIP (otomatis terisi saat pilih pegawai)"
                           value={form.ttd_penerima_nip}
-                          onChange={(e) => setField("ttd_penerima_nip", e.target.value)}
+                          onChange={(e) => setField("ttd_penerima_nip", e.target.value.replace(/\s+/g, ""))}
                         />
                       </div>
                     </div>
                   </div>
 
-                  {/* Tanggal kegiatan & Tanggal SPBY / Kwitansi */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  {/* Tanggal mulai sewa, selesai sewa & Tanggal SPBY / Kwitansi */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                        Tanggal kegiatan
+                        Tanggal mulai sewa
                       </label>
                       <input
                         type="date"
                         className={kelasInput}
                         value={form.tanggal_kegiatan}
-                        onChange={(e) => setField("tanggal_kegiatan", e.target.value)}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setForm((prev) => ({
+                            ...prev,
+                            tanggal_kegiatan: v,
+                            tanggal_selesai: prev.tanggal_selesai < v ? v : prev.tanggal_selesai,
+                          }));
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Tanggal selesai sewa
+                      </label>
+                      <input
+                        type="date"
+                        className={kelasInput}
+                        value={form.tanggal_selesai}
+                        onChange={(e) => setField("tanggal_selesai", e.target.value)}
                       />
                     </div>
                     <div>
@@ -700,30 +830,20 @@ export default function FormFotokopi({ operator }) {
                 </div>
               </div>
 
-              {/* CARD 2: ITEM FOTOKOPI & PENJILIDAN */}
+              {/* CARD 2: RINCIAN SEWA MESIN FOTOKOPI */}
               <div className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-mist pb-3">
                   <h2 className="text-sm font-bold text-navy">
-                    Item Fotokopi & Penjilidan ({form.items.length})
+                    Rincian Sewa Mesin Fotokopi ({form.items.length})
                   </h2>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={tambahPaketStandar}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100 text-xs font-bold transition-all cursor-pointer"
-                    >
-                      <Sparkles className="w-3.5 h-3.5 text-sky-600" />
-                      <span>+ Paket Fotokopi + Jilid</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={tambahItem}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-brand hover:bg-navy text-white text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Tambah item</span>
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={tambahItem}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-brand hover:bg-navy text-white text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95 self-start sm:self-auto"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Tambah item</span>
+                  </button>
                 </div>
 
                 <div className="space-y-4 pt-1">
@@ -759,17 +879,12 @@ export default function FormFotokopi({ operator }) {
                             <label className="block text-xs font-bold text-slate-700 mb-1">
                               Jenis Pekerjaan
                             </label>
-                            <select
+                            <input
                               className={kelasInput}
+                              placeholder="Contoh: Sewa Mesin Fotokopi Multifungsi"
                               value={it.jenis}
                               onChange={(e) => updateItem(idx, "jenis", e.target.value)}
-                            >
-                              {JENIS_PEKERJAAN_OPTIONS.map((j) => (
-                                <option key={j.jenis} value={j.jenis}>
-                                  {j.jenis}
-                                </option>
-                              ))}
-                            </select>
+                            />
                           </div>
                           <div>
                             <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -777,7 +892,7 @@ export default function FormFotokopi({ operator }) {
                             </label>
                             <input
                               className={kelasInput}
-                              placeholder="Contoh: Dokumen LKKL HVS A4 70gr"
+                              placeholder="Contoh: Mesin Fotokopi Multifungsi Warna A3/A4"
                               value={it.uraianMenu}
                               onChange={(e) => updateItem(idx, "uraianMenu", e.target.value)}
                             />
@@ -788,7 +903,7 @@ export default function FormFotokopi({ operator }) {
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 items-end">
                           <div>
                             <label className="block text-xs font-bold text-slate-700 mb-1">
-                              Volume / Lembar
+                              Jumlah / Volume
                             </label>
                             <input
                               type="number"
@@ -823,14 +938,15 @@ export default function FormFotokopi({ operator }) {
                             <input
                               type="number"
                               min="0"
-                              step="50"
+                              step="500"
+                              placeholder="0"
                               className={kelasInput}
                               value={it.hargaSatuan}
                               onChange={(e) =>
                                 updateItem(
                                   idx,
                                   "hargaSatuan",
-                                  Math.max(0, Number(e.target.value) || 0)
+                                  e.target.value === "" ? "" : Math.max(0, Number(e.target.value) || 0)
                                 )
                               }
                             />
@@ -874,39 +990,13 @@ export default function FormFotokopi({ operator }) {
                   <div className="flex justify-between items-center py-1 border-b border-mist/50">
                     <span className="text-slate-500">Total Volume</span>
                     <span className="font-bold text-navy">
-                      {hitungan.totalVolume.toLocaleString("id-ID")} lembar
+                      {hitungan.totalVolume.toLocaleString("id-ID")} unit/satuan
                     </span>
                   </div>
                   <div className="flex justify-between items-center py-1 border-b border-mist/50">
-                    <span className="text-slate-500">Subtotal Bruto</span>
+                    <span className="text-slate-500">Subtotal</span>
                     <span className="font-bold text-navy">{rupiah(hitungan.subtotalBruto)}</span>
                   </div>
-
-                  {/* Dropdown status pajak di sidebar sesuai screenshot */}
-                  <div className="pt-2">
-                    <label className="block text-slate-500 font-medium mb-1.5">
-                      Perhitungan Pajak SPBY / Kwitansi
-                    </label>
-                    <select
-                      className={kelasInput + " text-xs py-2"}
-                      value={form.status_pajak}
-                      disabled={terkunci}
-                      onChange={(e) => ubahStatusPajak(e.target.value)}
-                    >
-                      {STATUS_PAJAK_OPTIONS.map((o) => (
-                        <option key={o.label} value={o.label}>
-                          {o.labelRingkas}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {hitungan.potonganPajak > 0 && (
-                    <div className="flex justify-between items-center py-1 text-amber-700">
-                      <span>Potongan Pajak (PPh {hitungan.persen}%)</span>
-                      <span className="font-bold">- {rupiah(hitungan.potonganPajak)}</span>
-                    </div>
-                  )}
 
                   <div className="flex justify-between items-center pt-2 text-sm font-bold text-navy">
                     <span>Total Tagihan</span>

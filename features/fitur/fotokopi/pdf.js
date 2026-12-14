@@ -1,5 +1,5 @@
 // =========================================================
-// PDF KWITANSI, SPBY & RINCIAN FOTOKOPI & PENJILIDAN (KEMNAKER)
+// PDF KWITANSI, SPBY & RINCIAN JASA SEWA MESIN FOTOKOPI
 // =========================================================
 
 const fs = require("fs");
@@ -82,26 +82,39 @@ function lebarIsi(doc) {
   return doc.page.width - doc.page.margins.left - doc.page.margins.right;
 }
 
-// Kalimat baku contoh Tata Usaha: "Biaya hard cover dan jilid laporan
-// keuangan, Biro keuangan dan BMN Setjen Kemnaker, sesuai bukti/faktur
-// terlampir". Uraian yang sudah diawali "Biaya" dipakai apa adanya.
-function susunUraianPembayaran(namaKegiatan) {
+function rentangTanggalPanjang(mulai, selesai) {
+  if (!mulai) return "";
+  if (!selesai || selesai === mulai) return tanggalPanjang(mulai);
+  const a = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(mulai));
+  const b = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(selesai));
+  if (a && b && a[1] === b[1] && a[2] === b[2]) {
+    const bln = BULAN[parseInt(a[2], 10) - 1] || a[2];
+    return `${parseInt(a[3], 10)} s.d. ${parseInt(b[3], 10)} ${bln} ${a[1]}`;
+  }
+  return `${tanggalPanjang(mulai)} s.d. ${tanggalPanjang(selesai)}`;
+}
+
+// Kalimat baku mengikuti contoh SPBY sewa Tata Usaha: "Biaya sewa mesin
+// fotokopi ... pada tanggal ..., sesuai bukti/faktur terlampir".
+// Uraian yang sudah diawali "Biaya" dipakai apa adanya.
+function susunUraianPembayaran(namaKegiatan, tglMulai, tglSelesai) {
   let teks = String(namaKegiatan || "").trim().replace(/[.,;\s]+$/, "");
   if (!/^biaya\b/i.test(teks)) {
     const isi = /^(dalam rangka|untuk)\b/i.test(teks) ? teks : `untuk ${teks}`;
-    teks = `Biaya fotokopi dan penjilidan ${isi}, Biro Keuangan dan BMN Setjen Kemnaker`;
+    const rentang = rentangTanggalPanjang(tglMulai, tglSelesai);
+    teks = `Biaya sewa mesin fotokopi ${isi}${rentang ? ` pada tanggal ${rentang}` : ""}`;
   }
   return /sesuai (dengan )?(bukti|faktur)/i.test(teks) ? teks : `${teks}, sesuai bukti/faktur terlampir`;
 }
 
 function uraikanAkunDipa(akunRaw) {
-  const str = String(akunRaw || "026.01.WA.2158.EBA.994.002.A.521119").split(" — ")[0].trim();
+  const str = String(akunRaw || "026.01.WA.2158.EBD.955.051.E.522141").split(" — ")[0].trim();
   const kodeMatch = str.match(/52\d{4}/);
-  const kodeAkun = kodeMatch ? kodeMatch[0] : str.split(".").pop() || "521119";
+  const kodeAkun = kodeMatch ? kodeMatch[0] : str.split(".").pop() || "522141";
 
-  // Kegiatan.Output.Komponen saja, mis. "2158.EBA.994" (seperti contoh SPBY Tata Usaha).
+  // Kegiatan.Output.Komponen saja, mis. "2158.EBD.955" (atau "2158.EBA.994").
   const makMatch = str.match(/\d{4}\.[A-Z]{3}\.\d{3}/);
-  const makKegiatan = makMatch ? makMatch[0] : "2158.EBA.994";
+  const makKegiatan = makMatch ? makMatch[0] : "2158.EBD.955";
 
   return { makKegiatan, kodeAkun, strUtuh: str };
 }
@@ -114,10 +127,11 @@ function halamanSpbyFotokopi(doc, data, pejabat) {
 
   const isian = data.isian || {};
   const tglKegiatan = data.tanggal_kegiatan || isian.tanggal_kegiatan || new Date().toISOString().slice(0, 10);
+  const tglSelesai = isian.tanggal_selesai || tglKegiatan;
   const tglSpby = isian.tanggal_spby || tglKegiatan;
   const totalBiaya = Number(data.total || isian.total) || 0;
-  const namaKegiatan = data.nama_kegiatan || isian.dalam_rangka || isian.nama_kegiatan || "Penggandaan Dokumen";
-  const penyedia = data.penyedia || isian.penyedia || isian.nama_penerima || "Rekanan Fotokopi & Percetakan";
+  const namaKegiatan = data.nama_kegiatan || isian.dalam_rangka || isian.nama_kegiatan || "Sewa Mesin Fotokopi";
+  const penyedia = data.penyedia || isian.penyedia || isian.nama_penerima || "Rekanan Jasa Sewa";
 
   // Penandatangan dari .env (alat.pejabat), bukan dari isian klien.
   const ppk = { nama: pejabat?.ppk?.nama || "", nip: pejabat?.ppk?.nip || "" };
@@ -187,7 +201,7 @@ function halamanSpbyFotokopi(doc, data, pejabat) {
   ySekarang = doc.y + 8;
   doc.font("Arial").text("Untuk pembayaran", xKiri + 8, ySekarang);
   doc.text(":", xTitikDua, ySekarang);
-  const uraianSpby = susunUraianPembayaran(namaKegiatan);
+  const uraianSpby = susunUraianPembayaran(namaKegiatan, tglKegiatan, tglSelesai);
   doc.text(uraianSpby, xKonten, ySekarang, { width: lebarKonten, align: "justify" });
 
   ySekarang = Math.max(doc.y + 10, ySekarang + 36);
@@ -257,10 +271,11 @@ function halamanKwitansiFotokopi(doc, data, pejabat) {
 
   const isian = data.isian || {};
   const tglKegiatan = data.tanggal_kegiatan || isian.tanggal_kegiatan || new Date().toISOString().slice(0, 10);
+  const tglSelesai = isian.tanggal_selesai || tglKegiatan;
   const tglSpby = isian.tanggal_spby || tglKegiatan;
   const thn = tglKegiatan.slice(0, 4) || "2026";
   const totalBiaya = Number(data.total || isian.total) || 0;
-  const namaKegiatan = data.nama_kegiatan || isian.dalam_rangka || isian.nama_kegiatan || "Penggandaan Dokumen";
+  const namaKegiatan = data.nama_kegiatan || isian.dalam_rangka || isian.nama_kegiatan || "Sewa Mesin Fotokopi";
 
   // Penandatangan dari .env (alat.pejabat), bukan dari isian klien.
   const ppk = { nama: pejabat?.ppk?.nama || "", nip: pejabat?.ppk?.nip || "" };
@@ -328,7 +343,7 @@ function halamanKwitansiFotokopi(doc, data, pejabat) {
   // Untuk Pembayaran : [ kotak besar ]
   doc.font(ISI).fontSize(10).text("Untuk Pembayaran", x, y, { lineBreak: false });
   doc.text(":", xTitik, y, { lineBreak: false });
-  const uraianKwitansi = susunUraianPembayaran(namaKegiatan);
+  const uraianKwitansi = susunUraianPembayaran(namaKegiatan, tglKegiatan, tglSelesai);
   const tKotakBayar = 72;
   doc.rect(xIsi, y, wIsi, tKotakBayar).stroke("#000000");
   doc.font(ISI).fontSize(9.5).text(uraianKwitansi, xIsi + 6, y + 6, { width: wIsi - 12, align: "justify" });
@@ -401,7 +416,7 @@ function halamanRincianFotokopi(doc, data, hitungan, pejabat) {
 
   const ppk = { nama: pejabat?.ppk?.nama || "", nip: pejabat?.ppk?.nip || "" };
 
-  doc.font(TEBAL).fontSize(13).text("RINCIAN BIAYA FOTOKOPI & PENJILIDAN", x, 34, { width: w, align: "center" });
+  doc.font(TEBAL).fontSize(13).text("RINCIAN BIAYA SEWA MESIN FOTOKOPI", x, 34, { width: w, align: "center" });
   let y = doc.y + 14;
 
   const xTitikMeta = x + 160;
@@ -456,7 +471,7 @@ function halamanRincianFotokopi(doc, data, hitungan, pejabat) {
     rowX += colTable[1];
     doc.text(angka(vol), rowX + 4, y + 4, { width: colTable[2] - 8, align: "right" });
     rowX += colTable[2];
-    doc.text(it.satuan || "Lembar", rowX + 4, y + 4, { width: colTable[3] - 8, align: "right" });
+    doc.text(it.satuan || "Unit", rowX + 4, y + 4, { width: colTable[3] - 8, align: "right" });
     rowX += colTable[3];
     doc.text(rupiah(hrg), rowX + 4, y + 4, { width: colTable[4] - 8, align: "right" });
     rowX += colTable[4];
@@ -513,7 +528,7 @@ function halamanRincianFotokopi(doc, data, hitungan, pejabat) {
   doc.text("Mengetahui,", x, y, { width: colW, align: "center" });
   doc.text("Pejabat Pembuat Komitmen", x, y + 12, { width: colW, align: "center" });
 
-  doc.text("Penyedia / Rekanan Percetakan,", x + colW, y, { width: colW, align: "center" });
+  doc.text("Penyedia / Rekanan Jasa Sewa,", x + colW, y, { width: colW, align: "center" });
   doc.text(penyedia, x + colW, y + 12, { width: colW, align: "center" });
 
   const ttdY = y + 54;
@@ -532,12 +547,12 @@ function halamanRincianFotokopi(doc, data, hitungan, pejabat) {
 // dialirkan ke respons, supaya galat saat menyusun masih bisa dibalas JSON.
 function susunPdfFotokopi({ data, hitungan, pejabat, streamRes }) {
   const isian = data.isian || {};
-  const namaKegiatan = data.nama_kegiatan || isian.dalam_rangka || "Fotokopi";
+  const namaKegiatan = data.nama_kegiatan || isian.dalam_rangka || "Sewa Mesin Fotokopi";
 
   const doc = new PDFDocument({
     autoFirstPage: false,
     info: {
-      Title: `Kwitansi & SPBY Fotokopi - ${namaKegiatan}`,
+      Title: `Kwitansi & SPBY Sewa Mesin Fotokopi - ${namaKegiatan}`,
       Author: "SisKA Biro Keuangan dan BMN Kemnaker",
     },
   });

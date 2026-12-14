@@ -11,9 +11,9 @@ const { GalatKwitansi } = require("../../kwitansiTarif");
 
 // Label sama persis dengan pilihan di FormFotokopi.jsx.
 const STATUS_PAJAK = [
-  { label: "UMKM / Fotokopi Eceran Tanpa Potongan Pajak", persen: 0 },
-  { label: "Ber-NPWP — Jasa Percetakan/Fotokopi (PPh Pasal 23: 2%)", persen: 2 },
-  { label: "Non-NPWP — Jasa Percetakan/Fotokopi (PPh Pasal 23: 4%)", persen: 4 },
+  { label: "Tanpa Potongan Pajak (0%)", persen: 0 },
+  { label: "Ber-NPWP — Jasa Sewa (PPh Pasal 23: 2%)", persen: 2 },
+  { label: "Non-NPWP — Jasa Sewa (PPh Pasal 23: 4%)", persen: 4 },
   { label: "PPh Pasal 22 Belanja Barang Pemerintah (1.5%)", persen: 1.5 },
 ];
 const PILIHAN_PPH = STATUS_PAJAK.map((s) => s.persen);
@@ -61,6 +61,14 @@ function periksaIsian(mentah) {
 
   const tanggalKegiatan = tanggalSah(isian.tanggal_kegiatan);
   if (!tanggalKegiatan) throw new GalatKwitansi("Tanggal kegiatan tidak valid (format YYYY-MM-DD, tanggal harus ada di kalender).");
+  let tanggalSelesai = tanggalKegiatan;
+  if (isian.tanggal_selesai) {
+    tanggalSelesai = tanggalSah(isian.tanggal_selesai);
+    if (!tanggalSelesai) throw new GalatKwitansi("Tanggal selesai sewa tidak valid.");
+    if (tanggalSelesai < tanggalKegiatan) {
+      throw new GalatKwitansi("Tanggal selesai sewa tidak boleh sebelum tanggal mulai.");
+    }
+  }
   let tanggalSpby = tanggalKegiatan;
   if (isian.tanggal_spby) {
     tanggalSpby = tanggalSah(isian.tanggal_spby);
@@ -68,7 +76,7 @@ function periksaIsian(mentah) {
   }
 
   const penyedia = teks(isian.penyedia, 200);
-  if (!penyedia) throw new GalatKwitansi("Nama rekanan / penyedia fotokopi wajib diisi.");
+  if (!penyedia) throw new GalatKwitansi("Nama rekanan / penyedia jasa sewa wajib diisi.");
 
   const pajak = pajakSah(isian.status_pajak, isian.persen_pph);
 
@@ -83,7 +91,7 @@ function periksaIsian(mentah) {
       jenis,
       uraianMenu: teks(o.uraianMenu || o.namaItem, 200) || jenis,
       volume: angkaSah(o.volume ?? o.porsi, `Volume ${ke}`),
-      satuan: teks(o.satuan, 30) || "Lembar",
+      satuan: teks(o.satuan, 30) || "Unit",
       hargaSatuan: angkaSah(o.hargaSatuan ?? o.harga_satuan, `Harga satuan ${ke}`),
     };
   });
@@ -94,6 +102,7 @@ function periksaIsian(mentah) {
     tempat_kegiatan: teks(isian.tempat_kegiatan || isian.lokasi_detail, 200),
     lokasi_provinsi: teks(isian.lokasi_provinsi, 100) || "D.K.I. Jakarta",
     tanggal_kegiatan: tanggalKegiatan,
+    tanggal_selesai: tanggalSelesai,
     tanggal_spby: tanggalSpby,
     penyedia,
     status_pajak: pajak.label,

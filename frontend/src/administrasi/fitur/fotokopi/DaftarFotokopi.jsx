@@ -220,8 +220,8 @@ export default function DaftarFotokopi({ operator }) {
             <div className="min-w-0">
               <h1 className="text-xl sm:text-2xl font-black text-navy tracking-tight truncate">
                 {bendahara
-                  ? "Monitoring Fotokopi"
-                  : `Fotokopi ${admin ? "— Semua Bidang" : `— Bidang ${operator?.bidang || ""}`}`}
+                  ? "Monitoring Sewa Mesin Fotokopi"
+                  : `Sewa Mesin Fotokopi ${admin ? "— Semua Bidang" : `— Bidang ${operator?.bidang || ""}`}`}
               </h1>
               <p className="text-xs text-slate-500 font-medium truncate mt-0.5">
                 {operator?.nama || ""} • {bendahara ? "Bendahara" : admin ? "Admin" : "Operator"}
@@ -245,7 +245,7 @@ export default function DaftarFotokopi({ operator }) {
           </div>
 
           <div className="bg-white rounded-2xl border border-mist shadow-2xs p-4 sm:p-5">
-            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">JUMLAH LEMBAR / VOLUME</p>
+            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">JUMLAH UNIT / VOLUME</p>
             <p className="text-2xl sm:text-3xl font-black tabular-nums mt-1 text-navy">
               {totalVolumeAktif.toLocaleString("id-ID")}
             </p>
@@ -263,12 +263,12 @@ export default function DaftarFotokopi({ operator }) {
         <div className="bg-white rounded-2xl border border-mist/80 shadow-2xs px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <p className="text-xs sm:text-sm font-medium text-slate-600">
             Menampilkan ringkasan realisasi{" "}
-            <span className="font-bold text-navy">{aktifList.length} pengajuan fotokopi & penjilidan aktif</span> (
+            <span className="font-bold text-navy">{aktifList.length} pengajuan sewa mesin fotokopi aktif</span> (
             <span className="font-bold text-navy">{totalVolumeAktif.toLocaleString("id-ID")} volume satuan</span>) pada tahun anggaran {tahun}.
           </p>
           <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50/80 border border-sky-200/80 text-sky-800 text-xs font-bold shrink-0 self-start sm:self-auto">
             <Printer className="w-3.5 h-3.5 text-sky-600" />
-            <span>MAK 521111 / 521211 — Belanja Barang & Penggandaan</span>
+            <span>MAK 522141 — Belanja Sewa Mesin Fotokopi</span>
           </div>
         </div>
 
@@ -593,7 +593,7 @@ export default function DaftarFotokopi({ operator }) {
               <div>
                 <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                  Item Fotokopi & Penjilidan
+                  Rincian Sewa Mesin Fotokopi
                 </p>
                 <div className="border border-mist rounded-2xl overflow-hidden text-xs">
                   <table className="w-full">
@@ -627,16 +627,18 @@ export default function DaftarFotokopi({ operator }) {
                 </div>
               </div>
 
-              {/* Ringkasan Biaya & Pajak */}
+              {/* Ringkasan Biaya */}
               <div className="p-3.5 rounded-2xl bg-emerald-50/60 border border-emerald-200/80 space-y-1.5 text-xs">
                 <div className="flex justify-between font-semibold text-slate-600">
-                  <span>Total Tagihan (Bruto):</span>
+                  <span>Total Tagihan:</span>
                   <span className="text-navy tabular-nums">{rupiah(modalDetail.total)}</span>
                 </div>
-                <div className="flex justify-between font-semibold text-rose-600">
-                  <span>Potongan Pajak (PPh):</span>
-                  <span className="tabular-nums">- {rupiah(modalDetail.pajak_pph)}</span>
-                </div>
+                {(Number(modalDetail.pajak_pph) || 0) > 0 && (
+                  <div className="flex justify-between font-semibold text-rose-600">
+                    <span>Potongan Pajak (PPh):</span>
+                    <span className="tabular-nums">- {rupiah(modalDetail.pajak_pph)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between font-black text-emerald-800 pt-1.5 border-t border-emerald-200 text-sm">
                   <span>Bersih Dibayarkan:</span>
                   <span className="tabular-nums">{rupiah(modalDetail.netto)}</span>
