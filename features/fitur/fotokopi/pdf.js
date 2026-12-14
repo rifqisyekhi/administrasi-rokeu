@@ -5,6 +5,7 @@
 const fs = require("fs");
 const path = require("path");
 const PDFDocument = require("pdfkit");
+const { tanpaGelar } = require("../../tanpaGelar");
 
 const FONT_DIR = path.join(__dirname, "..", "..", "..", "assets", "fonts");
 
@@ -361,7 +362,7 @@ function halamanKwitansiFotokopi(doc, data, pejabat) {
   if (bendahara.nama) namaSebaris(doc, bendahara.nama, xCol2, yLineTtd - 14, colW);
 
   // Kolom ke-3: pegawai yang membayarkan (contoh Tata Usaha), bukan rekanan.
-  const ttdPenerimaNama = isian.ttd_penerima_nama || "";
+  const ttdPenerimaNama = tanpaGelar(isian.ttd_penerima_nama || "");
   if (ttdPenerimaNama && String(ttdPenerimaNama).trim()) {
     namaSebaris(doc, String(ttdPenerimaNama).trim(), xCol3, yLineTtd - 14, colW);
   }

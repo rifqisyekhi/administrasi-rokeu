@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Plus,
   Search,
   FileText,
   FileX2,
@@ -15,6 +14,8 @@ import {
   Plane,
   X,
   Users,
+  FlagTriangleRight,
+  Undo2,
 } from "lucide-react";
 import { apiKwitansi, bukaPdf } from "./services/sesiKwitansi";
 import StatistikPerdin from "./StatistikPerdin";
@@ -25,7 +26,12 @@ import { jalur } from "./administrasi/jalur";
 // =========================================================
 //
 // Daftar perjalanan dinas bidang operator yang masuk (admin: semua bidang),
-// dengan aksi buka/ubah, PDF, batalkan/pulihkan, dan hapus.
+// dengan aksi buka/ubah, PDF, batalkan/pulihkan, dan hapus. Operator TIDAK
+// membuat perjalanan dinas di sini: surat tugas yang sudah disimpan (menu
+// Surat Tugas) otomatis tampil di atas daftar sebagai "Perlu dilengkapi",
+// lalu operator melengkapi cara bayar dan biayanya. Luar kota
+// bertahap: "Uang muka" (sebelum berangkat) → "Perjalanan selesai"
+// (lengkapi biaya riil); keliru menekan bisa dikembalikan.
 
 const rupiah = (n) => "Rp " + Math.floor(Number(n) || 0).toLocaleString("id-ID");
 const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
@@ -46,6 +52,7 @@ export default function KwitansiDashboard({ operator }) {
   const admin = operator.peran === "admin" || bendahara; // = melihat semua bidang
   const tahunIni = Number(hariIni().slice(0, 4));
   const [daftar, setDaftar] = useState([]);
+  const [stBelum, setStBelum] = useState([]); // surat tugas yang belum dilengkapi
   const [memuat, setMemuat] = useState(true);
   const [galat, setGalat] = useState("");
   const [tahun, setTahun] = useState(String(tahunIni));
@@ -72,10 +79,11 @@ export default function KwitansiDashboard({ operator }) {
     const q = new URLSearchParams();
     if (tahun) q.set("tahun", tahun);
     if (admin && bidang) q.set("bidang", bidang);
-    apiKwitansi({ url: `api/kwitansi/perjalanan?${q}` })
-      .then((r) => {
+    Promise.all([apiKwitansi({ url: `api/kwitansi/perjalanan?${q}` }), apiKwitansi({ url: `api/kwitansi/surat-tugas?${q}` })])
+      .then(([r, st]) => {
         if (usang) return;
         setDaftar(r);
+        setStBelum(st.filter((s) => !s.perjalanan_id));
         setGalat("");
       })
       .catch((e) => !usang && setGalat(e.message || "Gagal memuat daftar"))
@@ -91,12 +99,28 @@ export default function KwitansiDashboard({ operator }) {
 
   const tersaring = useMemo(() => {
     const c = cari.trim().toLowerCase();
+    if (status === "belum") return [];
     return daftar.filter(
       (d) =>
-        (status === "semua" || d.status === status) &&
+        (status === "semua" || (status === "uang_muka" ? d.status === "aktif" && d.tahap === "uang_muka" : d.status === status)) &&
         (!c || [d.maksud, d.kota_tujuan, d.provinsi, d.nama_peserta].join(" ").toLowerCase().includes(c)),
     );
   }, [daftar, status, cari]);
+
+  const stTersaring = useMemo(() => {
+    const c = cari.trim().toLowerCase();
+    if (status !== "semua" && status !== "belum") return [];
+    return stBelum.filter((s) => !c || [s.nomor, s.maksud, s.kota_tujuan, s.nama_peserta].join(" ").toLowerCase().includes(c));
+  }, [stBelum, status, cari]);
+  const bolehLengkapi = operator.peran === "operator";
+
+  const pdfSuratTugas = async (s) => {
+    try {
+      await bukaPdf({ url: `api/kwitansi/surat-tugas/${s.id}/pdf` });
+    } catch (e) {
+      kabari(e.message || "Gagal membuka PDF", "error");
+    }
+  };
 
   const aktif = daftar.filter((d) => d.status === "aktif");
   const ringkas = {
@@ -127,6 +151,21 @@ export default function KwitansiDashboard({ operator }) {
     try {
       await apiKwitansi({ url: `api/kwitansi/perjalanan/${d.id}/pulihkan`, method: "POST", body: {} });
       kabari("Perjalanan dinas dipulihkan");
+      muat();
+    } catch (e) {
+      kabari(e.message, "error");
+    }
+  };
+
+  // Tahap uang muka → selesai (uang muka dicatat), atau sebaliknya.
+  const gantiTahap = async (d, ke) => {
+    const pesan = ke === "selesai"
+      ? `Perjalanan "${d.maksud || d.kota_tujuan}" sudah selesai? Uang muka ${rupiah(d.uang_muka)} dicatat sebagai sudah dibayar, lalu lengkapi biaya riil di form.`
+      : `Kembalikan "${d.maksud || d.kota_tujuan}" ke tahap uang muka? Catatan uang muka yang dibayar dihapus.`;
+    if (!window.confirm(pesan)) return;
+    try {
+      await apiKwitansi({ url: `api/kwitansi/perjalanan/${d.id}/${ke === "selesai" ? "selesaikan" : "kembali-uang-muka"}`, method: "POST", body: {} });
+      kabari(ke === "selesai" ? "Uang muka dicatat. Lengkapi biaya riil di form." : "Kembali ke tahap uang muka");
       muat();
     } catch (e) {
       kabari(e.message, "error");
@@ -210,17 +249,11 @@ export default function KwitansiDashboard({ operator }) {
               </select>
               <select className={kelasInput} value={status} onChange={(e) => setStatus(e.target.value)}>
                 <option value="semua">Semua status</option>
+                <option value="belum">Perlu dilengkapi</option>
                 <option value="aktif">Aktif</option>
+                <option value="uang_muka">Tahap uang muka</option>
                 <option value="dibatalkan">Dibatalkan</option>
               </select>
-              {!bendahara && (
-                <Link
-                  to={jalur("perjalanan-dinas", "baru")}
-                  className="inline-flex items-center gap-2 bg-brand hover:bg-navy text-white px-4 py-2.5 rounded-xl font-bold text-sm shadow-md transition-all active:scale-95"
-                >
-                  <Plus className="w-4 h-4" /> Perjalanan baru
-                </Link>
-              )}
             </div>
           </div>
 
@@ -234,15 +267,13 @@ export default function KwitansiDashboard({ operator }) {
             <div className="py-16 flex justify-center">
               <Loader2 className="w-6 h-6 text-brand animate-spin" />
             </div>
-          ) : !tersaring.length ? (
+          ) : !tersaring.length && !stTersaring.length ? (
             <div className="py-16 text-center text-slate-400">
               <Plane className="w-8 h-8 mx-auto mb-2 opacity-50" />
               <p className="text-sm font-semibold">
-                {daftar.length
+                {daftar.length || stBelum.length
                   ? "Tidak ada yang cocok dengan saringan."
-                  : bendahara
-                    ? "Belum ada perjalanan dinas pada tahun ini."
-                    : "Belum ada perjalanan dinas. Klik \"Perjalanan baru\"."}
+                  : "Belum ada perjalanan dinas. Buat Surat Tugas dulu; setelah disimpan, datanya muncul di sini untuk dilengkapi."}
               </p>
             </div>
           ) : (
@@ -261,6 +292,39 @@ export default function KwitansiDashboard({ operator }) {
                   </tr>
                 </thead>
                 <tbody>
+                  {/* Surat tugas yang belum dilengkapi menjadi perjalanan dinas. */}
+                  {stTersaring.map((s) => (
+                    <tr key={`st-${s.id}`} className="border-b border-mist/70 align-top bg-amber-50/40">
+                      {admin && <td className="py-3 px-3 font-bold">{s.bidang}</td>}
+                      <td className="py-3 px-3 max-w-[280px]">
+                        <p className="font-semibold line-clamp-2">{s.maksud}</p>
+                        <p className="text-[11px] text-slate-500">ST {s.nomor || "(belum bernomor)"}</p>
+                      </td>
+                      <td className="py-3 px-3">
+                        <p className="font-semibold">{s.kota_tujuan}</p>
+                        <p className="text-[11px] text-slate-500">{s.jenis === "luar" ? "Luar kota" : "Dalam kota"}</p>
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">{rentang(s.tanggal_mulai, s.tanggal_selesai)}</td>
+                      <td className="py-3 px-3 font-semibold whitespace-nowrap">{s.jumlah_peserta} orang</td>
+                      <td className="py-3 px-3 text-right text-slate-400">—</td>
+                      <td className="py-3 px-3">
+                        <span className="inline-block px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800 text-[11px] font-bold whitespace-nowrap">Perlu dilengkapi</span>
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="flex justify-end items-center gap-1">
+                          <Aksi judul="PDF surat tugas" onClick={() => pdfSuratTugas(s)} ikon={FileText} />
+                          {bolehLengkapi && (
+                            <Link
+                              to={`${jalur("perjalanan-dinas", "baru")}?st=${s.id}`}
+                              className="inline-flex items-center gap-1.5 bg-brand hover:bg-navy text-white px-3 py-1.5 rounded-lg font-bold text-xs whitespace-nowrap"
+                            >
+                              <Pencil className="w-3.5 h-3.5" /> Lengkapi
+                            </Link>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
                   {tersaring.map((d) => {
                     const batalkan = d.status === "dibatalkan";
                     return (
@@ -285,7 +349,14 @@ export default function KwitansiDashboard({ operator }) {
                             {d.jumlah_peserta} orang
                           </button>
                         </td>
-                        <td className="py-3 px-3 text-right tabular-nums font-bold whitespace-nowrap">{rupiah(d.total)}</td>
+                        <td className="py-3 px-3 text-right tabular-nums font-bold whitespace-nowrap">
+                          {rupiah(d.total)}
+                          {Number(d.uang_muka) > 0 && (
+                            <p className={`text-[11px] font-semibold ${d.tahap === "uang_muka" ? "text-amber-600" : "text-slate-500"}`}>
+                              Uang muka {rupiah(d.uang_muka)}
+                            </p>
+                          )}
+                        </td>
                         <td className="py-3 px-3">
                           {batalkan ? (
                             <span title={d.alasan_batal}>
@@ -294,7 +365,12 @@ export default function KwitansiDashboard({ operator }) {
                             </span>
                           ) : (
                             <>
-                              <span className="inline-block px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-bold">Aktif</span>
+                              {d.tahap === "uang_muka" ? (
+                                <span className="inline-block px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 text-[11px] font-bold">Uang muka</span>
+                              ) : (
+                                <span className="inline-block px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-bold">Aktif</span>
+                              )}
+                              <p className="text-[11px] mt-1 text-slate-500">{d.cara_bayar === "transfer" ? "Transfer" : "Tunai"}</p>
                               {d.peserta_batal > 0 && (
                                 <p className="text-[11px] mt-1 font-semibold text-amber-600">{d.peserta_batal} peserta batal</p>
                               )}
@@ -316,6 +392,12 @@ export default function KwitansiDashboard({ operator }) {
                                 )}
                                 {(batalkan || d.peserta_batal > 0) && (
                                   <Aksi judul={batalkan ? "Pulihkan" : "Pulihkan peserta batal"} onClick={() => pulihkan(d)} ikon={RotateCcw} />
+                                )}
+                                {!batalkan && d.tahap === "uang_muka" && (
+                                  <Aksi judul="Perjalanan selesai — lengkapi biaya" onClick={() => gantiTahap(d, "selesai")} ikon={FlagTriangleRight} warna="text-emerald-600 hover:bg-emerald-50" />
+                                )}
+                                {!batalkan && d.jenis === "luar" && d.tahap === "selesai" && Number(d.uang_muka) > 0 && (
+                                  <Aksi judul="Kembalikan ke tahap uang muka" onClick={() => gantiTahap(d, "uang_muka")} ikon={Undo2} />
                                 )}
                                 {!batalkan && (
                                   <Aksi judul="Batalkan" onClick={() => setBatal(d)} ikon={Ban} warna="text-amber-600 hover:bg-amber-50" />

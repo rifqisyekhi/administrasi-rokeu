@@ -11,6 +11,7 @@
 const fs = require("fs");
 const path = require("path");
 const PDFDocument = require("pdfkit");
+const { tanpaGelar } = require("../../tanpaGelar");
 
 const FONT_DIR = path.join(__dirname, "..", "..", "..", "assets", "fonts");
 
@@ -133,11 +134,24 @@ function lebarIsi(doc) {
 // Uraian pembayaran khusus kegiatan konsumsi (mengikuti gaya formulasi PERDIN)
 // Kalimat baku contoh SPBY Konsumsi Tata Usaha: "Biaya pembelian konsumsi
 // rapat (nasi box) dalam rangka ... pada tanggal 22 September 2026, sesuai
-// bukti/faktur terlampir". Makanan = nasi box, Kudapan = snack box.
+// bukti/faktur terlampir". Makanan = nasi box, Snack/Kudapan = snack box, Minuman = minuman.
+function gabungDaftar(daftar) {
+  if (daftar.length <= 1) return daftar[0] || "nasi box";
+  if (daftar.length === 2) return `${daftar[0]} dan ${daftar[1]}`;
+  return `${daftar.slice(0, -1).join(", ")}, dan ${daftar[daftar.length - 1]}`;
+}
+
 function susunUraianPembayaran(namaKegiatan, tglKegiatan, items = []) {
-  const ada = (j) => items.some((it) => it.jenis === j);
-  const kotak = [ada("Makanan") || !items.length ? "nasi box" : "", ada("Kudapan") ? "snack box" : ""].filter(Boolean).join(" dan ");
   const rangka = String(namaKegiatan || "").replace(/^dalam rangka\s*/i, "");
+  if (!Array.isArray(items) || !items.length) {
+    return `Biaya pembelian konsumsi rapat dalam rangka ${rangka} pada tanggal ${tanggalPanjang(tglKegiatan)}, sesuai bukti/faktur terlampir`;
+  }
+  const adaMakanan = items.some((it) => it.jenis === "Makanan");
+  const adaSnack = items.some((it) => it.jenis === "Snack" || it.jenis === "Kudapan");
+  const adaMinuman = items.some((it) => it.jenis === "Minuman");
+  const kotak = gabungDaftar(
+    [adaMakanan ? "nasi box" : "", adaSnack ? "snack box" : "", adaMinuman ? "minuman" : ""].filter(Boolean),
+  );
   return `Biaya pembelian konsumsi rapat (${kotak}) dalam rangka ${rangka} pada tanggal ${tanggalPanjang(tglKegiatan)}, sesuai bukti/faktur terlampir`;
 }
 
@@ -282,7 +296,7 @@ function halamanKwitansiKonsumsi(doc, data, pejabat) {
   if (ppk.nama) namaSebaris(doc, ppk.nama, xCol1, yLineTtd - 14, colW);
   if (bendahara.nama) namaSebaris(doc, bendahara.nama, xCol2, yLineTtd - 14, colW);
   // Nama di kolom ketiga di atas garis (kiri di form)
-  const ttdPenerimaNama = isian.ttd_penerima_nama || data.ttd_penerima_nama || "";
+  const ttdPenerimaNama = tanpaGelar(isian.ttd_penerima_nama || data.ttd_penerima_nama || "");
   if (ttdPenerimaNama && String(ttdPenerimaNama).trim()) {
     namaSebaris(doc, String(ttdPenerimaNama).trim(), xCol3, yLineTtd - 14, colW);
   }

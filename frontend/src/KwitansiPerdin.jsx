@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { apiTU } from "./services/ApiTU";
 import { apiKwitansi, bukaPdf } from "./services/sesiKwitansi";
 import { jalur } from "./administrasi/jalur";
@@ -14,6 +14,10 @@ import {
   RotateCcw,
   Loader2,
   Save,
+  Banknote,
+  Landmark,
+  FlagTriangleRight,
+  ScrollText,
 } from "lucide-react";
 
 // =========================================================
@@ -25,8 +29,17 @@ import {
 // lalu membuat PDF (SPBY, kwitansi, rincian, SPD, pengeluaran riil per
 // peserta + nominatif). "Simpan" mencatatnya ke daftar bidang di
 // dashboard. Form baru yang belum disimpan diingat di browser sebagai draf.
-
-const KUNCI_DRAF = "kwitansi-perdin-draf";
+//
+// Cara bayar (tunai/transfer) dipilih lebih dulu sebelum form tampil.
+// Luar kota dua tahap: UANG MUKA (uang harian + representasi, PDF: SPD +
+// nominatif uang muka) lalu, setelah pulang, "Perjalanan selesai" dan
+// biaya riil dilengkapi (PDF lengkap dengan kurang/lebih bayar). Tahap dan
+// uang muka yang dibayar diatur server, bukan oleh isian form ini.
+//
+// Perjalanan dinas dibuat DARI Surat Tugas (/perjalanan-dinas/baru?st=ID):
+// kegiatan, tanggal, tujuan, akun, dan pegawai berasal dari surat tugas
+// dan terkunci di sini (diubah di Surat Tugas, server ikut menyesuaikan).
+// Form ini melengkapi cara bayar, tingkat, dan biaya per peserta.
 
 const PESERTA_KOSONG = {
   nama: "", nip: "", jabatan: "", golongan: "", tingkat: "es4", menginap: false, luar_biro: false, unit: "",
@@ -36,6 +49,7 @@ const PESERTA_KOSONG = {
 const hariIni = () => new Date().toISOString().slice(0, 10);
 
 const FORM_AWAL = () => ({
+  cara_bayar: "",
   jenis: "dalam",
   sampai_8_jam: false,
   akun: "",
@@ -52,20 +66,38 @@ const FORM_AWAL = () => ({
   peserta: [{ ...PESERTA_KOSONG }],
 });
 
-function bacaDraf() {
-  try {
-    const d = JSON.parse(localStorage.getItem(KUNCI_DRAF) || "null");
-    if (d && Array.isArray(d.peserta)) return { ...FORM_AWAL(), ...d };
-  } catch {
-    // draf rusak atau storage diblokir — mulai dari form kosong
-  }
-  return FORM_AWAL();
+// Form baru dari isian surat tugas (cara bayar yang sudah dipilih tetap).
+function dariSuratTugas(st, f = FORM_AWAL()) {
+  return {
+    ...FORM_AWAL(),
+    cara_bayar: f.cara_bayar,
+    jenis: st.jenis,
+    sampai_8_jam: false,
+    akun: st.akun,
+    maksud: st.maksud,
+    tempat: st.tempat,
+    provinsi: st.provinsi || "",
+    kota_tujuan: st.kota_tujuan || "",
+    tanggal_spd: st.tanggal,
+    tanggal_berangkat: st.tanggal_mulai,
+    tanggal_kembali: st.tanggal_selesai,
+    peserta: st.peserta.map((p) => ({
+      ...PESERTA_KOSONG,
+      menginap: st.jenis === "luar",
+      nama: p.nama,
+      nip: p.nip,
+      golongan: p.golongan,
+      jabatan: p.jabatan,
+      luar_biro: p.luar_biro,
+      unit: p.unit,
+    })),
+  };
 }
 
 const rupiah = (n) => "Rp " + Math.floor(Number(n) || 0).toLocaleString("id-ID");
 
 const kelasInput =
-  "w-full px-3.5 py-2.5 rounded-xl bg-paper/60 hover:bg-paper focus:bg-white border border-mist focus:border-brand focus:ring-4 focus:ring-brand/10 outline-none text-sm font-medium transition-all";
+  "w-full px-3.5 py-2.5 rounded-xl bg-paper/60 hover:bg-paper focus:bg-white border border-mist focus:border-brand focus:ring-4 focus:ring-brand/10 outline-none text-sm font-medium transition-all disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed";
 
 function Medan({ label, children, petunjuk, className = "" }) {
   return (
@@ -95,11 +127,13 @@ export default function KwitansiPerdin({ operator }) {
   const { id } = useParams();
   const baru = !id || id === "baru";
   const navigate = useNavigate();
-  const admin = operator?.peran === "admin";
+  const [cariParam] = useSearchParams();
+  const stId = baru ? cariParam.get("st") : null;
   const [ref, setRef] = useState(null);
   const [pegawai, setPegawai] = useState([]);
   const [galatMuat, setGalatMuat] = useState("");
-  const [form, setForm] = useState(() => (baru ? bacaDraf() : FORM_AWAL()));
+  const [form, setForm] = useState(FORM_AWAL);
+  const [suratTugas, setSuratTugas] = useState(null); // surat tugas asal (form baru)
   const [tersimpan, setTersimpan] = useState(null); // baris DB yang sedang diubah
   const [bidang, setBidang] = useState(operator?.bidang || "");
   const [menyimpan, setMenyimpan] = useState(false);
@@ -108,6 +142,8 @@ export default function KwitansiPerdin({ operator }) {
   const [menghitung, setMenghitung] = useState(false);
   const [membuatPdf, setMembuatPdf] = useState(false);
   const [toast, setToast] = useState(null);
+  const [muatUlang, setMuatUlang] = useState(0);
+  const [melanjutkan, setMelanjutkan] = useState(false);
   const urutanHitung = useRef(0);
 
   const kabari = (text, type = "success") => {
@@ -126,6 +162,23 @@ export default function KwitansiPerdin({ operator }) {
       .catch((e) => setGalatMuat(e.message || "Gagal memuat data referensi"));
   }, []);
 
+  // Form baru dari surat tugas. Kalau surat tugas itu sudah punya
+  // perjalanan dinas, langsung ke perjalanan dinas tersebut.
+  useEffect(() => {
+    if (!baru || !stId) return;
+    apiKwitansi({ url: `api/kwitansi/surat-tugas/${stId}` })
+      .then((st) => {
+        if (st.perjalanan_id) {
+          navigate(jalur("perjalanan-dinas", st.perjalanan_id), { replace: true });
+          return;
+        }
+        setSuratTugas(st);
+        setBidang(st.bidang);
+        setForm((f) => dariSuratTugas(st.isian, f));
+      })
+      .catch((e) => setGalatMuat(e.message || "Gagal memuat surat tugas"));
+  }, [baru, stId, navigate]);
+
   // Membuka perjalanan dinas tersimpan untuk diubah.
   useEffect(() => {
     if (baru) return;
@@ -136,17 +189,22 @@ export default function KwitansiPerdin({ operator }) {
         setForm({ ...FORM_AWAL(), ...b.isian });
       })
       .catch((e) => setGalatMuat(e.message || "Gagal memuat perjalanan dinas"));
-  }, [id, baru]);
+  }, [id, baru, muatUlang]);
 
-  // Simpan draf setiap isian berubah (hanya form baru).
-  useEffect(() => {
-    if (!baru) return;
-    try {
-      localStorage.setItem(KUNCI_DRAF, JSON.stringify(form));
-    } catch {
-      // storage tidak tersedia — draf tidak diingat, form tetap jalan
-    }
-  }, [form, baru]);
+  // Tahap yang berlaku: perjalanan tersimpan memakai tahap dari server;
+  // form baru luar kota akan disimpan sebagai tahap uang muka. Pratinjau
+  // dan PDF memakai tahap ini supaya sama dengan hasil setelah disimpan.
+  const tahap = tersimpan
+    ? (form.jenis === "luar" ? tersimpan.isian?.tahap || "selesai" : "selesai")
+    : form.jenis === "luar" ? "uang_muka" : "selesai";
+  const isianKirim = useMemo(
+    () => ({ ...form, tahap, uang_muka: tersimpan?.isian?.uang_muka }),
+    [form, tahap, tersimpan],
+  );
+
+  // Data kegiatan & pegawai dari surat tugas: terkunci di form ini.
+  const asalST = tersimpan?.surat_tugas || (suratTugas ? { id: suratTugas.id, nomor: suratTugas.nomor } : null);
+  const kunciST = !!asalST;
 
   // Pratinjau dihitung server (satu sumber aturan PMK), ditunda sebentar
   // supaya tidak memanggil API setiap ketukan.
@@ -156,7 +214,7 @@ export default function KwitansiPerdin({ operator }) {
     const t = setTimeout(async () => {
       setMenghitung(true);
       try {
-        const h = await apiKwitansi({ url: "api/kwitansi/hitung", method: "POST", body: form });
+        const h = await apiKwitansi({ url: "api/kwitansi/hitung", method: "POST", body: isianKirim });
         if (nomor !== urutanHitung.current) return;
         setHasil(h);
         setGalatHitung("");
@@ -169,7 +227,7 @@ export default function KwitansiPerdin({ operator }) {
       }
     }, 350);
     return () => clearTimeout(t);
-  }, [form, ref]);
+  }, [isianKirim, ref]);
 
   const ubah = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   const ubahPeserta = (i, k, v) =>
@@ -232,7 +290,7 @@ export default function KwitansiPerdin({ operator }) {
   const buatPdf = async () => {
     setMembuatPdf(true);
     try {
-      await bukaPdf({ url: "api/kwitansi/pdf", method: "POST", body: form });
+      await bukaPdf({ url: "api/kwitansi/pdf", method: "POST", body: isianKirim });
       kabari("PDF kwitansi dibuat");
     } catch (e) {
       kabari(e.message || "Gagal membuat PDF", "error");
@@ -245,12 +303,7 @@ export default function KwitansiPerdin({ operator }) {
     setMenyimpan(true);
     try {
       if (baru) {
-        await apiKwitansi({ url: "api/kwitansi/perjalanan", method: "POST", body: { isian: form, bidang } });
-        try {
-          localStorage.removeItem(KUNCI_DRAF);
-        } catch {
-          // abaikan
-        }
+        await apiKwitansi({ url: "api/kwitansi/perjalanan", method: "POST", body: { isian: form, surat_tugas_id: suratTugas?.id } });
       } else {
         await apiKwitansi({ url: `api/kwitansi/perjalanan/${id}`, method: "PUT", body: { isian: form } });
       }
@@ -261,10 +314,34 @@ export default function KwitansiPerdin({ operator }) {
     }
   };
 
-  const ulangi = () => {
-    setForm(FORM_AWAL());
-    gantiJenis("dalam");
+  // Luar kota sudah pulang: catat uang muka yang dibayar, lanjut ke tahap
+  // selesai (lengkapi biaya riil). Perubahan form yang belum disimpan ikut
+  // disimpan dulu supaya tidak hilang.
+  const lanjutkanSelesai = async () => {
+    if (!window.confirm("Perjalanan sudah selesai? Uang muka yang tercatat dikunci, lalu lengkapi biaya riil (hotel, tiket, taksi) dan cetak dokumen lengkap.")) return;
+    setMelanjutkan(true);
+    try {
+      await apiKwitansi({ url: `api/kwitansi/perjalanan/${id}`, method: "PUT", body: { isian: form } });
+      await apiKwitansi({ url: `api/kwitansi/perjalanan/${id}/selesaikan`, method: "POST", body: {} });
+      kabari("Uang muka dicatat. Lengkapi biaya riil, lalu simpan.");
+      setMuatUlang((n) => n + 1);
+    } catch (e) {
+      kabari(e.message || "Gagal melanjutkan", "error");
+    } finally {
+      setMelanjutkan(false);
+    }
   };
+
+  // Kembalikan isian biaya ke awal (data surat tugas tetap).
+  const ulangi = () => {
+    if (suratTugas) setForm(dariSuratTugas(suratTugas.isian));
+  };
+
+  const pilihCaraBayar = (v) => ubah("cara_bayar", v);
+  const CARA_BAYAR = [
+    { kode: "tunai", label: "Tunai", ket: "Tanda tangan di kolom Tanda Terima nominatif", Ikon: Banknote },
+    { kode: "transfer", label: "Transfer", ket: "Kolom nominatif bertuliskan \"Transfer\"", Ikon: Landmark },
+  ];
 
   return (
     <div className="min-h-screen bg-paper font-sans text-navy pb-16">
@@ -288,7 +365,7 @@ export default function KwitansiPerdin({ operator }) {
                 </p>
               </div>
             </div>
-            {baru && <button
+            {baru && suratTugas && <button
               onClick={ulangi}
               className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-mist bg-white hover:bg-paper text-slate-600 text-sm font-bold transition-all active:scale-95 shadow-2xs cursor-pointer shrink-0"
               title="Kosongkan form"
@@ -311,11 +388,87 @@ export default function KwitansiPerdin({ operator }) {
           Tahap uji coba: daftar akun masih contoh (menunggu POK/DIPA).
         </div>
 
+        {baru && !stId ? (
+          <section className="max-w-xl bg-white rounded-3xl border border-mist shadow-2xs p-6">
+            <ScrollText className="w-6 h-6 text-brand mb-2" />
+            <h2 className="text-base font-extrabold">Mulai dari Surat Tugas</h2>
+            <p className="text-sm text-slate-500 mt-1">
+              Perjalanan dinas sekarang dibuat dari Surat Tugas. Buat surat tugasnya dulu (kegiatan, tanggal, tujuan, pegawai);
+              setelah disimpan, surat tugas muncul di daftar Perjalanan Dinas sebagai "Perlu dilengkapi".
+            </p>
+            <Link
+              to={jalur("surat-tugas")}
+              className="mt-4 inline-flex items-center gap-2 bg-brand hover:bg-navy text-white px-4 py-2.5 rounded-xl font-bold text-sm shadow-md transition-all"
+            >
+              <ScrollText className="w-4 h-4" /> Ke Surat Tugas
+            </Link>
+          </section>
+        ) : (
         <div className="grid lg:grid-cols-[minmax(0,1fr)_380px] gap-6 items-start">
           <div className="space-y-6 min-w-0">
             {/* ---------- Kegiatan ---------- */}
             <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6">
               <h2 className="text-base font-extrabold mb-4">Data Kegiatan</h2>
+
+              {kunciST && (
+                <div className="mb-5 p-3 rounded-2xl border border-brand/20 bg-brand/5 text-xs font-semibold text-navy flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <ScrollText className="w-4 h-4 text-brand shrink-0" />
+                  <span className="min-w-0 flex-1">
+                    Dari Surat Tugas {asalST.nomor || "(belum bernomor)"} — kegiatan, tanggal, tujuan, akun, dan pegawai diubah di Surat Tugas.
+                  </span>
+                  <Link to={jalur("surat-tugas", asalST.id)} className="text-brand font-bold hover:underline whitespace-nowrap">
+                    Buka Surat Tugas
+                  </Link>
+                </div>
+              )}
+
+              {/* Cara bayar: isian pertama, wajib dipilih sebelum simpan/PDF. */}
+              <fieldset className="mb-5 @container">
+                <legend className="block text-xs font-bold text-slate-600 mb-1.5">
+                  Cara pembayaran {!form.cara_bayar && <span className="text-rose-600">— pilih dulu</span>}
+                </legend>
+                {/* Berdampingan hanya kalau kartunya cukup lebar (bukan layarnya). */}
+                <div className="grid grid-cols-[minmax(0,1fr)] @md:grid-cols-2 gap-2">
+                  {CARA_BAYAR.map((c) => {
+                    const dipilih = form.cara_bayar === c.kode;
+                    return (
+                      <button
+                        key={c.kode}
+                        type="button"
+                        onClick={() => pilihCaraBayar(c.kode)}
+                        aria-pressed={dipilih}
+                        className={`flex items-start gap-3 text-left rounded-2xl border px-3.5 py-3 transition-all cursor-pointer ${
+                          dipilih
+                            ? "border-brand bg-brand/5 ring-4 ring-brand/10"
+                            : form.cara_bayar
+                              ? "border-mist hover:border-brand/40"
+                              : "border-rose-200 hover:border-brand/40"
+                        }`}
+                      >
+                        <c.Ikon className={`w-5 h-5 mt-0.5 shrink-0 ${dipilih ? "text-brand" : "text-slate-400"}`} />
+                        <span className="min-w-0">
+                          <span className="block text-sm font-extrabold">{c.label}</span>
+                          <span className="block text-[11px] text-slate-500">{c.ket}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+
+              {luar && (
+                <div
+                  className={`mb-4 p-3 rounded-2xl border text-xs font-semibold ${
+                    tahap === "uang_muka" ? "bg-amber-50 border-amber-200 text-amber-800" : "bg-emerald-50 border-emerald-200 text-emerald-800"
+                  }`}
+                >
+                  {tahap === "uang_muka"
+                    ? "Tahap 1 — Uang muka: yang dibayar sebelum berangkat hanya uang harian (dan representasi). PDF berisi SPD dan Daftar Nominatif Uang Muka. Setelah pulang, tekan \"Perjalanan selesai\" lalu lengkapi biaya riil."
+                    : tersimpan?.isian?.uang_muka
+                      ? "Tahap 2 — Selesai: lengkapi biaya riil (hotel, tiket, taksi). PDF lengkap menghitung kurang/lebih bayar dari uang muka."
+                      : "Perjalanan ini dicatat tanpa tahap uang muka."}
+                </div>
+              )}
 
               <div className="inline-flex flex-wrap p-1.5 bg-paper border border-mist rounded-2xl mb-2">
                 {[
@@ -327,7 +480,10 @@ export default function KwitansiPerdin({ operator }) {
                     key={k}
                     type="button"
                     onClick={() => gantiJenis(k)}
-                    className={`px-4 py-2 rounded-xl text-sm font-bold transition-all cursor-pointer ${
+                    // Dari surat tugas: luar/dalam kota mengikuti surat tugas;
+                    // dalam kota masih bisa memilih > 8 jam atau s.d. 8 jam.
+                    disabled={kunciST && (k === "luar") !== (form.jenis === "luar")}
+                    className={`px-4 py-2 rounded-xl text-sm font-bold transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                       pilihanJenis === k ? "bg-brand text-white shadow" : "text-slate-600 hover:text-navy"
                     }`}
                   >
@@ -344,18 +500,8 @@ export default function KwitansiPerdin({ operator }) {
               </p>
 
               <div className="grid sm:grid-cols-2 gap-4">
-                {admin && (
-                  <Medan label="Bidang" className="sm:col-span-2" petunjuk={baru ? undefined : "Bidang tidak bisa diubah setelah disimpan"}>
-                    <select className={kelasInput} value={bidang} disabled={!baru} onChange={(e) => setBidang(e.target.value)}>
-                      <option value="">— Pilih bidang —</option>
-                      {(ref?.bidang || []).map((b) => (
-                        <option key={b} value={b}>{b}</option>
-                      ))}
-                    </select>
-                  </Medan>
-                )}
                 <Medan label="Akun" className="sm:col-span-2">
-                  <select className={kelasInput} value={form.akun} onChange={(e) => ubah("akun", e.target.value)}>
+                  <select className={kelasInput} value={form.akun} disabled={kunciST} onChange={(e) => ubah("akun", e.target.value)}>
                     <option value="">— Pilih akun —</option>
                     {akunTersedia.map((a) => (
                       <option key={a.kode} value={a.kode}>
@@ -370,12 +516,13 @@ export default function KwitansiPerdin({ operator }) {
                     rows={2}
                     className={kelasInput}
                     value={form.maksud}
+                    disabled={kunciST}
                     onChange={(e) => ubah("maksud", e.target.value)}
                   />
                 </Medan>
 
                 <Medan label="Tempat kegiatan">
-                  <input className={kelasInput} value={form.tempat} onChange={(e) => ubah("tempat", e.target.value)} />
+                  <input className={kelasInput} value={form.tempat} disabled={kunciST} onChange={(e) => ubah("tempat", e.target.value)} />
                 </Medan>
 
                 {luar ? (
@@ -384,6 +531,7 @@ export default function KwitansiPerdin({ operator }) {
                       <select
                         className={kelasInput}
                         value={form.provinsi}
+                        disabled={kunciST}
                         // Ganti provinsi = kota lama tidak berlaku lagi.
                         onChange={(e) => setForm((f) => ({ ...f, provinsi: e.target.value, kota_tujuan: e.target.value === f.provinsi ? f.kota_tujuan : "" }))}
                       >
@@ -398,7 +546,7 @@ export default function KwitansiPerdin({ operator }) {
                         list="daftar-kota-pmk"
                         className={`${kelasInput} disabled:bg-slate-100 disabled:text-slate-400 disabled:border-slate-200 disabled:cursor-not-allowed`}
                         value={form.kota_tujuan}
-                        disabled={!form.provinsi}
+                        disabled={kunciST || !form.provinsi}
                         placeholder={form.provinsi ? "" : "Pilih provinsi dulu"}
                         onChange={(e) => ubah("kota_tujuan", e.target.value)}
                       />
@@ -432,9 +580,24 @@ export default function KwitansiPerdin({ operator }) {
                     </Medan>
                   </>
                 ) : (
-                  <Medan label="Tujuan">
-                    <input className={kelasInput + " text-slate-400"} value="Jakarta (dalam kota)" disabled />
-                  </Medan>
+                  <>
+                    <Medan label="Tujuan">
+                      <input className={kelasInput + " text-slate-400"} value="Jakarta (dalam kota)" disabled />
+                    </Medan>
+                    <Medan
+                      label="Transportasi"
+                      petunjuk={form.alat_angkut === "dinas" ? "Kendaraan dinas: transpor dalam kota tidak dibayar (PMK II.3)" : undefined}
+                    >
+                      <select
+                        className={kelasInput}
+                        value={form.alat_angkut === "dinas" ? "dinas" : "umum"}
+                        onChange={(e) => ubah("alat_angkut", e.target.value)}
+                      >
+                        <option value="umum">Kendaraan Umum</option>
+                        <option value="dinas">Kendaraan Dinas</option>
+                      </select>
+                    </Medan>
+                  </>
                 )}
 
                 <Medan label="Tanggal berangkat">
@@ -442,6 +605,7 @@ export default function KwitansiPerdin({ operator }) {
                     type="date"
                     className={kelasInput}
                     value={form.tanggal_berangkat}
+                    disabled={kunciST}
                     onChange={(e) => {
                       const v = e.target.value;
                       setForm((f) => ({
@@ -457,6 +621,7 @@ export default function KwitansiPerdin({ operator }) {
                     type="date"
                     className={kelasInput}
                     value={form.tanggal_kembali}
+                    disabled={kunciST}
                     min={form.tanggal_berangkat}
                     onChange={(e) => ubah("tanggal_kembali", e.target.value)}
                   />
@@ -477,6 +642,9 @@ export default function KwitansiPerdin({ operator }) {
             <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6">
               <div className="flex items-center justify-between mb-4 gap-3">
                 <h2 className="text-base font-extrabold">Peserta ({form.peserta.length})</h2>
+                {kunciST ? (
+                  <span className="text-[11px] text-slate-500 text-right">Pegawai dari Surat Tugas; isi tingkat dan biaya di bawah.</span>
+                ) : (
                 <div className="flex flex-wrap justify-end gap-2">
                   <button
                     type="button"
@@ -494,6 +662,7 @@ export default function KwitansiPerdin({ operator }) {
                     <Plus className="w-4 h-4" /> Tambah peserta
                   </button>
                 </div>
+                )}
               </div>
 
               <datalist id="daftar-pegawai">
@@ -518,7 +687,7 @@ export default function KwitansiPerdin({ operator }) {
                             </span>
                           )}
                         </span>
-                        {form.peserta.length > 1 && (
+                        {form.peserta.length > 1 && !kunciST && (
                           <button
                             type="button"
                             onClick={() => setForm((f) => ({ ...f, peserta: f.peserta.filter((_, j) => j !== i) }))}
@@ -533,7 +702,7 @@ export default function KwitansiPerdin({ operator }) {
                       <div className="grid sm:grid-cols-2 gap-3">
                         {p.luar_biro ? (
                           <Medan label="Nama lengkap">
-                            <input className={kelasInput} value={p.nama} onChange={(e) => ubahPeserta(i, "nama", e.target.value)} />
+                            <input className={kelasInput} value={p.nama} disabled={kunciST} onChange={(e) => ubahPeserta(i, "nama", e.target.value)} />
                           </Medan>
                         ) : (
                           <Medan label="Nama" petunjuk="Ketik untuk mencari dari data pegawai">
@@ -541,23 +710,24 @@ export default function KwitansiPerdin({ operator }) {
                               list="daftar-pegawai"
                               className={kelasInput}
                               value={p.nama}
+                              disabled={kunciST}
                               onChange={(e) => pilihNama(i, e.target.value)}
                             />
                           </Medan>
                         )}
                         <Medan label="NIP">
-                          <input className={kelasInput} value={p.nip} onChange={(e) => ubahPeserta(i, "nip", e.target.value.replace(/\s+/g, ""))} />
+                          <input className={kelasInput} value={p.nip} disabled={kunciST} onChange={(e) => ubahPeserta(i, "nip", e.target.value.replace(/\s+/g, ""))} />
                         </Medan>
                         <Medan label="Jabatan" className={p.luar_biro ? "" : "sm:col-span-2"}>
-                          <input className={kelasInput} value={p.jabatan} onChange={(e) => ubahPeserta(i, "jabatan", e.target.value)} />
+                          <input className={kelasInput} value={p.jabatan} disabled={kunciST} onChange={(e) => ubahPeserta(i, "jabatan", e.target.value)} />
                         </Medan>
                         {p.luar_biro && (
                           <Medan label="Unit kerja / instansi">
-                            <input className={kelasInput} value={p.unit} onChange={(e) => ubahPeserta(i, "unit", e.target.value)} />
+                            <input className={kelasInput} value={p.unit} disabled={kunciST} onChange={(e) => ubahPeserta(i, "unit", e.target.value)} />
                           </Medan>
                         )}
                         <Medan label="Pangkat / golongan" petunjuk='Contoh: "Penata (III/c)"'>
-                          <input className={kelasInput} value={p.golongan} onChange={(e) => ubahPeserta(i, "golongan", e.target.value)} />
+                          <input className={kelasInput} value={p.golongan} disabled={kunciST} onChange={(e) => ubahPeserta(i, "golongan", e.target.value)} />
                         </Medan>
                         <Medan
                           label="Tingkat (tarif hotel & representasi)"
@@ -662,11 +832,14 @@ export default function KwitansiPerdin({ operator }) {
                             </Medan>
                           </>
                         ) : (
-                          <Medan label="Transport PP per hari" petunjuk="Kosong = tarif PMK; isi 0 bila memakai kendaraan dinas">
+                          <Medan
+                            label="Transport PP per hari"
+                            petunjuk={form.alat_angkut === "dinas" ? "Kendaraan dinas: bawaan 0" : "Kosong = tarif PMK"}
+                          >
                             <InputRupiah
                               value={p.transport}
                               onChange={(v) => ubahPeserta(i, "transport", v)}
-                              placeholder={(ref?.transporDalamKota || 0).toLocaleString("id-ID")}
+                              placeholder={(form.alat_angkut === "dinas" ? 0 : ref?.transporDalamKota || 0).toLocaleString("id-ID")}
                             />
                           </Medan>
                         )}
@@ -717,6 +890,24 @@ export default function KwitansiPerdin({ operator }) {
                             <td className="pt-1 font-bold">Jumlah</td>
                             <td className="pt-1 text-right tabular-nums font-black">{rupiah(p.total)}</td>
                           </tr>
+                          {hasil.tahap === "uang_muka" && (
+                            <tr className="text-amber-700">
+                              <td className="pt-0.5 font-bold">Uang muka (harian{p.rincian.some((r) => r.kunci === "representasi") ? " + representasi" : ""})</td>
+                              <td className="pt-0.5 text-right tabular-nums font-black">{rupiah(p.uangMukaRencana)}</td>
+                            </tr>
+                          )}
+                          {hasil.tahap === "selesai" && p.uangMuka !== null && (
+                            <>
+                              <tr className="text-slate-500">
+                                <td className="pt-0.5">Uang muka sudah dibayar</td>
+                                <td className="pt-0.5 text-right tabular-nums font-semibold">{rupiah(p.uangMuka)}</td>
+                              </tr>
+                              <tr>
+                                <td className="pt-0.5 font-bold">{p.total - p.uangMuka < 0 ? "Lebih bayar" : "Kurang bayar"}</td>
+                                <td className="pt-0.5 text-right tabular-nums font-black">{rupiah(Math.abs(p.total - p.uangMuka))}</td>
+                              </tr>
+                            </>
+                          )}
                         </tbody>
                       </table>
                     </div>
@@ -725,13 +916,24 @@ export default function KwitansiPerdin({ operator }) {
                     <span className="text-sm font-bold">Total</span>
                     <span className="text-lg font-black tabular-nums">{rupiah(hasil.total)}</span>
                   </div>
+                  {hasil.tahap === "uang_muka" && (
+                    <div className="flex items-center justify-between bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 text-amber-800">
+                      <span className="text-sm font-bold">Uang muka dibayar sekarang</span>
+                      <span className="text-lg font-black tabular-nums">{rupiah(hasil.uangMukaRencana)}</span>
+                    </div>
+                  )}
                 </div>
               )}
 
+              {!form.cara_bayar && (
+                <p className="mt-4 text-[11px] font-semibold text-rose-600 text-center">
+                  Pilih cara pembayaran (tunai/transfer) di Data Kegiatan dulu.
+                </p>
+              )}
               <button
                 type="button"
                 onClick={buatPdf}
-                disabled={!hasil || !!galatHitung || membuatPdf}
+                disabled={!hasil || !!galatHitung || membuatPdf || !form.cara_bayar}
                 className="mt-4 w-full inline-flex items-center justify-center gap-2 bg-brand hover:bg-navy disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-5 py-3 rounded-2xl font-bold text-sm shadow-md transition-all active:scale-95 cursor-pointer"
               >
                 {membuatPdf ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
@@ -740,18 +942,32 @@ export default function KwitansiPerdin({ operator }) {
               <button
                 type="button"
                 onClick={simpan}
-                disabled={!hasil || !!galatHitung || menyimpan || (admin && !bidang) || tersimpan?.status === "dibatalkan"}
+                disabled={!hasil || !!galatHitung || menyimpan || (baru && operator?.peran !== "operator") || tersimpan?.status === "dibatalkan" || !form.cara_bayar}
                 className="mt-2 w-full inline-flex items-center justify-center gap-2 border-2 border-brand text-brand hover:bg-brand hover:text-white disabled:border-slate-300 disabled:text-slate-400 disabled:bg-transparent disabled:cursor-not-allowed px-5 py-2.5 rounded-2xl font-bold text-sm transition-all active:scale-95 cursor-pointer"
               >
                 {menyimpan ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                 {baru ? "Simpan ke daftar" : "Simpan perubahan"}
               </button>
+              {!baru && tahap === "uang_muka" && tersimpan?.status !== "dibatalkan" && (
+                <button
+                  type="button"
+                  onClick={lanjutkanSelesai}
+                  disabled={melanjutkan || !hasil || !!galatHitung || !form.cara_bayar}
+                  className="mt-2 w-full inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-5 py-2.5 rounded-2xl font-bold text-sm transition-all active:scale-95 cursor-pointer"
+                >
+                  {melanjutkan ? <Loader2 className="w-4 h-4 animate-spin" /> : <FlagTriangleRight className="w-4 h-4" />}
+                  Perjalanan selesai — lengkapi biaya
+                </button>
+              )}
               <p className="text-[11px] text-slate-400 mt-2 text-center">
-                SPBY, kwitansi, rincian, SPD, pengeluaran riil per peserta + nominatif
+                {tahap === "uang_muka"
+                  ? "Tahap uang muka: SPD per peserta + Daftar Nominatif Uang Muka"
+                  : "SPBY, kwitansi, rincian, SPD, pengeluaran riil per peserta + nominatif"}
               </p>
             </section>
           </aside>
         </div>
+        )}
       </main>
 
       {toast && (

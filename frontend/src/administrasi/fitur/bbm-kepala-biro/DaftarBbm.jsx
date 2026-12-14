@@ -237,7 +237,7 @@ export default function DaftarBbm({ operator }) {
                   <option value="aktif">Aktif</option>
                   <option value="dibatalkan">Dibatalkan</option>
                 </select>
-                {!bendahara && (
+                {operator.peran === "operator" && (
                   <Link
                     to={jalur("bbm-kepala-biro", "baru")}
                     className="inline-flex items-center gap-2 bg-brand hover:bg-navy text-white px-4 py-2.5 rounded-xl font-bold text-sm shadow-md transition-all active:scale-95"

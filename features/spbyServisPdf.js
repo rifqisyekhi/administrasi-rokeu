@@ -425,4 +425,6 @@ module.exports = {
   // Dipakai SPBY perjalanan dinas (kwitansiPdf.js).
   pasangFont,
   halamanSpby,
+  // Dipakai SPBY servis dari web dan SPBY tanpa rincian (spbyUmum.js).
+  halamanLampiran,
 };

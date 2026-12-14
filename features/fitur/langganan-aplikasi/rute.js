@@ -174,9 +174,9 @@ function bacaSegmenAkun(isian, GalatKwitansi) {
 // Penerima uang tetap (satu-satunya penanda tangan kwitansi langganan aplikasi).
 // Dapat ditimpa lewat .env bila diperlukan di lingkungan lain.
 const PENERIMA_TETAP_BAWAAN = {
-  nama: "Siti Nurhabibah. S.Pd.",
-  nip: "199509072025212016",
-  jabatan: "Penata Layanan Operasional",
+  nama: "",
+  nip: "",
+  jabatan: "",
 };
 
 function ambilPenerimaTetap() {
@@ -417,15 +417,11 @@ function pasang(app, alat) {
   app.post(
     "/api/kwitansi/langganan-aplikasi",
     auth.wajibLogin,
-    auth.wajibPengubah,
+    auth.wajibOperator,
     async (req, res) => {
       try {
         const op = req.operator;
-        const penerimaTetap = ambilPenerimaTetap();
-        const isian = terapkanPenerimaTetap(req.body?.isian || {}, penerimaTetap);
-        const bidang = op.peran === "admin" ? String(req.body?.bidang || "") : op.bidang;
-        if (!auth.BIDANG.includes(bidang)) throw new GalatKwitansi("Pilih bidang terlebih dahulu.");
-        const hitungan = hitungLangganan(isian, GalatKwitansi, pejabat, penerimaTetap);
+
         res.status(201).json(await db.buat({ bidang, isian, hitungan, oleh: op.nama }));
       } catch (err) {
         balasGalat(res, err, "Gagal menyimpan langganan aplikasi");

@@ -3,7 +3,7 @@
 // =========================================================
 //
 // Menyusun dokumen PDF SPJ BBM kendaraan dinas Kepala Biro:
-//   1. Halaman 1: Surat Perintah Bayar (SPBY) — "Kepada" = penyedia (SPBU).
+//   1. Halaman 1: Surat Perintah Bayar (SPBY) — "Kepada" = pegawai penerima uang.
 //   2. Halaman 2: Kwitansi; penerima uang = pegawai yang membayarkan.
 //   3. Halaman 3+: Lampiran gambar struk/bukti (bila diunggah).
 // Tata letak mengikuti contoh SPBY resmi Tata Usaha (seperti Langganan
@@ -12,6 +12,7 @@
 const fs = require("fs");
 const path = require("path");
 const PDFDocument = require("pdfkit");
+const { tanpaGelar } = require("../../tanpaGelar");
 
 const angka = (n) => Math.floor(Number(n) || 0).toLocaleString("id-ID");
 
@@ -210,8 +211,8 @@ function halamanSpbyPersis(doc, h, { terbilangRupiah }) {
 
   doc.font(ARIAL).fontSize(H).text("Kepada", xLabel, y, { lineBreak: false });
   doc.text(":", xTitik, y, { lineBreak: false });
-  // Kepada = penyedia (SPBU / nama pom bensin), bukan pegawai.
-  doc.font(ARIAL_TEBAL).fontSize(H).text(h.penyedia || "SPBU", xIsi, y, { width: wIsi });
+  // Kepada = pegawai penerima uang, bukan penyedia (SPBU).
+  doc.font(ARIAL_TEBAL).fontSize(H).text(tanpaGelar(h.penerima?.nama) || "-", xIsi, y, { width: wIsi });
   y = Math.max(doc.y, y + 14) + 4;
 
   doc.font(ARIAL).fontSize(H).text("Untuk pembayaran", xLabel, y, { lineBreak: false });
@@ -369,7 +370,7 @@ function halamanKwitansiBbm(doc, h, { terbilangRupiah, tanggalPanjang }) {
   const blok = [
     {
       judul: ["Setuju dibayar", "Pejabat Pembuat Komitmen", "Biro Keuangan Kemnaker"],
-      nama: namaPpk,
+      nama: tanpaGelar(namaPpk),
       nip: h.pejabat?.ppk?.nip || "",
     },
     {
@@ -379,7 +380,7 @@ function halamanKwitansiBbm(doc, h, { terbilangRupiah, tanggalPanjang }) {
     },
     {
       judul: [tglJakarta, "", ""],
-      nama: h.penerima.nama,
+      nama: tanpaGelar(h.penerima.nama),
       nip: h.penerima.nip,
     },
   ];

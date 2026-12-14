@@ -121,15 +121,16 @@ const AKUN = [
 const nipRapat = (v) => String(v ?? "").replace(/\s+/g, "");
 
 // Penandatangan tetap, HANYA dari .env (tidak ada nama/NIP di kode).
+// Nama dicetak tanpa gelar walaupun di .env ditulis bergelar.
 // Kalau kosong, kolom tanda tangan di PDF tercetak tanpa nama.
 function pejabat() {
   return {
     ppk: {
-      nama: process.env.KWITANSI_PPK_NAMA || "",
+      nama: tanpaGelar(process.env.KWITANSI_PPK_NAMA),
       nip: nipRapat(process.env.KWITANSI_PPK_NIP),
     },
     bendahara: {
-      nama: process.env.KWITANSI_BENDAHARA_NAMA || "",
+      nama: tanpaGelar(process.env.KWITANSI_BENDAHARA_NAMA),
       nip: nipRapat(process.env.KWITANSI_BENDAHARA_NIP),
     },
   };
@@ -140,6 +141,7 @@ function pejabat() {
 // =========================================================
 
 const { cariRute, pilihanKota } = require("./kwitansiTransportDarat");
+const { tanpaGelar } = require("./tanpaGelar");
 
 class GalatKwitansi extends Error {}
 
@@ -205,8 +207,28 @@ function hitungKegiatan(input = {}) {
   // harian/representasi; PDF menyertakan Form Bukti Kehadiran.
   const sampai8Jam = jenis === "dalam" && (input.sampai_8_jam === true || input.sampai_8_jam === "true");
 
+  // Dalam kota dengan kendaraan dinas: transpor dalam kota tidak dibayar
+  // (PMK II.3 — "dengan ketentuan tidak menggunakan kendaraan dinas").
+  const dinasDalam = jenis === "dalam" && input.alat_angkut === "dinas";
+
+  // Cara bayar: tunai (tanda tangan di nominatif) atau transfer. Isian
+  // lama tanpa medan ini dianggap tunai.
+  const caraBayar = input.cara_bayar === "transfer" ? "transfer" : "tunai";
+
+  // Tahap (luar kota saja): "uang_muka" = sebelum berangkat, yang dibayar
+  // baru uang harian (+ representasi); "selesai" = biaya riil lengkap.
+  // Dalam kota selalu satu tahap.
+  const tahap = jenis === "luar" && input.tahap === "uang_muka" ? "uang_muka" : "selesai";
+  // Uang muka yang sudah dibayar (dicatat saat perjalanan diselesaikan),
+  // dicocokkan per peserta lewat NIP atau nama.
+  const kunciPeserta = (p) => nipRapat(p.nip) || tanpaGelar(p.nama).toLowerCase();
+  const uangMukaDibayar = new Map(
+    (Array.isArray(input.uang_muka) ? input.uang_muka : []).map((u) => [kunciPeserta(u), Math.max(0, Math.floor(Number(u.jumlah) || 0))]),
+  );
+
   const peserta = daftar.map((p, i) => {
-    const nama = teks(p.nama);
+    // Dicetak tanpa gelar (kwitansi, rincian, SPD, nominatif).
+    const nama = tanpaGelar(teks(p.nama));
     if (!nama) throw new GalatKwitansi(`Nama peserta ke-${i + 1} kosong.`);
     const tingkat = TINGKAT.find((t) => t.kode === p.tingkat) || TINGKAT[3];
     const kunciKota = jenis === "luar" ? "luarKota" : "dalamKota";
@@ -268,8 +290,8 @@ function hitungKegiatan(input = {}) {
       if (taksiJkt > 0) rincian.push({ kunci: "taksiAsal", uraian: `Transport ${alat.simpul}`, keterangan: `${KOTA_ASAL} PP`, volume: 1, satuan: "PP", tarif: taksiJkt, jumlah: taksiJkt });
       if (taksiTujuan > 0) rincian.push({ kunci: "taksiTujuan", uraian: `Transport ${alat.simpul}`, keterangan: `${kotaBandara} PP`, volume: 1, satuan: "PP", tarif: taksiTujuan, jumlah: taksiTujuan });
     } else {
-      // Transpor dalam kota PP per hari, bisa dinolkan (mis. ikut kendaraan dinas).
-      const tr = angkaOpsional(p.transport, `Transport ${nama}`) ?? TRANSPOR_DALAM_KOTA;
+      // Transpor dalam kota PP per hari; bawaan 0 dengan kendaraan dinas.
+      const tr = angkaOpsional(p.transport, `Transport ${nama}`) ?? (dinasDalam ? 0 : TRANSPOR_DALAM_KOTA);
       if (tr > 0) rincian.push({ kunci: "transport", uraian: "Transport", keterangan: `${KOTA_ASAL} PP`, volume: hari, satuan: "Kali", tarif: tr, jumlah: hari * tr });
     }
 
@@ -287,19 +309,27 @@ function hitungKegiatan(input = {}) {
       tingkatBiaya: teks(p.tingkat_biaya) || tingkat.tingkatBiaya,
       rincian,
       total: rincian.reduce((a, r) => a + r.jumlah, 0),
+      // Uang muka = uang harian + representasi (dibayar sebelum berangkat).
+      uangMukaRencana: rincian.filter((r) => r.kunci === "harian" || r.kunci === "representasi").reduce((a, r) => a + r.jumlah, 0),
+      // Yang benar-benar sudah dibayar sebagai uang muka (null = tidak ada).
+      uangMuka: uangMukaDibayar.has(kunciPeserta(p)) ? uangMukaDibayar.get(kunciPeserta(p)) : null,
     };
   });
 
   return {
     jenis,
     sampai8Jam,
+    caraBayar,
+    tahap,
     akun,
     maksud: teks(input.maksud),
     provinsi: provinsi.nama,
     kotaTujuan: rute?.tujuan || teks(input.kota_tujuan) || (jenis === "dalam" ? KOTA_ASAL : provinsi.nama),
     rute,
-    // Dalam kota selalu kendaraan umum; SPD baris 5 menulis alat ini.
-    alatAngkut: jenis === "luar" ? { kode: alat.kode, label: alat.label, simpul: alat.simpul } : { kode: "umum", label: "Kendaraan Umum" },
+    // SPD baris 5 menulis alat ini. Dalam kota: kendaraan umum atau dinas.
+    alatAngkut: jenis === "luar"
+      ? { kode: alat.kode, label: alat.label, simpul: alat.simpul }
+      : dinasDalam ? { kode: "dinas", label: "Kendaraan Dinas" } : { kode: "umum", label: "Kendaraan Umum" },
     // Bawaan isian per peserta, untuk petunjuk di dashboard.
     bawaan: jenis === "luar" ? {
       taksiAsal: alat.taksi && !sekitar ? 2 * taksiAsal : 0,
@@ -317,6 +347,8 @@ function hitungKegiatan(input = {}) {
     tahunAnggaran: String(input.tanggal_berangkat).slice(0, 4),
     peserta,
     total: peserta.reduce((a, p) => a + p.total, 0),
+    uangMukaRencana: peserta.reduce((a, p) => a + p.uangMukaRencana, 0),
+    uangMuka: peserta.some((p) => p.uangMuka !== null) ? peserta.reduce((a, p) => a + (p.uangMuka || 0), 0) : null,
     pejabat: pejabat(),
   };
 }

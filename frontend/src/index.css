@@ -1,44 +1,98 @@
 @import "tailwindcss";
 
 /* =========================================================
-   PALET WARNA RESMI
+   GAYA GAJIHUB
    =========================================================
-   1. Primary Colors:
-      - Dark Blue (Navy): #123B5D
-      - Medium Blue (Brand): #3473A7
-      - Off-White / Greyish White (Paper): #F6F6F6
-   2. Secondary & Accent Colors:
-      - Yellow: #FFD52E
-      - Light Orange: #FFCD5F
-      - Green: #9BC264
-      - Teal: #00BFA6
-      - White: #FFFFFF
+   Font, warna, dan bentuk disamakan dengan GajiHub
+   (gajihub/src/app/globals.css). Disetel di sini lewat token
+   dan aturan dasar, bukan di tiap halaman, jadi halaman fitur
+   tetap menulis kelas Tailwind seperti biasa.
+
+   Font disimpan lokal (src/assets/fonts) supaya sama di jaringan
+   kantor yang tidak bisa membuka fonts.googleapis.com.
    ========================================================= */
 
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("./assets/fonts/manrope-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("./assets/fonts/manrope-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("./assets/fonts/jetbrains-mono-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("./assets/fonts/jetbrains-mono-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 @theme {
-  /* 1. Primary Colors */
-  --color-navy: #123B5D;
-  --color-brand: #3473A7;
-  --color-paper: #F6F6F6;
-  --color-mist: #E5E9EE;
-  --color-primary: #3473A7;
-  --color-greyish: #F6F6F6;
-  --color-offwhite: #F6F6F6;
+  --font-sans: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
-  /* 2. Secondary & Accent Colors */
-  --color-yellow: #FFD52E;
-  --color-orange-light: #FFCD5F;
-  --color-green: #9BC264;
-  --color-teal: #00BFA6;
-  --color-white: #FFFFFF;
+  /* Palet GajiHub: navy = warna utama, brand = biru aksen kedua,
+     mist = garis, paper = latar halaman. */
+  --color-navy: #13416b;
+  --color-navy-deep: #0e3255;
+  --color-brand: #3f72af;
+  --color-paper: #f9f7f7;
+  --color-mist: #dbe2ef;
 
-  /* Aliases */
-  --color-accent-yellow: #FFD52E;
-  --color-accent-orange: #FFCD5F;
-  --color-accent-green: #9BC264;
-  --color-accent-teal: #00BFA6;
+  /* Sidebar */
+  --color-nav-text: #c9d6e8;
+  --color-nav-hover: #1d5285;
+  --color-nav-line: #2a5f93;
 
-  /* 3. Animasi Masuk (modal, toast)
+  /* Teks sekunder: slate Tailwind diganti nada tinta GajiHub. */
+  --color-slate-400: #7f8fa3;
+  --color-slate-500: #5f7085;
+  --color-slate-600: #3a5a7d;
+  --color-slate-700: #2b4d72;
+
+  /* Warna status (hijau, emas, merah) GajiHub. */
+  --color-green: #2e7d52;
+  --color-emerald-50: #e6f2ec;
+  --color-emerald-200: #bfe0ce;
+  --color-emerald-600: #2e7d52;
+  --color-emerald-700: #2e7d52;
+  --color-amber-50: #fbf1de;
+  --color-amber-200: #efd9ad;
+  --color-amber-600: #a86f17;
+  --color-amber-700: #8f5f13;
+  --color-amber-800: #8f5f13;
+  --color-rose-50: #fbeae6;
+  --color-rose-200: #f0c9bf;
+  --color-rose-500: #c0492f;
+  --color-rose-600: #c0492f;
+  --color-rose-700: #a83c26;
+  --color-yellow: #c8871f;
+
+  /* Bayangan kartu */
+  --shadow-2xs: 0 1px 2px rgb(19 65 107 / 0.04), 0 6px 22px rgb(19 65 107 / 0.06);
+
+  /* Animasi Masuk (modal, toast)
      ---------------------------------------------------------
      Sebelumnya halaman memakai kelas animate-in / fade-in /
      zoom-in-95 / slide-in-from-bottom-5 gaya tailwindcss-animate.
@@ -85,9 +139,14 @@
 
 :root {
   color-scheme: light;
-  font-family: "Poppins", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  background-color: #F6F6F6;
-  color: #123B5D;
+}
+
+html {
+  scrollbar-color: rgb(115 115 115 / 0.55) transparent;
+}
+
+[data-sidebar] {
+  scrollbar-color: rgb(201 214 232 / 0.45) transparent;
 }
 
 * {
@@ -101,9 +160,10 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  background-color: #F6F6F6;
-  color: #123B5D;
-  font-family: "Poppins", sans-serif;
+  background-color: var(--color-paper);
+  color: var(--color-navy);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
 }
 
 img {
@@ -120,4 +180,134 @@ textarea {
 
 #root {
   min-height: 100vh;
+}
+
+/* Teks "..." hanya dipotong ke samping. Bawaan Tailwind ikut memotong
+   ke bawah, sehingga ekor huruf g, j, p, y Manrope hilang di baris rapat. */
+.truncate {
+  overflow-x: clip;
+  overflow-y: visible;
+}
+
+@layer base {
+  .truncate {
+    min-width: 0;
+  }
+}
+
+/* =========================================================
+   ISI HALAMAN
+   =========================================================
+   .isi-halaman = pembungkus semua halaman fitur (Kerangka.jsx).
+   ========================================================= */
+
+/* Sudut GajiHub: kartu 16px, tombol dan isian 8px. */
+.isi-halaman {
+  --radius-3xl: 1rem;
+  --radius-xl: 0.5rem;
+}
+
+.isi-halaman button.rounded-2xl {
+  border-radius: 0.5rem;
+}
+
+/* Tombol utama navy, menggelap saat disorot. */
+.isi-halaman :is(button, a).bg-brand:not(:disabled) {
+  background-color: var(--color-navy);
+  box-shadow: none;
+}
+
+.isi-halaman :is(button, a).bg-brand:not(:disabled):hover {
+  background-color: var(--color-navy-deep);
+}
+
+/* Judul halaman menyatu dengan latar, tanpa bilah putih. */
+.isi-halaman > div > header {
+  position: static;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.isi-halaman > div > header .h-20 {
+  height: auto;
+  padding-top: 1.5rem;
+}
+
+.isi-halaman > div > header h1 {
+  font-size: 1.5rem;
+  line-height: 2rem;
+  white-space: normal;
+}
+
+.isi-halaman > div > header h1 + p {
+  margin-top: 0.25rem;
+}
+
+.isi-halaman [class*="lg:top-28"] {
+  top: 1.5rem;
+}
+
+@media (min-width: 40rem) {
+  .isi-halaman > div > header .h-20 {
+    padding-top: 2.5rem;
+  }
+
+  .isi-halaman > div > header h1 {
+    font-size: 1.875rem;
+    line-height: 2.25rem;
+  }
+
+  .isi-halaman > div > header h1 + p {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+}
+
+/* Angka di tabel memakai JetBrains Mono, sedikit dirapatkan. */
+.isi-halaman table .tabular-nums {
+  font-family: var(--font-mono);
+  letter-spacing: -0.04em;
+}
+
+/* Tabel data (yang punya kepala kolom): rata tengah kecuali kolom nama.
+   Di layer base supaya text-left / text-right di sel tetap menang. */
+@layer base {
+  .isi-halaman table:has(> thead) :is(th, td) {
+    text-align: center;
+    vertical-align: middle;
+  }
+
+  .isi-halaman thead th {
+    font-size: 0.75rem;
+    letter-spacing: 0.025em;
+    text-transform: uppercase;
+  }
+}
+
+@layer components {
+  /* Kolom nama: dipasang di <th> dan <td>-nya. */
+  .col-nama {
+    text-align: left;
+  }
+}
+
+/* Blok halaman muncul berurutan saat dibuka. */
+@keyframes halaman-masuk {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+.isi-halaman main > * {
+  animation: halaman-masuk 500ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.isi-halaman main > :nth-child(2) {
+  animation-delay: 80ms;
+}
+
+.isi-halaman main > :nth-child(n + 3) {
+  animation-delay: 160ms;
 }

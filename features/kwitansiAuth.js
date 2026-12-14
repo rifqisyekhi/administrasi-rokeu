@@ -133,7 +133,8 @@ async function peranPegawai(p) {
   if (String(p.kategori_pegawai || "").trim().toLowerCase() === "developer") {
     return { peran: "admin", bidang: null, developer: true };
   }
-  const op = OPERATOR.find((o) => rapat(o.nama) === rapat(p.nama));
+  // Daftar lama di .env boleh bergelar; nama dari Master Data sudah tanpa gelar.
+  const op = OPERATOR.find((o) => rapat(dbPegawai.tanpaGelar(o.nama)) === rapat(p.nama));
   if (op) return { peran: "operator", bidang: op.bidang };
   return loginSemuaPegawai() ? peranBukaSemua(p) : null;
 }
@@ -258,6 +259,16 @@ const lihatSemua = (op) => op.peran === "admin" || op.peran === "bendahara";
 const bolehBidang = (op, bidang) => lihatSemua(op) || op.bidang === bidang;
 
 // Middleware untuk rute yang mengubah data: bendahara hanya memantau.
+// Middleware untuk rute yang MEMBUAT data baru: hanya operator bidang.
+// Bidang data baru selalu bidang operator yang login (tidak dipilih);
+// admin melihat, mengubah, dan membatalkan, tetapi tidak membuat.
+function wajibOperator(req, res, next) {
+  if (req.operator?.peran !== "operator" || !BIDANG.includes(req.operator.bidang)) {
+    return res.status(403).json({ error: "Data baru dibuat dari akun operator bidang. Admin bisa melihat dan mengubah data yang sudah ada." });
+  }
+  next();
+}
+
 function wajibPengubah(req, res, next) {
   if (req.operator?.peran === "bendahara") {
     return res.status(403).json({ error: "Akun bendahara hanya untuk memantau, tidak bisa mengubah data." });
@@ -272,6 +283,7 @@ module.exports = {
   login,
   wajibLogin,
   wajibPengubah,
+  wajibOperator,
   wajibAdmin,
   lihatSemua,
   bolehBidang,

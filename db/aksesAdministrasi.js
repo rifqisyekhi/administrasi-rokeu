@@ -9,6 +9,7 @@
 const fs = require("fs");
 const path = require("path");
 const { kueri, satuBaris, semuaBaris } = require("./kolam");
+const { tanpaGelar } = require("../features/tanpaGelar");
 
 const BERKAS_SKEMA = path.join(__dirname, "012-akses-administrasi.sql");
 
@@ -35,7 +36,7 @@ async function satuPerPegawai(pegawaiId) {
 // Semua akses beserta data pegawainya (LEFT JOIN: pegawai yang sudah
 // dihapus dari Master Data tetap tampil supaya bisa dicabut).
 async function daftar() {
-  return semuaBaris(`
+  const baris = await semuaBaris(`
     SELECT a.pegawai_id, a.peran, a.bidang, a.dibuat_oleh, a.diubah_oleh,
            a.dibuat_pada, a.diubah_pada,
            p.nama, p.nip, p.jabatan, p.sub_unit, (p.id IS NULL) AS terhapus
@@ -44,6 +45,8 @@ async function daftar() {
      ORDER BY CASE a.peran WHEN 'admin' THEN 0 WHEN 'bendahara' THEN 1 ELSE 2 END,
               a.bidang NULLS FIRST, p.nama
   `);
+  // Nama tampil tanpa gelar, sama seperti di seluruh Administrasi Rokeu.
+  return baris.map((b) => ({ ...b, nama: b.nama ? tanpaGelar(b.nama) : b.nama }));
 }
 
 // Tambah atau ubah peran (upsert).

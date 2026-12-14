@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import logoKemnaker from "./assets/logo-kemnaker.png";
-import { AlertTriangle, ExternalLink, Eye, EyeOff, Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { apiKwitansi, bacaSesi, hapusSesi, masuk, simpanSesi } from "./services/sesiKwitansi";
 
 // =========================================================
@@ -12,8 +12,8 @@ import { apiKwitansi, bacaSesi, hapusSesi, masuk, simpanSesi } from "./services/
 // sebagai nama pengguna sekaligus kata sandi. Hanya operator bidang yang
 // bisa masuk. Anak menerima `operator` dan `keluar` lewat fungsi render.
 //
-// Tampilan form meniru halaman login Presensi Non-ASN supaya pegawai
-// melihat pintu masuk yang sama di semua aplikasi Biro.
+// Tampilan form meniru halaman login GajiHub: panel navy di kiri (layar
+// lebar), form di tengah panel kanan.
 
 // Nomor WA bot SisKA dari frontend/.env (VITE_NOMOR_BOT_SISKA=62...), dibakar
 // saat build. Kosong = tautan bantuan di bawah form tidak ditampilkan.
@@ -93,180 +93,118 @@ function FormMasuk({ onMasuk }) {
   };
 
   const kelasInput =
-    "w-full bg-paper border border-mist px-4 py-3 rounded-xl text-xs sm:text-sm text-navy outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 transition-all font-medium placeholder:text-slate-400";
+    "w-full rounded-xl border border-transparent bg-mist py-3.5 px-4 text-base sm:text-sm font-semibold text-navy outline-none transition placeholder:text-slate-600 focus:border-brand focus:bg-white focus:ring-3 focus:ring-brand/20";
 
   return (
-    <div className="min-h-screen w-full bg-paper flex items-center justify-center p-0 md:p-6 lg:p-10 font-sans text-navy">
-      <div className="w-full min-h-screen md:min-h-[640px] max-w-full md:max-w-4xl lg:max-w-5xl bg-white md:rounded-[32px] md:shadow-xl md:border md:border-mist overflow-hidden flex flex-col md:grid md:grid-cols-12">
-        {/* ---------- Sisi kiri (desktop) ---------- */}
-        <div className="hidden md:flex md:col-span-5 bg-gradient-to-br from-navy via-[#1e4d79] to-brand text-white p-8 lg:p-12 flex-col justify-between relative overflow-hidden select-none">
-          <svg
-            className="absolute inset-0 w-full h-full pointer-events-none opacity-20"
-            viewBox="0 0 400 600"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <circle cx="50" cy="200" r="220" stroke="white" strokeWidth="1.5" />
-            <circle cx="50" cy="200" r="280" stroke="white" strokeWidth="1.5" />
-            <circle cx="50" cy="200" r="340" stroke="white" strokeWidth="1.5" />
-            <circle cx="50" cy="200" r="400" stroke="white" strokeWidth="1.5" />
-          </svg>
-          <div className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-white/10 blur-2xl pointer-events-none" />
-          <div className="absolute -bottom-16 -left-16 w-48 h-48 rounded-full bg-brand/30 blur-2xl pointer-events-none" />
-
-          <div className="relative z-10">
-            <div className="w-12 h-12 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 p-2 flex items-center justify-center shadow-inner">
-              <img src={logoKemnaker} alt="Logo Kemnaker" className="w-full h-full object-contain drop-shadow-xs" />
-            </div>
-          </div>
-
-          <div className="relative z-10 my-auto py-8">
-            <div className="text-3xl text-yellow mb-2">✦</div>
-            <h1 className="text-3xl lg:text-4xl font-black text-white leading-[1.15] tracking-tight">
-              Halo <br />
-              Pegawai! <span className="inline-block animate-bounce">👋</span>
-            </h1>
-            <p className="text-white/80 text-xs lg:text-sm mt-4 leading-relaxed max-w-xs font-normal">
-              Administrasi Rokeu, Biro Keuangan dan BMN. Susun SPBY, kwitansi, dan SPJ perjalanan dinas maupun
-              pengeluaran lain per bidang, langsung jadi PDF.
-            </p>
-          </div>
-
-          <div className="relative z-10 text-[11px] text-white/60 font-medium">
-            © {new Date().getFullYear()} Biro Keuangan dan BMN Kemnaker RI.
-          </div>
+    <div className="grid min-h-dvh bg-paper text-navy lg:grid-cols-2">
+      {/* ---------- Panel kiri (layar lebar) ---------- */}
+      <div className="relative hidden select-none overflow-hidden bg-navy lg:flex flex-col items-center justify-center px-12 text-center">
+        <div aria-hidden="true" className="absolute -left-[14%] -top-[8%] size-[340px] rounded-full bg-brand/50 blur-3xl" />
+        <div aria-hidden="true" className="absolute left-[62%] top-[58%] size-[400px] rounded-full bg-white/7 blur-3xl" />
+        <div className="relative max-w-[26rem]">
+          <h2 className="text-balance text-[1.6rem] font-semibold leading-tight tracking-tight text-white">
+            Surat tugas, SPBY, dan kwitansi dalam satu tempat
+          </h2>
+          <p className="mt-3 text-base leading-relaxed text-nav-text">
+            Isi datanya sekali, dokumen langsung jadi PDF siap tanda tangan.
+          </p>
         </div>
+      </div>
 
-        {/* ---------- Banner atas (ponsel) ---------- */}
-        <div className="block md:hidden bg-gradient-to-br from-navy via-[#1e4d79] to-brand text-white pt-8 pb-7 px-6 relative shrink-0">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="w-10 h-10 rounded-xl bg-white/20 p-1.5 border border-white/25 flex items-center justify-center shadow-inner shrink-0">
-              <img src={logoKemnaker} alt="Logo Kemnaker" className="w-full h-full object-contain" />
-            </div>
+      {/* ---------- Form ---------- */}
+      <main className="flex items-center justify-center px-6 py-8 sm:px-10">
+        <div className="w-full max-w-sm">
+          <div className="mx-auto grid size-[76px] place-items-center rounded-[22px] bg-navy p-3.5 shadow-[0_10px_28px_rgba(19,65,107,0.28)]">
+            <img src={logoKemnaker} alt="Logo Kemnaker" className="w-full h-full object-contain brightness-0 invert" />
+          </div>
+          <h1 className="mt-6 text-center text-[1.75rem] sm:text-[2rem] font-extrabold leading-tight tracking-tight">
+            Administrasi Rokeu
+          </h1>
+          <p className="mt-2.5 text-center text-sm font-semibold text-brand">Biro Keuangan dan BMN</p>
+
+          <form onSubmit={kirim} className="mt-7 space-y-4">
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-semibold text-slate-500">Nomor WhatsApp</span>
+              <input
+                type="text"
+                inputMode="tel"
+                autoComplete="username"
+                value={usn}
+                onChange={(e) => setUsn(e.target.value)}
+                required
+                autoFocus
+                placeholder="08123456789"
+                className={kelasInput}
+              />
+            </label>
+
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-white/80 bg-white/15 px-2 py-0.5 rounded-full inline-block">
-                Administrasi Rokeu
-              </span>
-              <p className="text-[11px] text-white/75 font-medium mt-0.5">Biro Keuangan dan BMN</p>
-            </div>
-          </div>
-          <h1 className="text-2xl font-bold mt-1">Selamat Datang 👋</h1>
-          <p className="text-xs text-white/80 mt-0.5">Masuk untuk mengelola SPJ dan pengeluaran bidang Anda.</p>
-        </div>
-
-        {/* ---------- Sisi kanan: form ---------- */}
-        <div className="w-full md:col-span-7 bg-white p-6 sm:p-8 lg:p-12 flex flex-col justify-between relative flex-1">
-          <div className="hidden md:flex items-center justify-between pb-3 border-b border-mist/80 mb-4">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-paper p-1.5 border border-mist flex items-center justify-center">
-                <img src={logoKemnaker} alt="Logo Kemnaker" className="w-full h-full object-contain" />
+              <label htmlFor="kata-sandi" className="mb-1.5 block text-xs font-semibold text-slate-500">
+                Password
+              </label>
+              <div className="relative">
+                <input
+                  id="kata-sandi"
+                  type={lihatPw ? "text" : "password"}
+                  autoComplete="current-password"
+                  value={pw}
+                  onChange={(e) => setPw(e.target.value)}
+                  required
+                  className={`${kelasInput} pr-12`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setLihatPw((v) => !v)}
+                  className="absolute right-2 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-lg cursor-pointer"
+                  title={lihatPw ? "Sembunyikan password" : "Tampilkan password"}
+                  aria-label={lihatPw ? "Sembunyikan password" : "Tampilkan password"}
+                >
+                  {lihatPw ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+                </button>
               </div>
-              <div>
-                <h2 className="text-xs font-bold text-navy leading-tight">Administrasi Rokeu</h2>
-                <p className="text-[10px] text-slate-400">Biro Keuangan dan BMN</p>
-              </div>
             </div>
-            <span className="text-[11px] font-semibold text-slate-400 bg-paper px-2.5 py-1 rounded-lg border border-mist">
-              Kemnaker RI
-            </span>
-          </div>
 
-          <div className="my-auto py-2">
-            <div className="mb-6">
-              <h2 className="text-2xl lg:text-3xl font-extrabold text-navy tracking-tight">Selamat Datang!</h2>
-            </div>
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={ingat}
+                onChange={(e) => setIngat(e.target.checked)}
+                className="size-4 accent-navy cursor-pointer"
+              />
+              Ingat nomor saya di perangkat ini
+            </label>
+
+            <button
+              type="submit"
+              disabled={proses}
+              className="w-full rounded-xl bg-navy py-3.5 text-base font-bold text-white transition hover:bg-navy-deep active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+            >
+              {proses ? "Memproses..." : "Masuk"}
+            </button>
 
             {galat && (
-              <div className="mb-5 p-3.5 bg-red-50 text-red-700 text-xs sm:text-sm font-semibold rounded-2xl border border-red-200 flex items-start gap-2.5">
-                <AlertTriangle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
-                <span>{galat}</span>
-              </div>
+              <p role="alert" className="pt-1 text-center text-sm font-semibold text-rose-600">
+                {galat}
+              </p>
             )}
-
-            <form onSubmit={kirim} className="space-y-4">
-              <div>
-                <label className="block text-navy text-xs font-bold mb-1.5">Nomor WhatsApp / Telepon</label>
-                <input
-                  type="text"
-                  inputMode="tel"
-                  autoComplete="username"
-                  value={usn}
-                  onChange={(e) => setUsn(e.target.value)}
-                  required
-                  autoFocus
-                  placeholder="Contoh: 08123456789 atau 62812..."
-                  className={kelasInput}
-                />
-              </div>
-
-              <div>
-                <label className="block text-navy text-xs font-bold mb-1.5">Password</label>
-                <div className="relative">
-                  <input
-                    type={lihatPw ? "text" : "password"}
-                    autoComplete="current-password"
-                    value={pw}
-                    onChange={(e) => setPw(e.target.value)}
-                    required
-                    placeholder="Masukkan password Anda"
-                    className={`${kelasInput} pr-11`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setLihatPw((v) => !v)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-navy cursor-pointer transition-colors p-1"
-                    title={lihatPw ? "Sembunyikan password" : "Tampilkan password"}
-                  >
-                    {lihatPw ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between text-xs pt-0.5">
-                <label className="flex items-center text-slate-600 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={ingat}
-                    onChange={(e) => setIngat(e.target.checked)}
-                    className="mr-2 w-4 h-4 rounded border-mist accent-brand cursor-pointer"
-                  />
-                  Ingat nomor saya di perangkat ini
-                </label>
-              </div>
-
-              <button
-                type="submit"
-                disabled={proses}
-                className="w-full bg-navy hover:bg-brand text-white py-3.5 rounded-xl font-bold text-xs sm:text-sm shadow-md hover:shadow-lg transition-all active:scale-[0.99] disabled:opacity-60 cursor-pointer flex items-center justify-center gap-2 mt-4"
-              >
-                {proses ? (
-                  <>
-                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    <span>Memproses Masuk...</span>
-                  </>
-                ) : (
-                  <span>Masuk Sekarang</span>
-                )}
-              </button>
-            </form>
-          </div>
+          </form>
 
           {NOMOR_BOT_SISKA && (
-            <div className="pt-4 text-center text-xs text-slate-500">
-              Belum terdaftar sebagai operator atau lupa password?{" "}
+            <p className="mt-5 text-center text-xs text-slate-500">
+              Belum terdaftar atau lupa password?{" "}
               <a
                 href={`https://wa.me/${NOMOR_BOT_SISKA}?text=menu`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-bold text-brand hover:underline inline-flex items-center gap-1 cursor-pointer"
+                className="font-semibold text-brand hover:underline"
               >
-                <span>Chatbot SisKA</span>
-                <ExternalLink className="w-3.5 h-3.5" />
+                Chatbot SisKA
               </a>
-            </div>
+            </p>
           )}
+          <p className="mt-8 text-center text-xs text-slate-500">Kementerian Ketenagakerjaan Republik Indonesia</p>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

@@ -100,11 +100,10 @@ function pasang(app, alat) {
   });
 
   // 4. SIMPAN BARU
-  app.post("/api/kwitansi/fotokopi", auth.wajibLogin, auth.wajibPengubah, async (req, res) => {
+  app.post("/api/kwitansi/fotokopi", auth.wajibLogin, auth.wajibOperator, async (req, res) => {
     try {
       const op = req.operator;
-      const bidang = op.peran === "admin" ? String(req.body?.bidang || "") : op.bidang;
-      if (!auth.BIDANG.includes(bidang)) throw new GalatKwitansi("Pilih bidang.");
+      const bidang = op.bidang; // selalu bidang operator yang login
       const isian = periksaIsian(req.body?.isian);
       const hitungan = hitungFotokopi(isian);
       res.status(201).json(await db.buat({ bidang, isian, hitungan, oleh: op.nama }));

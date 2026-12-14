@@ -9,8 +9,23 @@
 const db = require("../../../db/konsumsi");
 const { periksaIsian, hitungKonsumsi } = require("./hitung");
 const { susunPdfKonsumsi } = require("./pdf");
+const { tanpaGelar } = require("../../tanpaGelar");
 
 const STATUS = ["aktif", "dibatalkan"];
+
+// Kolom tanda tangan ke-3 kwitansi (nama & NIP) = akun operator yang
+// membuat konsumsi, bukan ketikan form. Saat diubah, nama yang sudah
+// tersimpan dipertahankan (pembuatnya), walau yang mengubah akun lain.
+function isiTtdPenerima(isian, op, tersimpan = {}) {
+  const ada = tersimpan?.ttd_penerima_nama;
+  const nama = ada || tanpaGelar(op.nama);
+  const nip = ada ? tersimpan.ttd_penerima_nip || "" : op.nip || "";
+  isian.ttd_penerima_nama = nama;
+  isian.ttd_penerima_nip = nip;
+  const ada2 = tersimpan?.ttd_penerima_nama_2;
+  isian.ttd_penerima_nama_2 = isian.dua_restoran ? ada2 || nama : "";
+  isian.ttd_penerima_nip_2 = isian.dua_restoran ? (ada2 ? tersimpan.ttd_penerima_nip_2 || "" : nip) : "";
+}
 
 function pasang(app, alat) {
   const { auth, GalatKwitansi, balasGalat, pejabat } = alat;
@@ -81,6 +96,7 @@ function pasang(app, alat) {
     } catch (err) {
       return balasGalat(res, err, "Gagal membuat pratinjau PDF");
     }
+    isiTtdPenerima(isian, req.operator, isian);
     const h = hitungKonsumsi(isian);
     kirimPdf(
       res,
@@ -100,12 +116,12 @@ function pasang(app, alat) {
   });
 
   // 4. SIMPAN BARU
-  app.post("/api/kwitansi/konsumsi", auth.wajibLogin, auth.wajibPengubah, async (req, res) => {
+  app.post("/api/kwitansi/konsumsi", auth.wajibLogin, auth.wajibOperator, async (req, res) => {
     try {
       const op = req.operator;
-      const bidang = op.peran === "admin" ? String(req.body?.bidang || "") : op.bidang;
-      if (!auth.BIDANG.includes(bidang)) throw new GalatKwitansi("Pilih bidang.");
+      const bidang = op.bidang; // selalu bidang operator yang login
       const isian = periksaIsian(req.body?.isian);
+      isiTtdPenerima(isian, op);
       const hitungan = hitungKonsumsi(isian);
       res.status(201).json(await db.buat({ bidang, isian, hitungan, oleh: op.nama }));
     } catch (err) {
@@ -122,6 +138,7 @@ function pasang(app, alat) {
         throw new GalatKwitansi("Konsumsi yang dibatalkan tidak bisa diubah. Pulihkan terlebih dahulu.");
       }
       const isian = periksaIsian(req.body?.isian);
+      isiTtdPenerima(isian, req.operator, baris.isian);
       const hitungan = hitungKonsumsi(isian);
       res.json(await db.ubah(baris.id, { isian, hitungan, oleh: req.operator.nama }));
     } catch (err) {

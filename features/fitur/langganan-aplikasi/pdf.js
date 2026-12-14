@@ -11,6 +11,7 @@
 const fs = require("fs");
 const path = require("path");
 const PDFDocument = require("pdfkit");
+const { tanpaGelar } = require("../../tanpaGelar");
 
 const angka = (n) => Math.floor(Number(n) || 0).toLocaleString("id-ID");
 
@@ -382,7 +383,7 @@ function halamanKwitansiLangganan(doc, h, { terbilangRupiah, tanggalPanjang }) {
   const blok = [
     {
       judul: ["Setuju dibayar", "Pejabat Pembuat Komitmen", "Biro Keuangan Kemnaker"],
-      nama: namaPpk,
+      nama: tanpaGelar(namaPpk),
       nip: h.pejabat?.ppk?.nip || "",
     },
     {
@@ -392,7 +393,7 @@ function halamanKwitansiLangganan(doc, h, { terbilangRupiah, tanggalPanjang }) {
     },
     {
       judul: [tglJakarta, "", ""],
-      nama: h.penerima.nama,
+      nama: tanpaGelar(h.penerima.nama),
       nip: h.penerima.nip,
     },
   ];

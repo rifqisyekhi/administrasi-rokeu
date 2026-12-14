@@ -58,7 +58,8 @@ function pasangFontKwitansi(doc) {
 function untukPembayaran(k) {
   const m = k.maksud.replace(/^perjalanan dinas\s*/i, "").replace(/^dalam rangka\s*/i, "");
   const tujuan = k.tempat ? ` di ${k.tempat}` : "";
-  return `Perjalanan dinas dalam rangka ${m}${tujuan} pada tanggal ${rentangTanggal(k)}`;
+  const awal = k.tahap === "uang_muka" ? "Uang muka perjalanan dinas" : "Perjalanan dinas";
+  return `${awal} dalam rangka ${m}${tujuan} pada tanggal ${rentangTanggal(k)}`;
 }
 
 function rentangTanggal(k) {
@@ -133,14 +134,21 @@ function blokTtd(doc, {
 // DAFTAR NOMINATIF (FORMAT "NOMI" TU)
 // =========================================================
 //
-// Meniru lembar NOMINATIF berkas NOMI yang dipakai TU, tiga varian:
-//   - Kota sekitar Jakarta (NOMI BEKASI): uang harian (tarif, jumlah),
-//     representasi bila ada, dan transport lumpsum PMK (vol, tarif, jumlah).
-//   - Luar kota lainnya (NOMI SOLO): tujuan, uang harian dan representasi
-//     (vol, tarif, jumlah), taksi kota tujuan, taksi Jakarta, transport
-//     (tiket + darat), penginapan (vol, tarif, jumlah).
+// Meniru lembar NOMINATIF berkas NOMI yang dipakai TU, empat varian:
+//   - Kota sekitar Jakarta (NOMI BEKASI): uang harian, representasi bila
+//     ada, dan transport lumpsum PMK (vol, tarif, jumlah).
+//   - Luar kota lainnya (NOMI SOLO): tujuan, uang harian, representasi bila
+//     ada, taksi kota tujuan, taksi Jakarta, transport (tiket + darat),
+//     penginapan (vol, tarif, jumlah).
 //   - Dalam kota (SPJ koordinasi BNSP): tanggal, GOL, NIP, jabatan,
 //     tujuan, transport per kali; uang harian bila > 8 jam.
+//   - Uang muka (luar kota, sebelum berangkat): uang harian dan
+//     representasi saja.
+// Masukan TU: uang harian dan representasi cukup satu kolom JUMLAH (tanpa
+// volume/tarif); kolom representasi hanya kalau ada pejabat eselon I/II.
+// Kolom terakhir "Tanda Terima" untuk tanda tangan, atau keterangan
+// "Transfer" bila dibayar transfer. Nominatif akhir perjalanan yang
+// beruang muka menambah kolom UANG MUKA dan KURANG/(LEBIH).
 // Ditandatangani PPK ("Setuju dibayar") dan operator pembuat daftar.
 
 const KUNCI_SEKITAR = ["harian", "representasi", "darat"];
@@ -157,7 +165,35 @@ function kolomNominatifNomi(k) {
   const no = { judul: "NO.", lebar: 3.5, align: "center", nilai: (p, i) => String(i + 1), bentuk: "teks" };
   const nama = { judul: "N A M A", lebar: 20, align: "left", nilai: (p) => p.nama, bentuk: "teks" };
   const jumlah = { judul: "JUMLAH", lebar: 10, nilai: (p) => p.total, bentuk: "rp", total: true };
-  const ttd = { judul: "Tanda Terima", lebar: 7, align: "left", nilai: () => "", bentuk: "teks" };
+  const ttd = k.caraBayar === "transfer"
+    ? { judul: "Keterangan", lebar: 7, align: "center", nilai: () => "Transfer", bentuk: "teks" }
+    : { judul: "Tanda Terima", lebar: 7, align: "left", nilai: () => "", bentuk: "teks" };
+  // Uang harian dan representasi: satu kolom jumlah saja.
+  const uangHarian = (lebar = 9) => ({ judul: "UANG HARIAN", lebar, nilai: (p) => jml(p, "harian"), bentuk: "rp", total: true });
+  const representasi = (lebar = 9) =>
+    adaRep ? [{ judul: "REPRESENTATIF", lebar, nilai: (p) => jml(p, "representasi"), bentuk: "rp", total: true }] : [];
+  // Nominatif akhir perjalanan yang beruang muka: uang muka yang sudah
+  // dibayar dan sisanya (negatif = lebih bayar).
+  const adaUangMuka = k.tahap !== "uang_muka" && k.peserta.some((p) => p.uangMuka !== null);
+  const kolomUangMuka = adaUangMuka
+    ? [
+        { judul: "UANG MUKA", lebar: 8.5, nilai: (p) => p.uangMuka || 0, bentuk: "rp", total: true },
+        { judul: "KURANG / (LEBIH)", lebar: 8.5, nilai: (p) => p.total - (p.uangMuka || 0), bentuk: "rp", total: true },
+      ]
+    : [];
+
+  // Uang muka (luar kota, sebelum berangkat): uang harian + representasi.
+  if (k.tahap === "uang_muka") {
+    return [
+      no, { ...nama, lebar: 24 },
+      { judul: "TUJUAN", lebar: 12, align: "left", nilai: () => k.tempat || k.kotaTujuan, bentuk: "teks" },
+      { judul: "LAMA", lebar: 9.5, align: "left", nilai: () => lamaHari(k.hari), bentuk: "teks" },
+      uangHarian(11),
+      ...representasi(11),
+      { ...jumlah, lebar: 12, judul: "JUMLAH UANG MUKA", nilai: (p) => p.uangMukaRencana },
+      { ...ttd, lebar: 10 },
+    ];
+  }
 
   // Dalam kota (SPJ "koordinasi BNSP"): data pegawai lengkap, transport
   // per kali; uang harian dan representasi hanya bila ada (> 8 jam).
@@ -173,15 +209,8 @@ function kolomNominatifNomi(k) {
       { judul: "NIP", lebar: 14, align: "center", nilai: (p) => p.nip || "-", bentuk: "teks" },
       { judul: "Jabatan", lebar: 15, align: "center", nilai: (p) => [p.jabatan, p.unit].filter(Boolean).join(" / ") || "-", bentuk: "teks" },
       { judul: "TUJUAN", lebar: 8, align: "center", nilai: () => k.tempat || k.kotaTujuan, bentuk: "teks" },
-      ...(ada("harian")
-        ? [
-            { judul: "UANG HARIAN", lebar: 5, align: "center", nilai: (p) => String(ambil(p, "harian")?.volume || ""), bentuk: "teks" },
-            { judul: "UANG HARIAN", lebar: 8, nilai: (p) => jml(p, "harian"), bentuk: "rp", total: true },
-          ]
-        : []),
-      ...(ada("representasi")
-        ? [{ judul: "Representatif", lebar: 8, nilai: (p) => jml(p, "representasi"), bentuk: "rp", total: true }]
-        : []),
+      ...(ada("harian") ? [uangHarian(8)] : []),
+      ...representasi(8),
       { judul: "TRANSPORT (KALI)", lebar: 6, align: "center", nilai: (p) => String(ambil(p, "transport")?.volume || "-"), bentuk: "teks" },
       { judul: "TRANSPORT", lebar: 8, nilai: (p) => jml(p, "transport"), bentuk: "rp", total: true },
       { ...jumlah, lebar: 9 }, ttd,
@@ -192,18 +221,12 @@ function kolomNominatifNomi(k) {
     return [
       no, nama,
       { judul: "", lebar: 9.5, align: "left", nilai: () => lamaHari(k.hari), bentuk: "teks" },
-      { judul: "UANG HARIAN", lebar: 10, nilai: (p) => ambil(p, "harian")?.tarif || 0, bentuk: "angka" },
-      { judul: "UANG HARIAN", lebar: 10, nilai: (p) => jml(p, "harian"), bentuk: "rp", total: true },
-      ...(adaRep
-        ? [
-            { judul: "REPRESENTATIF", lebar: 9, nilai: (p) => ambil(p, "representasi")?.tarif || 0, bentuk: "rp" },
-            { judul: "REPRESENTATIF", lebar: 9, nilai: (p) => jml(p, "representasi"), bentuk: "rp", total: true },
-          ]
-        : []),
+      uangHarian(10),
+      ...representasi(9),
       { judul: "TRANSPORT", lebar: 7, align: "center", nilai: (p) => String(ambil(p, "darat")?.volume || 0), bentuk: "teks" },
       { judul: "TRANSPORT", lebar: 9, nilai: (p) => ambil(p, "darat")?.tarif || 0, bentuk: "rp" },
       { judul: "TRANSPORT", lebar: 9, nilai: (p) => jml(p, "darat"), bentuk: "angka", total: true },
-      { ...jumlah, lebar: 12 }, ttd,
+      { ...jumlah, lebar: 12 }, ...kolomUangMuka, ttd,
     ];
   }
 
@@ -214,19 +237,15 @@ function kolomNominatifNomi(k) {
   return [
     no, nama,
     { judul: "TUJUAN", lebar: 9, align: "left", nilai: () => k.tempat || k.kotaTujuan, bentuk: "teks" },
-    { judul: "UANG HARIAN", lebar: 5, align: "center", nilai: volume("harian"), bentuk: "teks" },
-    { judul: "UANG HARIAN", lebar: 7, nilai: (p) => ambil(p, "harian")?.tarif || 0, bentuk: "angka" },
-    { judul: "UANG HARIAN", lebar: 8, nilai: (p) => jml(p, "harian"), bentuk: "rp", total: true },
-    { judul: "Representatif", lebar: 5, align: "center", nilai: volume("representasi"), bentuk: "teks" },
-    { judul: "Representatif", lebar: 7, nilai: (p) => ambil(p, "representasi")?.tarif || 0, bentuk: "rp" },
-    { judul: "Representatif", lebar: 7, nilai: (p) => jml(p, "representasi"), bentuk: "rp", total: true },
+    uangHarian(9),
+    ...representasi(8),
     { judul: `TAKSI ${kotaTaksi}`, lebar: 7.5, nilai: (p) => jml(p, "taksiTujuan"), bentuk: "angka", total: true },
     { judul: "TAKSI Jakarta", lebar: 7.5, nilai: (p) => jml(p, "taksiAsal"), bentuk: "rp", total: true },
     { judul: "TRANSPORT", lebar: 8, nilai: (p) => jml(p, "tiket", "darat"), bentuk: "angka", total: true },
     { judul: "PENGINAPAN", lebar: 5.5, align: "center", nilai: volume("penginapan"), bentuk: "teks" },
     { judul: "PENGINAPAN", lebar: 7.5, nilai: (p) => ambil(p, "penginapan")?.tarif || 0, bentuk: "rp" },
     { judul: "PENGINAPAN", lebar: 7.5, nilai: (p) => jml(p, "penginapan"), bentuk: "rp", total: true },
-    jumlah, ttd,
+    jumlah, ...kolomUangMuka, ttd,
   ];
 }
 
@@ -241,7 +260,8 @@ function halamanNominatifNomi(doc, k) {
 
   // Kepala: uraian di kanan, SPD dan Akun di kiri.
   const xUraian = x + w * 0.4;
-  doc.font(TEBAL).fontSize(10).text("Daftar Nominatif:", x + w * 0.26, 32, { width: w * 0.14 - 4, align: "right" });
+  const judul = k.tahap === "uang_muka" ? "Daftar Nominatif Uang Muka:" : "Daftar Nominatif:";
+  doc.font(TEBAL).fontSize(10).text(judul, x + w * 0.2, 32, { width: w * 0.2 - 4, align: "right" });
   doc.font(ISI).fontSize(11).text(untukPembayaran(k), xUraian, 30, { width: x + w - xUraian, align: "justify" });
   let y = Math.max(doc.y + 10, 96);
   doc.font(TEBAL).fontSize(10);
@@ -265,7 +285,8 @@ function halamanNominatifNomi(doc, k) {
       return;
     }
     const ty = yy + (h - doc.currentLineHeight()) / 2;
-    const teks = nilai ? angka(nilai) : "-";
+    // Negatif (lebih bayar) ditulis dalam kurung: (50.000).
+    const teks = !nilai ? "-" : nilai < 0 ? `(${angka(-nilai)})` : angka(nilai);
     // "Rp" di kiri sel hanya kalau muat berdampingan dengan angkanya.
     if (c.bentuk === "rp" && doc.widthOfString(`Rp ${teks}`) <= lebar) doc.text("Rp", x0, ty, { lineBreak: false });
     doc.text(teks, x0, ty, { width: lebar, align: "right", lineBreak: false });
@@ -330,7 +351,9 @@ function halamanNominatifNomi(doc, k) {
   const pembuat = k.pembuat || {};
   const lebarTtd = w / 3;
   const xKol = [x, x + lebarTtd, x + 2 * lebarTtd];
-  doc.font(TEBAL).fontSize(10).text(`Jakarta, ${tanggalPanjang(k.tanggalKembali)}`, xKol[2], y + 14, { width: lebarTtd, align: "center" });
+  // Uang muka dibayar sebelum berangkat: bertanggal SPD, bukan tanggal kembali.
+  const tanggalDaftar = k.tahap === "uang_muka" ? k.tanggalSpd : k.tanggalKembali;
+  doc.font(TEBAL).fontSize(10).text(`Jakarta, ${tanggalPanjang(tanggalDaftar)}`, xKol[2], y + 14, { width: lebarTtd, align: "center" });
   const yTtd = y + 42;
   const asli = [ISI, HURUF];
   [ISI, HURUF] = [TEBAL, 10];
@@ -507,10 +530,16 @@ function halamanRincian(doc, k, p) {
   doc.lineWidth(1).moveTo(x, y).lineTo(x + w, y).stroke();
   tulis(doc, "PERHITUNGAN SPD RAMPUNG", x, y + 14, { lebar: w, align: "center" });
   y = doc.y + 18;
-  for (const [l, v] of [["Ditetapkan sejumlah", p.total], ["Yang telah dibayar semula", p.total], ["Sisa kurang/lebih", 0]]) {
+  // Dengan uang muka: dibayar semula = uang muka, sisa = kurang bayar
+  // (lebih bayar ditulis dalam kurung). Tanpa uang muka: lunas, sisa 0.
+  const semula = p.uangMuka ?? p.total;
+  const sisa = p.total - semula;
+  const sisaTeks = sisa < 0 ? `(${angka(-sisa)})` : angka(sisa);
+  const label = sisa < 0 ? "Sisa lebih" : sisa > 0 ? "Sisa kurang" : "Sisa kurang/lebih";
+  for (const [l, v] of [["Ditetapkan sejumlah", angka(p.total)], ["Yang telah dibayar semula", angka(semula)], [label, sisaTeks]]) {
     doc.font(ISI).fontSize(HURUF).text(l, x + 25, y, { lineBreak: false });
     doc.text(":", x + 245, y, { lineBreak: false });
-    doc.text(angka(v), x + 280, y, { width: 80, align: "right" });
+    doc.text(v, x + 280, y, { width: 80, align: "right" });
     y += 14;
   }
 
@@ -906,6 +935,16 @@ function tulisKwitansiPdf(kegiatan, tujuan) {
   pasangFontKwitansi(doc);
   pasangFontSpby(doc);
   doc.pipe(tujuan);
+
+  // Tahap uang muka (luar kota, sebelum berangkat): SPD per peserta
+  // (dibawa untuk dicap di tempat tujuan) + Daftar Nominatif Uang Muka.
+  // Dokumen lain dicetak setelah perjalanan diselesaikan.
+  if (kegiatan.tahap === "uang_muka") {
+    for (const p of kegiatan.peserta) halamanSpd(doc, kegiatan, p);
+    halamanNominatifNomi(doc, kegiatan);
+    doc.end();
+    return doc;
+  }
 
   // Urutan berkas: per peserta SPBY, Kwitansi, Rincian, SPD, Daftar
   // Pengeluaran Riil (bila ada); Daftar Nominatif seluruh peserta di akhir.
