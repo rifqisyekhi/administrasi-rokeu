@@ -14,6 +14,7 @@
 
 const db = require("../../../db/bbmKepalaBiro");
 const { tulisBbmPdf } = require("./pdf");
+const { isiTtdOperator } = require("../../ttdOperator");
 
 // Kode akun (MAK) BBM — PERLU DIPASTIKAN KE TATA USAHA sebelum dipakai resmi.
 // Belum ada contoh SPBY BBM dari Tata Usaha; contoh resmi pemeliharaan
@@ -144,10 +145,17 @@ function hitungBbm(mentah, GalatKwitansi, pejabat) {
 
   const penerimaNama = teks(isian.penerima_nama, 200);
   if (!penerimaNama) {
-    throw new GalatKwitansi("Nama pegawai penerima uang (Kepada di SPBY & penanda tangan kwitansi) wajib diisi.");
+    throw new GalatKwitansi("Nama pegawai penerima uang (Kepada di SPBY) wajib diisi.");
   }
   const penerimaNip = teks(isian.penerima_nip, 50).replace(/\s+/g, "");
   const penerimaJabatan = teks(isian.penerima_jabatan, 200);
+
+  // Penanda tangan kwitansi = akun operator. Data lama belum punya isian
+  // ini; kwitansinya tetap ditandatangani pegawai penerima uang.
+  const ttdNama = teks(isian.ttd_penerima_nama, 200);
+  const ttd = ttdNama
+    ? { nama: ttdNama, nip: teks(isian.ttd_penerima_nip, 50).replace(/\s+/g, "") }
+    : { nama: penerimaNama, nip: penerimaNip };
 
   const daftarRincian = Array.isArray(isian.rincian) && isian.rincian.length ? isian.rincian : [{}];
   if (daftarRincian.length > MAKS_RINCIAN) {
@@ -201,6 +209,7 @@ function hitungBbm(mentah, GalatKwitansi, pejabat) {
       nip: penerimaNip,
       jabatan: penerimaJabatan,
     },
+    ttd,
     rincian,
     jumlahLiter,
     jumlahLampiran: lampiran.length,
@@ -281,7 +290,8 @@ function pasang(app, alat) {
   // Pratinjau perhitungan rincian biaya (tanpa lampiran & pejabat)
   app.post("/api/kwitansi/bbm-kepala-biro/hitung", auth.wajibLogin, (req, res) => {
     try {
-      const isian = { ...isianDari(req.body), lampiran: undefined };
+      const mentah = isianDari(req.body);
+      const isian = isiTtdOperator({ ...mentah, lampiran: undefined }, req.operator, mentah);
       const hasil = hitungBbm(isian, GalatKwitansi, pejabat);
       delete hasil.lampiran;
       delete hasil.pejabat;
@@ -296,7 +306,8 @@ function pasang(app, alat) {
   app.post("/api/kwitansi/bbm-kepala-biro/pdf", auth.wajibLogin, auth.wajibPengubah, (req, res) => {
     let hitungan;
     try {
-      hitungan = hitungBbm(isianDari(req.body), GalatKwitansi, pejabat);
+      const mentah = isianDari(req.body);
+      hitungan = hitungBbm(isiTtdOperator({ ...mentah }, req.operator, mentah), GalatKwitansi, pejabat);
     } catch (err) {
       return balasGalat(res, err, "Gagal membuat pratinjau PDF BBM Kepala Biro");
     }
@@ -323,7 +334,7 @@ function pasang(app, alat) {
     async (req, res) => {
       try {
         const op = req.operator;
-        const isian = req.body?.isian || {};
+        const isian = isiTtdOperator({ ...req.body?.isian }, op);
         const bidang = op.bidang; // selalu bidang operator yang login
         const hitungan = hitungBbm(isian, GalatKwitansi, pejabat);
         res.status(201).json(await db.buat({ bidang, isian, hitungan, oleh: op.nama }));
@@ -355,7 +366,7 @@ function pasang(app, alat) {
         if (baris.status === "dibatalkan") {
           throw new GalatKwitansi("Data BBM yang dibatalkan tidak bisa diubah. Pulihkan dulu.");
         }
-        const isian = req.body?.isian || {};
+        const isian = isiTtdOperator({ ...req.body?.isian }, req.operator, baris.isian);
         const hitungan = hitungBbm(isian, GalatKwitansi, pejabat);
         res.json(await db.ubah(baris.id, { isian, hitungan, oleh: req.operator.nama }));
       } catch (err) {

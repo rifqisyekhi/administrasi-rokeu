@@ -17,8 +17,12 @@
 //             kunci = kunci isian yang diisi nomor itu supaya tercetak di
 //             PDF; kosong kalau PDF fitur itu tidak memuat No. BKU.
 //
-// Servis kendaraan belum ikut: datanya dari tabel bot dan tidak punya
-// kolom bidang/total yang seragam.
+// Hanya untuk tabel yang kolomnya tidak seragam (servis kendaraan):
+//   gabung    JOIN ke tabel pelengkap
+//   bidang, total, dibuatOleh   ekspresi SQL pengganti kolom bernama sama
+//   kodeAkun()                  pengganti isian.kode_akun
+//   tulisNomor(koneksi, id, nomor)  pengganti penulisan ke kolom isian;
+//             nomor = { kunci: "00013" }, atau { kunci: "" } saat dibatalkan
 
 const { hitungKonsumsi } = require("./fitur/konsumsi/hitung");
 
@@ -94,6 +98,26 @@ const JENIS = {
     aktif: "t.status = 'aktif'",
     siap: "true",
     baris: satuBaris("no_bku"),
+  },
+  // Hanya SPBY yang dibuat dari web. Laporan WhatsApp dan rekap :8004 tidak
+  // ikut: PDF-nya berkas asli bot, jadi nomornya tidak bisa dicetak.
+  "servis-kendaraan": {
+    label: "Servis Kendaraan",
+    tabel: "servis_kendaraan",
+    gabung: "JOIN spby_servis w ON w.servis_id = t.id",
+    saring: "t.sumber = 'web-spby'",
+    // Kendaraan dinas diurus Tata Usaha (lihat fitur/servis-kendaraan/rute.js).
+    bidang: "'TU'::text",
+    total: "t.biaya",
+    dibuatOleh: "w.dibuat_oleh",
+    uraian: "concat_ws(' ', 'Servis', NULLIF(t.nama_kendaraan, ''), NULLIF(t.plat, ''), 'di ' || NULLIF(t.bengkel, ''))",
+    tanggal: "t.tanggal_servis",
+    aktif: "true",
+    siap: "true",
+    baris: satuBaris("no_bku"),
+    kodeAkun: () => process.env.SPBY_SERVIS_AKUN || "523129",
+    tulisNomor: (koneksi, id, nomor) =>
+      koneksi.query("UPDATE spby_servis SET no_bku = $2 WHERE servis_id = $1", [id, nomor.no_bku]),
   },
   "peralatan-kantor": spbyUmum("peralatan-kantor", "Peralatan Kantor"),
   "pemeliharaan-komputer": spbyUmum("pemeliharaan-komputer", "Pemeliharaan Komputer"),

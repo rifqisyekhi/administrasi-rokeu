@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiKwitansi, bukaPdf } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
+import { TtdOperator } from "../../bersama/Komponen";
 import {
   ArrowLeft,
   ReceiptText,
@@ -803,7 +804,7 @@ export default function FormBbm({ operator }) {
               <h2 className="text-base font-extrabold mb-4">Penerima Uang</h2>
 
               <div className="grid sm:grid-cols-2 gap-4">
-                <Medan label="Nama pegawai" petunjuk='Pegawai penerima uang ("Kepada" di SPBY & penanda tangan kwitansi)'>
+                <Medan label="Nama pegawai" petunjuk='Menjadi "Kepada" di SPBY'>
                   <InputSaranPutih
                     value={form.penerima_nama}
                     onChange={(v) => ubah("penerima_nama", v)}
@@ -826,6 +827,12 @@ export default function FormBbm({ operator }) {
                   />
                 </Medan>
               </div>
+            </section>
+
+            {/* ---------- Tanda Tangan Operator ---------- */}
+            <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6">
+              <h2 className="text-base font-extrabold mb-4">Tanda Tangan Operator (Kolom ke-3 Kwitansi)</h2>
+              <TtdOperator operator={operator} nama={form.ttd_penerima_nama} nip={form.ttd_penerima_nip} />
             </section>
 
             {/* ---------- Rincian Biaya ---------- */}

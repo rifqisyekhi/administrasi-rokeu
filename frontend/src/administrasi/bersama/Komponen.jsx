@@ -96,6 +96,20 @@ export function Medan({ label, petunjuk, className = "", children }) {
   );
 }
 
+// Penanda tangan kolom ke-3 kwitansi: hanya ditampilkan, server yang
+// mengisinya (features/ttdOperator.js). Data tersimpan memakai pembuatnya.
+export function TtdOperator({ operator, nama, nip }) {
+  const dariAkun = operator?.peran === "operator" ? operator : null;
+  const tampil = nama ? { nama, nip } : { nama: String(dariAkun?.nama || "").split(",")[0].trim(), nip: dariAkun?.nip };
+  return (
+    <div className="rounded-xl border border-mist bg-paper/60 px-3.5 py-2.5">
+      <p className="text-sm font-bold text-navy break-words">{tampil.nama || "-"}</p>
+      <p className="text-xs text-slate-500 tabular-nums">NIP {tampil.nip || "-"}</p>
+      <p className="text-xs text-slate-500 mt-1">Otomatis dari akun operator yang membuat data ini</p>
+    </div>
+  );
+}
+
 export function InputRupiah({ value, onChange }) {
   return (
     <input

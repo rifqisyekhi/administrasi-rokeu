@@ -56,20 +56,27 @@ const KOLOM_PENGAJUAN = `
   p.diputus_oleh, p.diputus_pada
 `;
 
+// Kolom yang namanya bisa berbeda antar tabel fitur.
+const kolom = (j) => ({
+  bidang: j.bidang || "t.bidang",
+  total: j.total || "t.total",
+  dibuatOleh: j.dibuatOleh || "t.dibuat_oleh",
+});
+
 // Semua dokumen SPBY (semua jenis) beserta status pengajuannya.
 // bidang null = semua bidang; tahun null = semua tahun.
 async function daftarDokumen({ bidang = null, tahun = null } = {}) {
   const bagian = Object.entries(JENIS).map(
     ([jenis, j]) => `
-    SELECT '${jenis}' AS jenis, t.id, t.bidang, ${j.uraian} AS uraian,
-           to_char(${j.tanggal}, 'YYYY-MM-DD') AS tanggal, t.total AS nilai,
-           t.dibuat_oleh, (${j.siap}) AS siap, ${KOLOM_PENGAJUAN},
+    SELECT '${jenis}' AS jenis, t.id, ${kolom(j).bidang} AS bidang, ${j.uraian} AS uraian,
+           to_char(${j.tanggal}, 'YYYY-MM-DD') AS tanggal, ${kolom(j).total} AS nilai,
+           ${kolom(j).dibuatOleh} AS dibuat_oleh, (${j.siap}) AS siap, ${KOLOM_PENGAJUAN},
            (SELECT string_agg(lpad(b.nomor::text, 5, '0'), ', ' ORDER BY b.nomor)
               FROM bku b WHERE b.pengajuan_id = p.id AND NOT b.batal) AS nomor_bku
-      FROM ${j.tabel} t
+      FROM ${j.tabel} t ${j.gabung || ""}
       LEFT JOIN pengajuan_spj p ON p.jenis = '${jenis}' AND p.ref_id = t.id
      WHERE (${j.aktif}) ${j.saring ? `AND ${j.saring}` : ""}
-       AND ($1::text IS NULL OR t.bidang = $1)
+       AND ($1::text IS NULL OR ${kolom(j).bidang} = $1)
        AND ($2::int IS NULL OR EXTRACT(YEAR FROM ${j.tanggal}) = $2)`,
   );
   const baris = await semuaBaris(
@@ -96,13 +103,24 @@ async function statusDokumen(jenis, refId) {
 async function dokumenTerkunci(koneksi, jenis, refId) {
   const j = JENIS[jenis];
   const { rows } = await koneksi.query(
-    `SELECT t.*, ${j.uraian} AS uraian_ringkas, (${j.aktif}) AS aktif, (${j.siap}) AS siap
-       FROM ${j.tabel} t
+    `SELECT t.*, ${kolom(j).bidang} AS bidang, ${kolom(j).total} AS total,
+            ${j.uraian} AS uraian_ringkas, (${j.aktif}) AS aktif, (${j.siap}) AS siap
+       FROM ${j.tabel} t ${j.gabung || ""}
       WHERE t.id = $1 ${j.saring ? `AND ${j.saring}` : ""}
       FOR UPDATE OF t`,
     [refId],
   );
   return rows[0] || null;
+}
+
+// Menulis Nomor BKU ke dokumen supaya tercetak di PDF.
+// nomor = { kunci: "00013" }; nilai kosong = nomor dihapus.
+async function tulisNomor(koneksi, j, d, nomor) {
+  if (!Object.keys(nomor).length) return;
+  if (j.tulisNomor) return j.tulisNomor(koneksi, d.id, nomor);
+  await koneksi.query(`UPDATE ${j.tabel} SET isian = $2::jsonb WHERE id = $1`, [
+    d.id, JSON.stringify({ ...(d.isian || {}), ...nomor }),
+  ]);
 }
 
 async function pengajuanTerkunci(koneksi, id) {
@@ -190,10 +208,10 @@ async function setujui(id, op) {
       [tahun, baris.length],
     );
     const awal = rows[0].terakhir - baris.length + 1;
-    const kodeAkun = String(d.isian?.kode_akun || "").slice(0, 50);
+    const kodeAkun = String((j.kodeAkun ? j.kodeAkun() : d.isian?.kode_akun) || "").slice(0, 50);
 
     const nomor = [];
-    let isian = d.isian || {};
+    const tercetak = {};
     for (const [i, b] of baris.entries()) {
       const n = awal + i;
       nomor.push(nomorBku(n));
@@ -204,11 +222,9 @@ async function setujui(id, op) {
         [tahun, n, p.id, p.jenis, p.ref_id, p.bidang, b.kunci, kodeAkun,
           String(b.uraian || d.uraian_ringkas || "").slice(0, 500), b.bruto, b.pajak, b.netto, op.nama],
       );
-      if (b.kunci) isian = { ...isian, [b.kunci]: nomorBku(n) };
+      if (b.kunci) tercetak[b.kunci] = nomorBku(n);
     }
-    if (baris.some((b) => b.kunci)) {
-      await k.query(`UPDATE ${j.tabel} SET isian = $2::jsonb WHERE id = $1`, [p.ref_id, JSON.stringify(isian)]);
-    }
+    await tulisNomor(k, j, d, tercetak);
     await k.query(
       `UPDATE pengajuan_spj SET status = 'disetujui', catatan = '', diputus_oleh = $2, diputus_pada = now(),
               riwayat = riwayat || $3::jsonb WHERE id = $1`,
@@ -234,11 +250,7 @@ async function batalkanPersetujuan(id, alasan, op) {
     const kunci = dibatalkan.map((b) => b.kunci_isian).filter(Boolean);
     if (j && kunci.length) {
       const d = await dokumenTerkunci(k, p.jenis, p.ref_id);
-      if (d) {
-        const isian = { ...(d.isian || {}) };
-        for (const kc of kunci) isian[kc] = "";
-        await k.query(`UPDATE ${j.tabel} SET isian = $2::jsonb WHERE id = $1`, [p.ref_id, JSON.stringify(isian)]);
-      }
+      if (d) await tulisNomor(k, j, d, Object.fromEntries(kunci.map((kc) => [kc, ""])));
     }
     const daftarNomor = dibatalkan.map((b) => nomorBku(b.nomor)).join(", ");
     await k.query(

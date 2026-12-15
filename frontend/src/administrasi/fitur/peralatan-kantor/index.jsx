@@ -1,8 +1,8 @@
 // Fitur Peralatan Kantor: SPBY & Kwitansi pembelian tanpa rincian barang.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
-import { ChevronDown, Loader2, Plus, Search } from "lucide-react";
+import { Loader2, Plus, Search } from "lucide-react";
 import { apiKwitansi, bukaPdf } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
 import { angka, hariIni, kelasInput, kelasSaring, rupiah, tgl } from "../../bersama/alat";
@@ -16,6 +16,7 @@ import {
   Medan,
   PesanGalat,
   Toast,
+  TtdOperator,
 } from "../../bersama/Komponen";
 
 const ATUR = {
@@ -40,82 +41,6 @@ export default function PeralatanKantor(sesi) {
       <Route index element={<Daftar {...sesi} />} />
       <Route path=":id" element={<Form {...sesi} />} />
     </Routes>
-  );
-}
-
-function InputSaranPegawai({ value, onChange, onSelect, daftar = [] }) {
-  const [terbuka, setTerbuka] = useState(false);
-  const [modeSemua, setModeSemua] = useState(false);
-  const wadahRef = useRef(null);
-
-  useEffect(() => {
-    const tutupLuar = (e) => {
-      if (wadahRef.current && !wadahRef.current.contains(e.target)) setTerbuka(false);
-    };
-    document.addEventListener("mousedown", tutupLuar);
-    return () => document.removeEventListener("mousedown", tutupLuar);
-  }, []);
-
-  const tersaring = useMemo(() => {
-    const k = String(value || "").trim().toLowerCase();
-    if (!k || modeSemua) return daftar;
-    const cocok = daftar.filter((item) => item.nama.toLowerCase().includes(k));
-    return cocok.length ? cocok : daftar;
-  }, [value, daftar, modeSemua]);
-
-  return (
-    <div ref={wadahRef} className="relative">
-      <div className="relative">
-        <input
-          className={kelasInput + " pr-9"}
-          placeholder="Pilih atau ketik nama pegawai"
-          value={value}
-          onFocus={() => {
-            setModeSemua(true);
-            setTerbuka(true);
-          }}
-          onChange={(e) => {
-            setModeSemua(false);
-            setTerbuka(true);
-            onChange(e.target.value);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setTerbuka(false);
-          }}
-        />
-        <button
-          type="button"
-          tabIndex={-1}
-          onClick={() => {
-            setModeSemua(true);
-            setTerbuka((v) => !v);
-          }}
-          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-navy cursor-pointer"
-        >
-          <ChevronDown className={`w-4 h-4 transition-transform ${terbuka ? "rotate-180" : ""}`} />
-        </button>
-      </div>
-
-      {terbuka && tersaring.length > 0 && (
-        <ul className="absolute left-0 right-0 z-40 mt-1.5 max-h-56 overflow-y-auto rounded-2xl bg-white border border-mist shadow-xl py-1.5 divide-y divide-mist/50">
-          {tersaring.map((item, idx) => (
-            <li key={idx}>
-              <button
-                type="button"
-                onClick={() => {
-                  onSelect(item);
-                  setTerbuka(false);
-                }}
-                className="w-full text-left px-3.5 py-2 bg-white hover:bg-paper text-navy transition-colors cursor-pointer"
-              >
-                <span className="block text-sm font-bold leading-snug">{item.nama}</span>
-                {item.nip && <span className="block text-[11px] text-slate-400">NIP. {item.nip}</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
   );
 }
 
@@ -310,7 +235,6 @@ function Form({ operator }) {
     ttd_penerima_nip: "",
     foto: [],
   }));
-  const [pegawai, setPegawai] = useState([]);
   const [batas, setBatas] = useState(8);
   const [siap, setSiap] = useState(false);
   const [galat, setGalat] = useState("");
@@ -321,12 +245,10 @@ function Form({ operator }) {
     Promise.all([
       apiKwitansi({ url: `${alamat}/referensi` }),
       baru ? null : apiKwitansi({ url: `${alamat}/${id}` }),
-      apiKwitansi({ url: "api/kwitansi/pegawai" }).catch(() => []),
     ])
-      .then(([ref, baris, daftarPegawai]) => {
+      .then(([ref, baris]) => {
         if (usang) return;
         setBatas(ref.batas.nota);
-        setPegawai(Array.isArray(daftarPegawai) ? daftarPegawai : []);
         setForm((f) => ({ ...f, ...(baris ? { ...baris.isian, nominal: String(baris.total), foto: baris.foto } : ref.bawaan) }));
         setSiap(true);
       })
@@ -398,24 +320,8 @@ function Form({ operator }) {
           </section>
 
           <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6">
-            <h2 className="text-sm font-extrabold mb-4">Pegawai yang Membayarkan (Kolom ke-3 Kwitansi)</h2>
-            <div className="grid grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-4">
-              <Medan label="Nama pegawai">
-                <InputSaranPegawai
-                  value={form.ttd_penerima_nama}
-                  daftar={pegawai}
-                  onChange={(v) => ubah("ttd_penerima_nama", v)}
-                  onSelect={(peg) =>
-                    setForm((f) => ({
-                      ...f,
-                      ttd_penerima_nama: peg.nama,
-                      ttd_penerima_nip: String(peg.nip || "").replace(/\s+/g, ""),
-                    }))
-                  }
-                />
-              </Medan>
-              <Medan label="NIP">{teks("ttd_penerima_nip", 30, { inputMode: "numeric" })}</Medan>
-            </div>
+            <h2 className="text-sm font-extrabold mb-4">Tanda Tangan Operator (Kolom ke-3 Kwitansi)</h2>
+            <TtdOperator operator={operator} nama={form.ttd_penerima_nama} nip={form.ttd_penerima_nip} />
           </section>
 
           <BagianFoto

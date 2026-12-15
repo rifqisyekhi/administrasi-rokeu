@@ -4,6 +4,7 @@
 
 const db = require("../../../db/spbyUmum");
 const { teks, tanggalSah, periksaNominal, periksaFoto, bufferFoto } = require("../../isianSpby");
+const { isiTtdOperator } = require("../../ttdOperator");
 const { tulisPdf } = require("./pdf");
 
 const SLUG = "spby-manual";
@@ -20,7 +21,8 @@ function pasang(app, alat) {
   const { auth, GalatKwitansi, balasGalat, pejabat } = alat;
   db.pastikanSkema();
 
-  async function periksa(mentah, tersimpan) {
+  // ttdLama = isian pemilik tanda tangan yang dipertahankan (lihat ttdOperator.js).
+  async function periksa(mentah, op, { ttdLama, fotoLama } = {}) {
     const i = mentah && typeof mentah === "object" ? mentah : {};
     const isian = {
       tanggal: teks(i.tanggal, 10),
@@ -35,14 +37,13 @@ function pasang(app, alat) {
       ppk_nip: teks(i.ppk_nip, 30).replace(/\s+/g, ""),
       bendahara_nama: teks(i.bendahara_nama, 150),
       bendahara_nip: teks(i.bendahara_nip, 30).replace(/\s+/g, ""),
-      ttd_penerima_nama: teks(i.ttd_penerima_nama, 150),
-      ttd_penerima_nip: teks(i.ttd_penerima_nip, 30).replace(/\s+/g, ""),
     };
+    isiTtdOperator(isian, op, ttdLama);
     if (!tanggalSah(isian.tanggal)) throw new GalatKwitansi("Tanggal SPBY tidak sah.");
     if (!isian.kepada) throw new GalatKwitansi('"Kepada" wajib diisi.');
     isian.nominal = periksaNominal(i.nominal, "Nominal", GalatKwitansi);
     const uraian = susunUraian(isian, GalatKwitansi);
-    const foto = await periksaFoto(i.foto, { batas: BATAS, tersimpan, GalatKwitansi });
+    const foto = await periksaFoto(i.foto, { batas: BATAS, tersimpan: fotoLama, GalatKwitansi });
     return {
       tanggal: isian.tanggal,
       nomor: isian.nomor_spby,
@@ -111,7 +112,7 @@ function pasang(app, alat) {
   });
 
   app.post(`${ALAMAT}/pdf`, auth.wajibLogin, auth.wajibPengubah, rute("Gagal membuat pratinjau PDF", async (req, res) => {
-    kirimPdf(res, await periksa(req.body?.isian));
+    kirimPdf(res, await periksa(req.body?.isian, req.operator, { ttdLama: req.body?.isian }));
   }));
 
   app.get(ALAMAT, auth.wajibLogin, rute(`Gagal memuat daftar ${JUDUL}`, async (req, res) => {
@@ -122,7 +123,7 @@ function pasang(app, alat) {
   }));
 
   app.post(ALAMAT, auth.wajibLogin, auth.wajibOperator, rute(`Gagal menyimpan ${JUDUL}`, async (req, res) => {
-    const data = await periksa(req.body?.isian);
+    const data = await periksa(req.body?.isian, req.operator);
     res.status(201).json(await db.buat(SLUG, { bidang: req.operator.bidang, data, oleh: req.operator.nama }));
   }));
 
@@ -134,7 +135,7 @@ function pasang(app, alat) {
   app.put(`${ALAMAT}/:id`, auth.wajibLogin, auth.wajibPengubah, rute(`Gagal mengubah ${JUDUL}`, async (req, res) => {
     const baris = await ambil(req, res);
     if (!baris) return;
-    const data = await periksa(req.body?.isian, baris.foto);
+    const data = await periksa(req.body?.isian, req.operator, { ttdLama: baris.isian, fotoLama: baris.foto });
     res.json(await db.ubah(SLUG, baris.id, { data, oleh: req.operator.nama }));
   }));
 

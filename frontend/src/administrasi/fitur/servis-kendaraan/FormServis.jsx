@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { ChevronDown } from "lucide-react";
 import { apiKwitansi, bukaPdf } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
 import { angka, hariIni, kelasInput } from "../../bersama/alat";
-import { BagianFoto, Halaman, InputRupiah, KartuSimpan, Medan, PesanGalat } from "../../bersama/Komponen";
+import { BagianFoto, Halaman, InputRupiah, KartuSimpan, Medan, PesanGalat, TtdOperator } from "../../bersama/Komponen";
 
 // =========================================================
 // FORM SERVIS KENDARAAN (BARU / UBAH)
@@ -17,89 +16,12 @@ import { BagianFoto, Halaman, InputRupiah, KartuSimpan, Medan, PesanGalat } from
 
 const ALAMAT = "api/kwitansi/servis-kendaraan";
 
-function InputSaranPegawai({ value, onChange, onSelect, daftar = [] }) {
-  const [terbuka, setTerbuka] = useState(false);
-  const [modeSemua, setModeSemua] = useState(false);
-  const wadahRef = useRef(null);
-
-  useEffect(() => {
-    const tutupLuar = (e) => {
-      if (wadahRef.current && !wadahRef.current.contains(e.target)) setTerbuka(false);
-    };
-    document.addEventListener("mousedown", tutupLuar);
-    return () => document.removeEventListener("mousedown", tutupLuar);
-  }, []);
-
-  const tersaring = useMemo(() => {
-    const k = String(value || "").trim().toLowerCase();
-    if (!k || modeSemua) return daftar;
-    const cocok = daftar.filter((item) => item.nama.toLowerCase().includes(k));
-    return cocok.length ? cocok : daftar;
-  }, [value, daftar, modeSemua]);
-
-  return (
-    <div ref={wadahRef} className="relative">
-      <div className="relative">
-        <input
-          className={kelasInput + " pr-9"}
-          placeholder="Pilih atau ketik nama pegawai"
-          value={value}
-          onFocus={() => {
-            setModeSemua(true);
-            setTerbuka(true);
-          }}
-          onChange={(e) => {
-            setModeSemua(false);
-            setTerbuka(true);
-            onChange(e.target.value);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setTerbuka(false);
-          }}
-        />
-        <button
-          type="button"
-          tabIndex={-1}
-          onClick={() => {
-            setModeSemua(true);
-            setTerbuka((v) => !v);
-          }}
-          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-navy cursor-pointer"
-        >
-          <ChevronDown className={`w-4 h-4 transition-transform ${terbuka ? "rotate-180" : ""}`} />
-        </button>
-      </div>
-
-      {terbuka && tersaring.length > 0 && (
-        <ul className="absolute left-0 right-0 z-40 mt-1.5 max-h-56 overflow-y-auto rounded-2xl bg-white border border-mist shadow-xl py-1.5 divide-y divide-mist/50">
-          {tersaring.map((item, idx) => (
-            <li key={idx}>
-              <button
-                type="button"
-                onClick={() => {
-                  onSelect(item);
-                  setTerbuka(false);
-                }}
-                className="w-full text-left px-3.5 py-2 bg-white hover:bg-paper text-navy transition-colors cursor-pointer"
-              >
-                <span className="block text-sm font-bold leading-snug">{item.nama}</span>
-                {item.nip && <span className="block text-[11px] text-slate-400">NIP. {item.nip}</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
 export default function FormServis({ operator }) {
   const { id } = useParams();
   const baru = id === "baru";
   const navigate = useNavigate();
   const bendahara = ["bendahara", "ppk"].includes(operator.peran);
   const [ref, setRef] = useState({ kendaraan: [], batas: { nota: 6, dokumentasi: 4 }, kegiatan: "", akun: "" });
-  const [pegawai, setPegawai] = useState([]);
   const [form, setForm] = useState(() => ({
     kendaraan_id: "",
     tanggal_servis: hariIni(),
@@ -122,9 +44,6 @@ export default function FormServis({ operator }) {
     apiKwitansi({ url: `${ALAMAT}/referensi` })
       .then((r) => !usang && setRef(r))
       .catch(gagal);
-    apiKwitansi({ url: "api/kwitansi/pegawai" })
-      .then((p) => !usang && setPegawai(Array.isArray(p) ? p : []))
-      .catch(() => {});
     if (!baru) {
       apiKwitansi({ url: `${ALAMAT}/${id}` })
         .then((b) => {
@@ -264,32 +183,8 @@ export default function FormServis({ operator }) {
 
           {dariWeb && (
             <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6">
-              <h2 className="text-sm font-extrabold mb-4">Pegawai yang Membayarkan (Kolom ke-3 Kwitansi)</h2>
-              <div className="grid grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-4">
-                <Medan label="Nama pegawai">
-                  <InputSaranPegawai
-                    value={form.ttd_penerima_nama}
-                    daftar={pegawai}
-                    onChange={(v) => ubah("ttd_penerima_nama", v)}
-                    onSelect={(peg) =>
-                      setForm((f) => ({
-                        ...f,
-                        ttd_penerima_nama: peg.nama,
-                        ttd_penerima_nip: String(peg.nip || "").replace(/\s+/g, ""),
-                      }))
-                    }
-                  />
-                </Medan>
-                <Medan label="NIP">
-                  <input
-                    maxLength={30}
-                    inputMode="numeric"
-                    className={kelasInput}
-                    value={form.ttd_penerima_nip}
-                    onChange={(e) => ubah("ttd_penerima_nip", e.target.value.replace(/\s+/g, ""))}
-                  />
-                </Medan>
-              </div>
+              <h2 className="text-sm font-extrabold mb-4">Tanda Tangan Operator (Kolom ke-3 Kwitansi)</h2>
+              <TtdOperator operator={operator} nama={form.ttd_penerima_nama} nip={form.ttd_penerima_nip} />
             </section>
           )}
 

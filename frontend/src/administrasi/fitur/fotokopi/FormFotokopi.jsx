@@ -15,6 +15,7 @@ import {
 import { apiTU } from "../../../services/ApiTU";
 import { apiKwitansi, bukaPdf } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
+import { TtdOperator } from "../../bersama/Komponen";
 
 // =========================================================
 // FORM JASA SEWA MESIN FOTOKOPI
@@ -264,89 +265,6 @@ function InputAkunAnggaran({ value, onChange, disabled = false }) {
   );
 }
 
-function InputSaranPegawai({ value, onChange, onSelect, daftar = [], disabled = false }) {
-  const [terbuka, setTerbuka] = useState(false);
-  const [modeSemua, setModeSemua] = useState(false);
-  const wadahRef = useRef(null);
-
-  useEffect(() => {
-    const tutupLuar = (e) => {
-      if (wadahRef.current && !wadahRef.current.contains(e.target)) setTerbuka(false);
-    };
-    document.addEventListener("mousedown", tutupLuar);
-    return () => document.removeEventListener("mousedown", tutupLuar);
-  }, []);
-
-  const tersaring = useMemo(() => {
-    const k = String(value || "").trim().toLowerCase();
-    if (!k || modeSemua) return daftar;
-    const cocok = daftar.filter((item) => item.nama.toLowerCase().includes(k));
-    return cocok.length ? cocok : daftar;
-  }, [value, daftar, modeSemua]);
-
-  return (
-    <div ref={wadahRef} className="relative">
-      <div className="relative">
-        <input
-          className={kelasInput + " pr-9"}
-          placeholder="Pilih atau ketik nama pegawai"
-          value={value}
-          disabled={disabled}
-          onFocus={() => {
-            setModeSemua(true);
-            setTerbuka(true);
-          }}
-          onChange={(e) => {
-            setModeSemua(false);
-            setTerbuka(true);
-            onChange(e.target.value);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setTerbuka(false);
-          }}
-        />
-        <button
-          type="button"
-          tabIndex={-1}
-          disabled={disabled}
-          onClick={() => {
-            setModeSemua(true);
-            setTerbuka((v) => !v);
-          }}
-          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-navy cursor-pointer disabled:cursor-not-allowed"
-        >
-          <ChevronDown className={`w-4 h-4 transition-transform ${terbuka ? "rotate-180" : ""}`} />
-        </button>
-      </div>
-
-      {terbuka && !disabled && tersaring.length > 0 && (
-        <ul className="absolute left-0 right-0 z-40 mt-1.5 max-h-56 overflow-y-auto rounded-2xl bg-white border border-mist shadow-xl py-1.5 divide-y divide-mist/50">
-          {tersaring.map((item, idx) => {
-            const aktif = String(value || "").toLowerCase() === item.nama.toLowerCase();
-            return (
-              <li key={idx}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSelect(item);
-                    setTerbuka(false);
-                  }}
-                  className={`w-full text-left px-3.5 py-2 transition-colors cursor-pointer ${
-                    aktif ? "bg-brand/10 text-brand" : "bg-white hover:bg-paper text-navy"
-                  }`}
-                >
-                  <span className="block text-sm font-bold leading-snug">{item.nama}</span>
-                  {item.nip && <span className="block text-[11px] text-slate-400">NIP. {item.nip}</span>}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
-  );
-}
-
 export default function FormFotokopi({ operator }) {
   const { id } = useParams();
   const baru = !id || id === "baru";
@@ -357,7 +275,6 @@ export default function FormFotokopi({ operator }) {
 
   const [form, setForm] = useState(() => FORM_KOSONG(bidangTetap));
   const [pejabat, setPejabat] = useState(null);
-  const [pegawai, setPegawai] = useState([]);
   const [statusTersimpan, setStatusTersimpan] = useState("");
   const [memuat, setMemuat] = useState(!baru);
   const [menyimpan, setMenyimpan] = useState(false);
@@ -373,15 +290,11 @@ export default function FormFotokopi({ operator }) {
     setTimeout(() => setToast(null), 3500);
   };
 
-  // Penandatangan dari server (.env) & daftar pegawai untuk kolom ke-3 kwitansi
+  // Penandatangan (PPK & bendahara) dari server (.env)
   useEffect(() => {
     apiTU({ url: "api/kwitansi/referensi" })
       .then((r) => setPejabat(r?.pejabat || null))
       .catch(() => setPejabat(null));
-
-    apiKwitansi({ url: "api/kwitansi/pegawai" })
-      .then((p) => setPegawai(Array.isArray(p) ? p : []))
-      .catch(() => setPegawai([]));
   }, []);
 
   // Muat data tersimpan untuk diubah
@@ -464,7 +377,11 @@ export default function FormFotokopi({ operator }) {
 
   // Tombol "Kosongkan"
   const kosongkanForm = () => {
-    setForm(FORM_KOSONG(bidangTetap || (baru ? "" : form.bidang)));
+    setForm((prev) => ({
+      ...FORM_KOSONG(bidangTetap || (baru ? "" : prev.bidang)),
+      ttd_penerima_nama: prev.ttd_penerima_nama,
+      ttd_penerima_nip: prev.ttd_penerima_nip,
+    }));
     kabari("Form dikosongkan");
   };
 
@@ -735,36 +652,10 @@ export default function FormFotokopi({ operator }) {
                     </div>
                   </div>
 
-                  {/* Kolom ke-3 kwitansi: pegawai yang membayarkan */}
+                  {/* Kolom ke-3 kwitansi: otomatis dari akun operator */}
                   <div className="border-t border-mist/80 pt-3 space-y-2">
-                    <label className="block text-xs font-bold text-slate-700">
-                      Pegawai yang membayarkan (tanda tangan kolom ke-3 kwitansi)
-                    </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                      <div>
-                        <InputSaranPegawai
-                          value={form.ttd_penerima_nama}
-                          disabled={terkunci}
-                          daftar={pegawai}
-                          onChange={(v) => setField("ttd_penerima_nama", v)}
-                          onSelect={(peg) =>
-                            setForm((prev) => ({
-                              ...prev,
-                              ttd_penerima_nama: peg.nama,
-                              ttd_penerima_nip: String(peg.nip || "").replace(/\s+/g, ""),
-                            }))
-                          }
-                        />
-                      </div>
-                      <div>
-                        <input
-                          className={kelasInput}
-                          placeholder="NIP (otomatis terisi saat pilih pegawai)"
-                          value={form.ttd_penerima_nip}
-                          onChange={(e) => setField("ttd_penerima_nip", e.target.value.replace(/\s+/g, ""))}
-                        />
-                      </div>
-                    </div>
+                    <p className="text-xs font-bold text-slate-700">Tanda tangan operator (kolom ke-3 kwitansi)</p>
+                    <TtdOperator operator={operator} nama={form.ttd_penerima_nama} nip={form.ttd_penerima_nip} />
                   </div>
 
                   {/* Tanggal mulai sewa, selesai sewa & Tanggal SPBY / Kwitansi */}

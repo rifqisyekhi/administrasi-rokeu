@@ -21,6 +21,7 @@ const fs = require("fs");
 const path = require("path");
 const db = require("../../../db/servisKendaraan");
 const { teks, tanggalSah, periksaNominal, periksaFoto } = require("../../isianSpby");
+const { isiTtdOperator } = require("../../ttdOperator");
 const { tulisServisPdf } = require("./pdf");
 
 const BIDANG_PENGELOLA = "TU";
@@ -74,8 +75,6 @@ function pasang(app, alat) {
       keterangan: teks(isian.keterangan, 500),
       nomor_spby: teks(isian.nomor_spby, 100),
       no_bku: teks(isian.no_bku, 50),
-      ttd_penerima_nama: teks(isian.ttd_penerima_nama, 150),
-      ttd_penerima_nip: teks(isian.ttd_penerima_nip, 30).replace(/\s+/g, ""),
       foto,
     };
   }
@@ -117,7 +116,7 @@ function pasang(app, alat) {
 
   app.post("/api/kwitansi/servis-kendaraan/pdf", ...lihat, async (req, res) => {
     try {
-      kirimPdf(res, await periksaIsian(req.body?.isian));
+      kirimPdf(res, isiTtdOperator(await periksaIsian(req.body?.isian), req.operator, req.body?.isian));
     } catch (err) {
       balasGalat(res, err, "Gagal membuat pratinjau SPBY servis");
     }
@@ -143,7 +142,7 @@ function pasang(app, alat) {
 
   app.post("/api/kwitansi/servis-kendaraan", ...lihat, auth.wajibOperator, async (req, res) => {
     try {
-      const isian = await periksaIsian(req.body?.isian);
+      const isian = isiTtdOperator(await periksaIsian(req.body?.isian), req.operator);
       wajibNota(isian);
       res.status(201).json(await db.buat({ isian, operator: req.operator }));
     } catch (err) {
@@ -158,6 +157,7 @@ function pasang(app, alat) {
       const dariWeb = baris.sumber === SUMBER_WEB;
       const isian = await periksaIsian(req.body?.isian, { lama: baris, denganFoto: dariWeb });
       if (dariWeb) wajibNota(isian);
+      isiTtdOperator(isian, req.operator, baris);
       res.json(await db.ubah(baris.id, { isian, dariWeb, operator: req.operator }));
     } catch (err) {
       balasGalat(res, err, "Gagal mengubah data servis");

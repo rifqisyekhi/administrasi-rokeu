@@ -4,7 +4,7 @@
 //
 // Menyusun dokumen PDF SPJ BBM kendaraan dinas Kepala Biro:
 //   1. Halaman 1: Surat Perintah Bayar (SPBY) — "Kepada" = pegawai penerima uang.
-//   2. Halaman 2: Kwitansi; penerima uang = pegawai yang membayarkan.
+//   2. Halaman 2: Kwitansi; penanda tangan kolom ke-3 = akun operator.
 //   3. Halaman 3+: Lampiran gambar struk/bukti (bila diunggah).
 // Tata letak mengikuti contoh SPBY resmi Tata Usaha (seperti Langganan
 // Aplikasi); belum ada contoh khusus BBM.
@@ -365,7 +365,7 @@ function halamanKwitansiBbm(doc, h, { terbilangRupiah, tanggalPanjang }) {
   const namaPpk = h.pejabat?.ppk?.nama || "";
   const tglJakarta = `Jakarta, ${tanggalPanjang(h.tanggalBayar)}`;
 
-  // Kolom ke-3: pegawai yang membayarkan BBM (penerima uang), di bawah
+  // Kolom ke-3: operator pembuat data (features/ttdOperator.js), di bawah
   // tanggal "Jakarta, ..." tanpa judul lain — seperti contoh Tata Usaha.
   const blok = [
     {
@@ -380,8 +380,8 @@ function halamanKwitansiBbm(doc, h, { terbilangRupiah, tanggalPanjang }) {
     },
     {
       judul: [tglJakarta, "", ""],
-      nama: tanpaGelar(h.penerima.nama),
-      nip: h.penerima.nip,
+      nama: tanpaGelar(h.ttd.nama),
+      nip: h.ttd.nip,
     },
   ];
 

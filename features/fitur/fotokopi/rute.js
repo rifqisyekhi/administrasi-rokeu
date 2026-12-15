@@ -9,6 +9,7 @@
 const db = require("../../../db/fotokopi");
 const { periksaIsian, hitungFotokopi } = require("./hitung");
 const { susunPdfFotokopi } = require("./pdf");
+const { isiTtdOperator } = require("../../ttdOperator");
 
 const STATUS = ["aktif", "dibatalkan"];
 
@@ -81,6 +82,7 @@ function pasang(app, alat) {
     } catch (err) {
       return balasGalat(res, err, "Gagal membuat pratinjau PDF");
     }
+    isiTtdOperator(isian, req.operator, isian);
     const h = hitungFotokopi(isian);
     kirimPdf(
       res,
@@ -105,6 +107,7 @@ function pasang(app, alat) {
       const op = req.operator;
       const bidang = op.bidang; // selalu bidang operator yang login
       const isian = periksaIsian(req.body?.isian);
+      isiTtdOperator(isian, op);
       const hitungan = hitungFotokopi(isian);
       res.status(201).json(await db.buat({ bidang, isian, hitungan, oleh: op.nama }));
     } catch (err) {
@@ -121,6 +124,7 @@ function pasang(app, alat) {
         throw new GalatKwitansi("Pengajuan fotokopi yang dibatalkan tidak bisa diubah. Pulihkan terlebih dahulu.");
       }
       const isian = periksaIsian(req.body?.isian);
+      isiTtdOperator(isian, req.operator, baris.isian);
       const hitungan = hitungFotokopi(isian);
       res.json(await db.ubah(baris.id, { isian, hitungan, oleh: req.operator.nama }));
     } catch (err) {
