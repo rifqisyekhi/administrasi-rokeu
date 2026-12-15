@@ -12,13 +12,14 @@
 // akses_administrasi, db/012). Urutan penentuan peran (peranPegawai):
 //   1. KWITANSI_ADMIN di .env — admin awal, supaya selalu ada yang bisa
 //      masuk dan membagi akses (juga saat tabel masih kosong).
-//   2. Tabel akses_administrasi — admin / bendahara / operator bidang.
+//   2. Tabel akses_administrasi — admin / ppk / bendahara / operator bidang.
 //   3. Pegawai berkategori "Developer" di Master Data — admin (pengujian).
 //   4. Cara lama lewat .env (KWITANSI_BENDAHARA, KWITANSI_OPERATOR) —
 //      masih dibaca selama masa peralihan; pindahkan ke Kelola Akses.
 //   5. KWITANSI_LOGIN_SEMUA=1 — sementara, semua pegawai bisa masuk.
-// Operator hanya melihat dan mengubah data bidangnya sendiri; admin dan
-// bendahara melihat semua bidang; bendahara tidak bisa mengubah.
+// Operator hanya melihat dan mengubah data bidangnya sendiri; admin, PPK,
+// dan bendahara melihat semua bidang; PPK dan bendahara tidak bisa
+// mengubah data (PPK hanya menyetujui/mengembalikan pengajuan).
 //
 // Token tanpa status: payload JSON + HMAC-SHA256, berlaku 12 jam.
 // Kunci HMAC dari KWITANSI_RAHASIA; kalau kosong diturunkan dari
@@ -254,8 +255,8 @@ function wajibAdmin(req, res, next) {
   next();
 }
 
-// Admin dan bendahara melihat semua bidang; operator hanya bidangnya.
-const lihatSemua = (op) => op.peran === "admin" || op.peran === "bendahara";
+// Admin, PPK, dan bendahara melihat semua bidang; operator hanya bidangnya.
+const lihatSemua = (op) => op.peran === "admin" || op.peran === "bendahara" || op.peran === "ppk";
 const bolehBidang = (op, bidang) => lihatSemua(op) || op.bidang === bidang;
 
 // Middleware untuk rute yang mengubah data: bendahara hanya memantau.
@@ -273,6 +274,17 @@ function wajibPengubah(req, res, next) {
   if (req.operator?.peran === "bendahara") {
     return res.status(403).json({ error: "Akun bendahara hanya untuk memantau, tidak bisa mengubah data." });
   }
+  if (req.operator?.peran === "ppk") {
+    return res.status(403).json({ error: "Akun PPK hanya untuk memantau dan menyetujui, tidak bisa mengubah data." });
+  }
+  next();
+}
+
+// Middleware untuk menyetujui/mengembalikan pengajuan: hanya PPK.
+function wajibPpk(req, res, next) {
+  if (req.operator?.peran !== "ppk") {
+    return res.status(403).json({ error: "Hanya PPK yang bisa menyetujui atau mengembalikan pengajuan." });
+  }
   next();
 }
 
@@ -285,6 +297,7 @@ module.exports = {
   wajibPengubah,
   wajibOperator,
   wajibAdmin,
+  wajibPpk,
   lihatSemua,
   bolehBidang,
   buatToken,

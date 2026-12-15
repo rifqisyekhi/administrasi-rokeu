@@ -20,7 +20,7 @@ export default function FormServis({ operator }) {
   const { id } = useParams();
   const baru = id === "baru";
   const navigate = useNavigate();
-  const bendahara = operator.peran === "bendahara";
+  const bendahara = ["bendahara", "ppk"].includes(operator.peran);
   const [ref, setRef] = useState({ kendaraan: [], batas: { nota: 6, dokumentasi: 4 }, kegiatan: "", akun: "" });
   const [form, setForm] = useState(() => ({
     kendaraan_id: "",

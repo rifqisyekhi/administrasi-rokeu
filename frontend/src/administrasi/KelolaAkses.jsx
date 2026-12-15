@@ -7,18 +7,21 @@ import { apiKwitansi } from "../services/sesiKwitansi";
 // =========================================================
 //
 // Admin memberi, mengubah, dan mencabut peran pegawai: admin (semua bidang,
-// bisa mengubah), bendahara (semua bidang, hanya memantau), atau operator
+// bisa mengubah), PPK (menyetujui pengajuan), bendahara (semua bidang,
+// hanya memantau), atau operator
 // satu bidang. Data di Postgres (tabel akses_administrasi) lewat
 // /api/kwitansi/akses; server yang memutuskan, halaman ini hanya form.
 
 const PERAN = [
   { kode: "operator", label: "Operator", ket: "Membuat dan mengubah SPBY bidangnya sendiri" },
+  { kode: "ppk", label: "PPK", ket: "Menyetujui atau mengembalikan SPBY semua bidang; Nomor BKU terbit saat disetujui" },
   { kode: "bendahara", label: "Bendahara", ket: "Memantau semua bidang, tidak bisa mengubah" },
   { kode: "admin", label: "Admin", ket: "Semua bidang, bisa mengubah, dan mengelola akses" },
 ];
 const labelPeran = (a) => (a.peran === "operator" ? `Operator ${a.bidang}` : PERAN.find((p) => p.kode === a.peran)?.label || a.peran);
 const warnaPeran = {
   admin: "bg-navy text-white",
+  ppk: "bg-emerald-50 text-emerald-700 border border-emerald-200",
   bendahara: "bg-amber-50 text-amber-700 border border-amber-200",
   operator: "bg-brand/10 text-brand",
 };
@@ -317,7 +320,7 @@ function Halaman({ children }) {
           <ShieldCheck className="w-6 h-6 text-brand shrink-0" />
           <div className="min-w-0">
             <h1 className="text-lg sm:text-xl font-extrabold tracking-tight truncate">Kelola Akses</h1>
-            <p className="text-xs text-slate-500 font-medium truncate">Atur siapa yang bisa masuk dan perannya: admin, bendahara, atau operator bidang</p>
+            <p className="text-xs text-slate-500 font-medium truncate">Atur siapa yang bisa masuk dan perannya: admin, PPK, bendahara, atau operator bidang</p>
           </div>
         </div>
       </header>

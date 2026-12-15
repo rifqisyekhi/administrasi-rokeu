@@ -34,7 +34,7 @@ function labelPerjalanan(d) {
 
 export default function DaftarSuratTugas({ operator }) {
   const navigate = useNavigate();
-  const bendahara = operator.peran === "bendahara";
+  const bendahara = ["bendahara", "ppk"].includes(operator.peran);
   const semuaBidang = operator.peran === "admin" || bendahara;
   const tahunIni = Number(hariIni().slice(0, 4));
   const [daftar, setDaftar] = useState(null);

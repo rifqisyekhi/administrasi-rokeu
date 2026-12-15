@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Loader2, Plus } from "lucide-react";
+import { ArrowRight, ClipboardCheck, Loader2, Plus } from "lucide-react";
 import { apiKwitansi } from "../services/sesiKwitansi";
 import { menuUntuk } from "./menu";
 import { jalur } from "./jalur";
@@ -41,7 +41,7 @@ function sapaan() {
 }
 
 export default function Beranda({ operator }) {
-  const bendahara = operator.peran === "bendahara";
+  const bendahara = ["bendahara", "ppk"].includes(operator.peran);
   const semuaBidang = bendahara || operator.peran === "admin";
   const tahun = hariIni().slice(0, 4);
   const [daftar, setDaftar] = useState(null);
@@ -95,6 +95,14 @@ export default function Beranda({ operator }) {
               ? "Pantau SPJ seluruh bidang: perjalanan dinas dan pengeluaran lain, lengkap dengan PDF-nya."
               : "Susun SPBY, kwitansi, dan SPJ bidang Anda dari satu tempat, langsung jadi PDF."}
           </p>
+          {operator.peran === "ppk" && (
+            <Link
+              to={jalur("persetujuan")}
+              className="mt-5 inline-flex items-center gap-2 bg-white text-navy hover:bg-paper px-4 py-2.5 rounded-xl font-bold text-sm shadow-md transition-all active:scale-95"
+            >
+              <ClipboardCheck className="w-4 h-4" /> Buka antrean persetujuan
+            </Link>
+          )}
           {operator.peran === "operator" && (
             <Link
               to={jalur("surat-tugas", "baru")}

@@ -43,7 +43,7 @@ const kelasInput =
   "px-3.5 py-2.5 rounded-xl bg-white border border-mist focus:border-brand focus:ring-4 focus:ring-brand/10 outline-none text-sm font-medium transition-all";
 
 export default function DaftarKonsumsi({ operator }) {
-  const bendahara = operator?.peran === "bendahara";
+  const bendahara = ["bendahara", "ppk"].includes(operator?.peran);
   const admin = operator?.peran === "admin" || bendahara;
 
   const [daftar, setDaftar] = useState([]);

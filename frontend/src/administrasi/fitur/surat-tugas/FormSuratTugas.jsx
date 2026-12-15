@@ -72,7 +72,7 @@ export default function FormSuratTugas({ operator }) {
   const navigate = useNavigate();
   // Surat tugas baru hanya dari operator bidang; bidangnya dari login.
   const bolehBuat = operator?.peran === "operator";
-  const bendahara = operator?.peran === "bendahara";
+  const bendahara = ["bendahara", "ppk"].includes(operator?.peran);
   const [ref, setRef] = useState(null);
   const [pegawai, setPegawai] = useState([]);
   const [form, setForm] = useState(() => (baru ? bacaDraf() : FORM_AWAL()));

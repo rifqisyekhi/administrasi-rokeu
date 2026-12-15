@@ -16,7 +16,7 @@
 // TANPA LOGIN (khusus laptop pengembang):
 //   npm run dev:tanpa-login                       → masuk otomatis sebagai admin
 //   npm run dev:tanpa-login -- --peran=operator --bidang=BMN
-//   npm run dev:tanpa-login -- --peran=bendahara
+//   npm run dev:tanpa-login -- --peran=bendahara   (atau --peran=ppk)
 // Halaman langsung terbuka tanpa form login. Hanya ada di skrip ini — server
 // produksi di VPS (server.js) tidak pernah memakainya. Data tetap dibaca dari database.
 
@@ -32,7 +32,7 @@ const argumen = Object.fromEntries(
   process.argv.slice(2).map((a) => a.replace(/^--/, "").split("=")).map(([k, v]) => [k, v ?? true]),
 );
 const TANPA_LOGIN = Boolean(argumen["tanpa-login"]);
-const PERAN = ["admin", "operator", "bendahara"].includes(argumen.peran) ? argumen.peran : "admin";
+const PERAN = ["admin", "operator", "bendahara", "ppk"].includes(argumen.peran) ? argumen.peran : "admin";
 const BIDANG = PERAN === "operator" ? String(argumen.bidang || "BMN").toUpperCase() : null;
 if (PERAN === "operator" && !auth.BIDANG.includes(BIDANG)) {
   console.error(`[DEV ADMINISTRASI] Bidang ${BIDANG} tidak dikenal. Pilih: ${auth.BIDANG.join(", ")}`);

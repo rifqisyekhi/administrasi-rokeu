@@ -352,7 +352,7 @@ export default function FormFotokopi({ operator }) {
   const baru = !id || id === "baru";
   const navigate = useNavigate();
 
-  const bendahara = operator?.peran === "bendahara";
+  const bendahara = ["bendahara", "ppk"].includes(operator?.peran);
   const bidangTetap = operator?.peran === "operator" ? operator?.bidang || "" : "";
 
   const [form, setForm] = useState(() => FORM_KOSONG(bidangTetap));

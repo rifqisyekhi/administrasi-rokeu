@@ -18,6 +18,7 @@ const db = require("../db/perjalananDinas");
 const dbPegawai = require("../db/pegawai");
 const { pasangSemuaFitur } = require("./fitur");
 const { pasangRuteAkses } = require("./ruteAkses");
+const { pasangRutePersetujuan } = require("./rutePersetujuan");
 const { pasangRuteSuratTugas } = require("./ruteSuratTugas");
 const { gabungKePerjalanan } = require("./suratTugas");
 const dbSuratTugas = require("../db/suratTugas");
@@ -110,6 +111,8 @@ function pasangRuteKwitansi(app) {
 
   // ---------- Kelola akses (khusus admin) ----------
   pasangRuteAkses(app);
+  // Persetujuan PPK + penjaga kunci dokumen: harus sebelum rute fitur.
+  pasangRutePersetujuan(app);
 
   // ---------- Surat tugas (tahap 1 perjalanan dinas) ----------
   pasangRuteSuratTugas(app);

@@ -39,7 +39,7 @@ const kelasTombolKotak =
   "w-8 h-8 rounded-xl border border-mist bg-white hover:bg-paper inline-flex items-center justify-center transition-colors cursor-pointer";
 
 export default function DaftarLangganan({ operator }) {
-  const bendahara = operator.peran === "bendahara";
+  const bendahara = ["bendahara", "ppk"].includes(operator.peran);
   const admin = operator.peran === "admin" || bendahara;
   const tahunIni = Number(hariIni().slice(0, 4));
   const [daftar, setDaftar] = useState([]);

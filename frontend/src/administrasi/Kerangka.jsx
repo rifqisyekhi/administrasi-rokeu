@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import logoKemnaker from "../assets/logo-kemnaker.png";
-import { LayoutDashboard, LogOut, Menu, PanelLeftClose, ShieldCheck } from "lucide-react";
+import { ClipboardCheck, LayoutDashboard, LogOut, Menu, PanelLeftClose, ShieldCheck } from "lucide-react";
 import { menuUntuk } from "./menu";
 import { DASAR, jalur } from "./jalur";
 
 // Menu Dashboard (halaman awal) di atas daftar fitur.
 const MENU_DASBOR = { path: DASAR, label: "Dashboard", Ikon: LayoutDashboard, akhir: true };
+// Semua peran, di bawah daftar fitur.
+const MENU_PERSETUJUAN = { path: jalur("persetujuan"), label: "Persetujuan PPK", Ikon: ClipboardCheck, pisah: true };
 // Khusus admin, di bawah daftar fitur.
 const MENU_AKSES = { path: jalur("kelola-akses"), label: "Kelola Akses", Ikon: ShieldCheck, pisah: true };
 
@@ -21,7 +23,7 @@ const MENU_AKSES = { path: jalur("kelola-akses"), label: "Kelola Akses", Ikon: S
 
 
 const labelPeran = (op) =>
-  op.pemantau ? "Pemantau" : op.peran === "bendahara" ? "Bendahara" : op.developer ? "Developer" : op.peran === "admin" ? "Admin" : `Operator ${op.bidang || ""}`.trim();
+  op.pemantau ? "Pemantau" : op.peran === "ppk" ? "PPK" : op.peran === "bendahara" ? "Bendahara" : op.developer ? "Developer" : op.peran === "admin" ? "Admin" : `Operator ${op.bidang || ""}`.trim();
 
 const inisial = (nama) =>
   String(nama || "")
@@ -35,7 +37,11 @@ export default function KerangkaAdministrasi({ operator, keluar, children }) {
   const [buka, setBuka] = useState(false); // laci di HP
   const [ciut, setCiut] = useState(false); // rel ikon di layar lebar
   const { pathname } = useLocation();
-  const daftarMenu = [MENU_DASBOR, ...menuUntuk(operator), ...(operator.peran === "admin" ? [MENU_AKSES] : [])];
+  // PPK membuka Persetujuan lebih dulu, jadi menunya di atas.
+  const daftarMenu =
+    operator.peran === "ppk"
+      ? [MENU_DASBOR, { ...MENU_PERSETUJUAN, pisah: false }, ...menuUntuk(operator).map((m, i) => (i === 0 ? { ...m, pisah: true } : m))]
+      : [MENU_DASBOR, ...menuUntuk(operator), MENU_PERSETUJUAN, ...(operator.peran === "admin" ? [{ ...MENU_AKSES, pisah: false }] : [])];
   const aktif =
     pathname.replace(/\/$/, "") === DASAR
       ? MENU_DASBOR

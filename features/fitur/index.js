@@ -8,9 +8,9 @@
 //
 // `alat` berisi perlengkapan bersama supaya fitur tidak perlu menyalin:
 //   auth.wajibLogin     middleware: tolak tanpa token, isi req.operator
-//   auth.wajibPengubah  middleware: tolak bendahara (hanya memantau)
+//   auth.wajibPengubah  middleware: tolak bendahara dan PPK (hanya memantau)
 //   auth.bolehBidang(op, bidang)  operator hanya bidangnya; admin/bendahara semua
-//   auth.lihatSemua(op) admin/bendahara melihat semua bidang
+//   auth.lihatSemua(op) admin/PPK/bendahara melihat semua bidang
 //   GalatKwitansi       lempar ini untuk pesan 400 ke pengguna
 //   balasGalat(res, err, pesanUmum)
 //   pejabat             penandatangan bawaan (PPK, bendahara) dari .env

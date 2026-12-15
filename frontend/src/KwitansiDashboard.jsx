@@ -48,7 +48,7 @@ const kelasInput =
 export default function KwitansiDashboard({ operator }) {
   // Bendahara memantau semua bidang (statistik + daftar + PDF) tanpa
   // tombol ubah/batal/hapus; server juga menolak perubahannya.
-  const bendahara = operator.peran === "bendahara";
+  const bendahara = ["bendahara", "ppk"].includes(operator.peran);
   const admin = operator.peran === "admin" || bendahara; // = melihat semua bidang
   const tahunIni = Number(hariIni().slice(0, 4));
   const [daftar, setDaftar] = useState([]);

@@ -57,7 +57,7 @@ function Batang({ nilai }) {
 const kelasKartu = "bg-white rounded-3xl border border-mist shadow-2xs p-5";
 
 export default function PanelAnggaran({ operator }) {
-  const pantau = operator?.peran === "admin" || operator?.peran === "bendahara";
+  const pantau = operator?.peran === "admin" || ["bendahara", "ppk"].includes(operator?.peran);
   const [pilihan, setPilihan] = useState(null); // null = semua bidang (khusus pemantau)
   const bidang = pantau ? pilihan : operator?.bidang || null;
 

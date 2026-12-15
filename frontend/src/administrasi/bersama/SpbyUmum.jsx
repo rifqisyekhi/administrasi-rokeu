@@ -82,7 +82,7 @@ function Daftar({ atur, operator }) {
 
   const aksi = (d) => (
     <AksiBaris
-      bisaUbah={operator.peran !== "bendahara"}
+      bisaUbah={!["bendahara", "ppk"].includes(operator.peran)}
       keUbah={jalur(atur.slug, d.id)}
       bukaPdf={() => bukaPdf({ url: `${alamat}/${d.id}/pdf` }).catch((e) => kabari(e.message, "error"))}
       hapus={() => hapus(d)}
@@ -208,7 +208,7 @@ function Form({ atur, operator }) {
   const { id } = useParams();
   const baru = id === "baru";
   const navigate = useNavigate();
-  const bendahara = operator.peran === "bendahara";
+  const bendahara = ["bendahara", "ppk"].includes(operator.peran);
   const [form, setForm] = useState(() => ({
     tanggal: hariIni(),
     nomor_spby: "",

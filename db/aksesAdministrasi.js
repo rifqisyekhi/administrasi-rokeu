@@ -13,19 +13,25 @@ const { tanpaGelar } = require("../features/tanpaGelar");
 
 const BERKAS_SKEMA = path.join(__dirname, "012-akses-administrasi.sql");
 
-async function pastikanSkema() {
-  try {
-    await kueri(await fs.promises.readFile(BERKAS_SKEMA, "utf8"));
-    console.log("[AKSES] Tabel akses administrasi siap.");
-    return true;
-  } catch (err) {
-    console.error(
-      "[AKSES] Migrasi db/012-akses-administrasi.sql gagal:",
-      err?.message || err,
-      "\n        Jalankan tangan: psql -h 127.0.0.1 -U siska -d db_siska -w -v ON_ERROR_STOP=1 -f db/012-akses-administrasi.sql",
-    );
-    return false;
-  }
+// Sekali saja per proses: migrasi 016 (persetujuan) menunggu ini selesai.
+let skema = null;
+function pastikanSkema() {
+  skema ??= (async () => {
+    try {
+      await kueri(await fs.promises.readFile(BERKAS_SKEMA, "utf8"));
+      console.log("[AKSES] Tabel akses administrasi siap.");
+      return true;
+    } catch (err) {
+      console.error(
+        "[AKSES] Migrasi db/012-akses-administrasi.sql gagal:",
+        err?.message || err,
+        "\n        Jalankan tangan: psql -h 127.0.0.1 -U siska -d db_siska -w -v ON_ERROR_STOP=1 -f db/012-akses-administrasi.sql",
+      );
+      skema = null;
+      return false;
+    }
+  })();
+  return skema;
 }
 
 // Peran satu pegawai, atau null kalau belum diberi akses.
@@ -42,7 +48,7 @@ async function daftar() {
            p.nama, p.nip, p.jabatan, p.sub_unit, (p.id IS NULL) AS terhapus
       FROM akses_administrasi a
       LEFT JOIN pegawai p ON p.id = a.pegawai_id
-     ORDER BY CASE a.peran WHEN 'admin' THEN 0 WHEN 'bendahara' THEN 1 ELSE 2 END,
+     ORDER BY CASE a.peran WHEN 'admin' THEN 0 WHEN 'ppk' THEN 1 WHEN 'bendahara' THEN 2 ELSE 3 END,
               a.bidang NULLS FIRST, p.nama
   `);
   // Nama tampil tanpa gelar, sama seperti di seluruh Administrasi Rokeu.

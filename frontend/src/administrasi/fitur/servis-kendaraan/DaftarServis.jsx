@@ -83,7 +83,7 @@ export default function DaftarServis({ operator }) {
   const aksi = (d) => (
     <AksiBaris
       bisaPdf={d.sumber === "web-spby" || !!d.berkas_pdf}
-      bisaUbah={operator.peran !== "bendahara"}
+      bisaUbah={!["bendahara", "ppk"].includes(operator.peran)}
       keUbah={jalur("servis-kendaraan", d.id)}
       bukaPdf={() => bukaPdf({ url: `api/kwitansi/servis-kendaraan/${d.id}/pdf` }).catch((e) => kabari(e.message, "error"))}
       hapus={() => hapus(d)}

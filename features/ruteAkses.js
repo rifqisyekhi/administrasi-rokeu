@@ -14,7 +14,7 @@ const auth = require("./kwitansiAuth");
 const dbAkses = require("../db/aksesAdministrasi");
 const dbPegawai = require("../db/pegawai");
 
-const PERAN = ["admin", "bendahara", "operator"];
+const PERAN = ["admin", "ppk", "bendahara", "operator"];
 
 class GalatAkses extends Error {}
 
@@ -71,7 +71,7 @@ function pasangRuteAkses(app) {
       const { id, pegawai } = await sasaran(req);
       if (!pegawai) throw new GalatAkses("Pegawai tidak ditemukan di Master Data.");
       const peran = String(req.body?.peran || "");
-      if (!PERAN.includes(peran)) throw new GalatAkses("Pilih peran: admin, bendahara, atau operator.");
+      if (!PERAN.includes(peran)) throw new GalatAkses("Pilih peran: admin, PPK, bendahara, atau operator.");
       const bidang = peran === "operator" ? String(req.body?.bidang || "").toUpperCase() : null;
       if (peran === "operator" && !auth.BIDANG.includes(bidang)) {
         throw new GalatAkses(`Operator wajib punya bidang: ${auth.BIDANG.join(", ")}.`);

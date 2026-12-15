@@ -4,6 +4,7 @@ import KerangkaAdministrasi from './administrasi/Kerangka'
 import { MENU_ADMINISTRASI } from './administrasi/menu'
 import Beranda from './administrasi/Beranda'
 import KelolaAkses from './administrasi/KelolaAkses'
+import Persetujuan from './administrasi/Persetujuan'
 import { DASAR, jalur } from './administrasi/jalur'
 
 // =========================================================
@@ -27,6 +28,8 @@ function App() {
           ))}
           {/* Khusus admin; halamannya sendiri menolak peran lain, server juga. */}
           <Route path="kelola-akses" element={<Halaman komponen={KelolaAkses} />} />
+          {/* Semua peran: operator mengajukan, PPK menyetujui, lainnya memantau. */}
+          <Route path="persetujuan" element={<Halaman komponen={Persetujuan} />} />
         </Route>
 
         {/* Alamat lama → alamat baru, supaya bookmark yang tersebar tidak mati. */}

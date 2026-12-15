@@ -334,7 +334,7 @@ export default function FormLangganan({ operator }) {
   const { id } = useParams();
   const baru = !id || id === "baru";
   const navigate = useNavigate();
-  const bendahara = operator?.peran === "bendahara";
+  const bendahara = ["bendahara", "ppk"].includes(operator?.peran);
   const [ref, setRef] = useState(REF_BAWAAN);
   const [galatMuat, setGalatMuat] = useState("");
   const [form, setForm] = useState(() => FORM_AWAL());

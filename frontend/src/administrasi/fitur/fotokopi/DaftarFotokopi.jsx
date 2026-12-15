@@ -55,7 +55,7 @@ function ambilKodeMak(akunStr) {
 }
 
 export default function DaftarFotokopi({ operator }) {
-  const bendahara = operator?.peran === "bendahara";
+  const bendahara = ["bendahara", "ppk"].includes(operator?.peran);
   const admin = operator?.peran === "admin" || bendahara;
 
   const [daftar, setDaftar] = useState([]);
