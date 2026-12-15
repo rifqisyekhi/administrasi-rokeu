@@ -73,6 +73,9 @@ function pasang(app, alat) {
       biaya,
       keterangan: teks(isian.keterangan, 500),
       nomor_spby: teks(isian.nomor_spby, 100),
+      no_bku: teks(isian.no_bku, 50),
+      ttd_penerima_nama: teks(isian.ttd_penerima_nama, 150),
+      ttd_penerima_nip: teks(isian.ttd_penerima_nip, 30).replace(/\s+/g, ""),
       foto,
     };
   }
@@ -82,7 +85,7 @@ function pasang(app, alat) {
   };
 
   const kirimPdf = (res, servis) => {
-    const nama = `SPBY_Servis_${servis.plat || servis.nama_kendaraan}_${servis.tanggal_servis}.pdf`.replace(/[^\w.-]+/g, "_");
+    const nama = `SPBY_Kwitansi_Servis_${servis.plat || servis.nama_kendaraan}_${servis.tanggal_servis}.pdf`.replace(/[^\w.-]+/g, "_");
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", `inline; filename="${nama}"`);
     try {

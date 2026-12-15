@@ -18,14 +18,21 @@
 BEGIN;
 
 CREATE TABLE IF NOT EXISTS spby_servis (
-    servis_id     BIGINT      PRIMARY KEY,
-    nomor_spby    TEXT        NOT NULL DEFAULT '',
+    servis_id         BIGINT      PRIMARY KEY,
+    nomor_spby        TEXT        NOT NULL DEFAULT '',
+    no_bku            TEXT        NOT NULL DEFAULT '',
+    ttd_penerima_nama TEXT        NOT NULL DEFAULT '',
+    ttd_penerima_nip  TEXT        NOT NULL DEFAULT '',
     -- [{jenis: 'nota' | 'dokumentasi', nama, dataUrl}]
-    foto          JSONB       NOT NULL DEFAULT '[]'::jsonb,
-    dibuat_oleh   TEXT        NOT NULL DEFAULT '',
-    diubah_oleh   TEXT        NOT NULL DEFAULT '',
-    dibuat_pada   TIMESTAMPTZ NOT NULL DEFAULT now(),
-    diubah_pada   TIMESTAMPTZ NOT NULL DEFAULT now()
+    foto              JSONB       NOT NULL DEFAULT '[]'::jsonb,
+    dibuat_oleh       TEXT        NOT NULL DEFAULT '',
+    diubah_oleh       TEXT        NOT NULL DEFAULT '',
+    dibuat_pada       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    diubah_pada       TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE spby_servis ADD COLUMN IF NOT EXISTS no_bku TEXT NOT NULL DEFAULT '';
+ALTER TABLE spby_servis ADD COLUMN IF NOT EXISTS ttd_penerima_nama TEXT NOT NULL DEFAULT '';
+ALTER TABLE spby_servis ADD COLUMN IF NOT EXISTS ttd_penerima_nip TEXT NOT NULL DEFAULT '';
 
 COMMIT;

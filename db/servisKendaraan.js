@@ -20,6 +20,9 @@ const KOLOM = `
   s.jumlah_foto_nota, s.jumlah_foto_dokumentasi, s.berkas_pdf, s.sumber,
   s.dibuat_pada, s.diubah_pada,
   COALESCE(w.nomor_spby, '') AS nomor_spby,
+  COALESCE(w.no_bku, '') AS no_bku,
+  COALESCE(w.ttd_penerima_nama, '') AS ttd_penerima_nama,
+  COALESCE(w.ttd_penerima_nip, '') AS ttd_penerima_nip,
   COALESCE(w.diubah_oleh, '') AS diubah_oleh
 `;
 const DARI = "FROM servis_kendaraan s LEFT JOIN spby_servis w ON w.servis_id = s.id";
@@ -78,8 +81,18 @@ async function buat({ isian, operator }) {
       ],
     );
     await koneksi.query(
-      "INSERT INTO spby_servis (servis_id, nomor_spby, foto, dibuat_oleh, diubah_oleh) VALUES ($1,$2,$3,$4,$4)",
-      [rows[0].id, isian.nomor_spby, JSON.stringify(isian.foto), operator.nama],
+      `INSERT INTO spby_servis
+         (servis_id, nomor_spby, no_bku, ttd_penerima_nama, ttd_penerima_nip, foto, dibuat_oleh, diubah_oleh)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$7)`,
+      [
+        rows[0].id,
+        isian.nomor_spby,
+        isian.no_bku || "",
+        isian.ttd_penerima_nama || "",
+        isian.ttd_penerima_nip || "",
+        JSON.stringify(isian.foto),
+        operator.nama,
+      ],
     );
     return rows[0].id;
   });
@@ -104,11 +117,26 @@ async function ubah(id, { isian, dariWeb, operator }) {
     );
     if (dariWeb) {
       await koneksi.query(
-        `INSERT INTO spby_servis (servis_id, nomor_spby, foto, dibuat_oleh, diubah_oleh) VALUES ($1,$2,$3,$4,$4)
+        `INSERT INTO spby_servis
+           (servis_id, nomor_spby, no_bku, ttd_penerima_nama, ttd_penerima_nip, foto, dibuat_oleh, diubah_oleh)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$7)
          ON CONFLICT (servis_id) DO UPDATE
-           SET nomor_spby = EXCLUDED.nomor_spby, foto = EXCLUDED.foto,
-               diubah_oleh = EXCLUDED.diubah_oleh, diubah_pada = now()`,
-        [Number(id), isian.nomor_spby, JSON.stringify(isian.foto), operator.nama],
+           SET nomor_spby = EXCLUDED.nomor_spby,
+               no_bku = EXCLUDED.no_bku,
+               ttd_penerima_nama = EXCLUDED.ttd_penerima_nama,
+               ttd_penerima_nip = EXCLUDED.ttd_penerima_nip,
+               foto = EXCLUDED.foto,
+               diubah_oleh = EXCLUDED.diubah_oleh,
+               diubah_pada = now()`,
+        [
+          Number(id),
+          isian.nomor_spby,
+          isian.no_bku || "",
+          isian.ttd_penerima_nama || "",
+          isian.ttd_penerima_nip || "",
+          JSON.stringify(isian.foto),
+          operator.nama,
+        ],
       );
     }
   });
