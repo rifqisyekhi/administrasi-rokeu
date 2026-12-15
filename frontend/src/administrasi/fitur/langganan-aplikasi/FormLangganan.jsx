@@ -24,10 +24,9 @@ import {
 // dan rincian biaya. Server menyusun PDF Surat Perintah Bayar (SPBY)
 // beserta kwitansinya.
 // Simpan/ubah hanya lewat API; angka pratinjau dihitung server
-// (POST .../hitung). localStorage hanya untuk draf form baru yang belum
-// disimpan.
+// (POST .../hitung). Form baru selalu dimulai kosong dari awal.
 
-const KUNCI_DRAF = "kwitansi-langganan-draf";
+const KUNCI_DRAF_LAMA = "kwitansi-langganan-draf";
 
 const BIDANG_BAWAAN = ["BMN", "PTUK", "TU", "AKLAP", "PA"];
 
@@ -124,12 +123,13 @@ const APLIKASI_POPULER_BAWAAN = [
 ];
 
 
-// Diisi dari server (.env KWITANSI_LANGGANAN_PENERIMA_*).
-const PENERIMA_TETAP_BAWAAN = {
-  nama: "",
-  nip: "",
-  jabatan: "",
-};
+function tanpaGelar(nama) {
+  let n = String(nama ?? "").trim();
+  const koma = n.indexOf(",");
+  if (koma > 0) n = n.slice(0, koma);
+  n = n.replace(/\.\s+(?:[SMD]\.|A\.?Md\.?|Ir\.|Dr\.)[A-Za-z.]*(?:\s+[A-Z][A-Za-z]*\.[A-Za-z.]*)*\s*$/, "");
+  return n.replace(/[\s.,]+$/, "").trim();
+}
 
 const REF_BAWAAN = {
   bidang: BIDANG_BAWAAN,
@@ -140,7 +140,6 @@ const REF_BAWAAN = {
   aplikasiPopuler: APLIKASI_POPULER_BAWAAN,
   periode: ["Bulanan", "Triwulanan", "Semesteran", "Tahunan", "Sekali Bayar"],
   satuan: ["Lisensi", "Akun", "Bulan", "Tahun", "Paket", "Unit"],
-  penerimaTetap: PENERIMA_TETAP_BAWAAN,
 };
 
 const RINCIAN_KOSONG = {
@@ -175,46 +174,30 @@ const FORM_AWAL = () => {
     nomor_spby: "",
     no_bku: "",
     cetak_tanggal_lengkap: false,
-    penerima_nama: PENERIMA_TETAP_BAWAAN.nama,
-    penerima_nip: PENERIMA_TETAP_BAWAAN.nip,
-    penerima_jabatan: PENERIMA_TETAP_BAWAAN.jabatan,
+    penerima_nama: "",
+    penerima_nip: "",
+    penerima_jabatan: "",
     rincian: [{ ...RINCIAN_KOSONG }],
     lampiran: [],
   };
 };
-
-function bacaDraf() {
-  try {
-    const d = JSON.parse(localStorage.getItem(KUNCI_DRAF) || "null");
-    if (d && Array.isArray(d.rincian)) {
-      const awal = FORM_AWAL();
-      const tanggalMulai = d.tanggal_mulai || awal.tanggal_mulai;
-      return {
-        ...awal,
-        ...d,
-        ...lengkapiSegmenIsian(d),
-        rincian: d.rincian.map((item) => ({ ...RINCIAN_KOSONG, ...item, pajak: "" })),
-        tanggal_mulai: tanggalMulai,
-        tanggal_selesai: tanggalMulai,
-        penerima_nama: PENERIMA_TETAP_BAWAAN.nama,
-        penerima_nip: PENERIMA_TETAP_BAWAAN.nip,
-        penerima_jabatan: PENERIMA_TETAP_BAWAAN.jabatan,
-        lampiran: [],
-      };
-    }
-  } catch {
-    // abaikan jika draf rusak
-  }
-  return FORM_AWAL();
-}
 
 const rupiah = (n) => "Rp " + Math.floor(Number(n) || 0).toLocaleString("id-ID");
 
 const kelasInput =
   "w-full px-3.5 py-2.5 rounded-xl bg-paper/60 hover:bg-paper focus:bg-white border border-mist focus:border-brand focus:ring-4 focus:ring-brand/10 outline-none text-sm font-medium transition-all";
 
-const kelasInputTerkunci =
-  "w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-mist text-slate-700 text-sm font-medium cursor-not-allowed outline-none";
+// Nama & NIP penanda tangan kolom ke-3 kwitansi: dari akun operator,
+// hanya ditampilkan (server yang mengisinya saat disimpan).
+function TtdDariAkun({ ttd }) {
+  return (
+    <div className="rounded-xl border border-mist bg-slate-50 px-3.5 py-2.5">
+      <p className="text-sm font-bold text-navy break-words">{ttd.nama || "-"}</p>
+      <p className="text-xs text-slate-500 tabular-nums">NIP {ttd.nip || "-"}</p>
+      <p className="text-[11px] text-slate-400 mt-1">Otomatis dari akun operator yang membuat data ini</p>
+    </div>
+  );
+}
 
 function Medan({ label, children, petunjuk, className = "" }) {
   return (
@@ -354,7 +337,7 @@ export default function FormLangganan({ operator }) {
   const bendahara = operator?.peran === "bendahara";
   const [ref, setRef] = useState(REF_BAWAAN);
   const [galatMuat, setGalatMuat] = useState("");
-  const [form, setForm] = useState(() => (baru ? bacaDraf() : FORM_AWAL()));
+  const [form, setForm] = useState(() => FORM_AWAL());
   const [tersimpan, setTersimpan] = useState(null);
   const [bidang, setBidang] = useState(operator?.bidang || "");
   const [menyimpan, setMenyimpan] = useState(false);
@@ -364,7 +347,21 @@ export default function FormLangganan({ operator }) {
   const [membuatPdf, setMembuatPdf] = useState(false);
   const [toast, setToast] = useState(null);
   const urutanHitung = useRef(0);
-  const penerimaTetapRef = useRef(PENERIMA_TETAP_BAWAAN);
+
+  // Penanda tangan kolom ke-3: pembuat data (tersimpan) atau akun operator yang login.
+  const ttdPenerima = useMemo(() => {
+    const akunLogin = {
+      nama: tanpaGelar(operator?.nama),
+      nip: String(operator?.nip || "").replace(/\s+/g, ""),
+    };
+    if (!baru && form.penerima_nama) {
+      return {
+        nama: tanpaGelar(form.penerima_nama),
+        nip: String(form.penerima_nip || "").replace(/\s+/g, ""),
+      };
+    }
+    return akunLogin;
+  }, [baru, form.penerima_nama, form.penerima_nip, operator?.nama, operator?.nip]);
 
   const kabari = (text, type = "success") => {
     setToast({ text, type });
@@ -378,21 +375,15 @@ export default function FormLangganan({ operator }) {
           const daftarAplikasi = Array.isArray(r.aplikasiPopuler)
             ? r.aplikasiPopuler
             : APLIKASI_POPULER_BAWAAN;
-          const penerimaTetap = r.penerimaTetap?.nama ? r.penerimaTetap : PENERIMA_TETAP_BAWAAN;
-          penerimaTetapRef.current = penerimaTetap;
           setRef((lama) => ({
             ...lama,
             ...r,
             aplikasiPopuler: daftarAplikasi.length ? daftarAplikasi : APLIKASI_POPULER_BAWAAN,
             bidang: Array.isArray(r.bidang) && r.bidang.length ? r.bidang : lama.bidang,
-            penerimaTetap,
           }));
           setForm((f) => ({
             ...f,
             ...lengkapiSegmenIsian(f, r.awalanAkun || AWALAN_AKUN_BAWAAN),
-            penerima_nama: penerimaTetap.nama,
-            penerima_nip: penerimaTetap.nip,
-            penerima_jabatan: penerimaTetap.jabatan,
           }));
         }
       })
@@ -400,10 +391,16 @@ export default function FormLangganan({ operator }) {
   }, []);
 
   useEffect(() => {
-    if (baru) return;
+    if (baru) {
+      try {
+        localStorage.removeItem(KUNCI_DRAF_LAMA);
+      } catch {
+        // abaikan
+      }
+      return;
+    }
     apiKwitansi({ url: `api/kwitansi/langganan-aplikasi/${id}` })
       .then((b) => {
-        const pt = penerimaTetapRef.current || PENERIMA_TETAP_BAWAAN;
         const awal = FORM_AWAL();
         const tanggalMulai = b.isian?.tanggal_mulai || b.isian?.tanggal_bayar || awal.tanggal_mulai;
         setTersimpan(b);
@@ -414,23 +411,10 @@ export default function FormLangganan({ operator }) {
           ...lengkapiSegmenIsian(b.isian),
           tanggal_mulai: tanggalMulai,
           tanggal_selesai: tanggalMulai,
-          penerima_nama: pt.nama,
-          penerima_nip: pt.nip,
-          penerima_jabatan: pt.jabatan,
         });
       })
       .catch((e) => setGalatMuat(e.message || "Gagal memuat data langganan aplikasi"));
   }, [id, baru]);
-
-  // Simpan draf tanpa gambar lampiran agar tidak melebihi batas localStorage.
-  useEffect(() => {
-    if (!baru) return;
-    try {
-      localStorage.setItem(KUNCI_DRAF, JSON.stringify({ ...form, lampiran: undefined }));
-    } catch {
-      // abaikan
-    }
-  }, [form, baru]);
 
   useEffect(() => {
     const nomor = ++urutanHitung.current;
@@ -440,7 +424,15 @@ export default function FormLangganan({ operator }) {
         const h = await apiKwitansi({
           url: "api/kwitansi/langganan-aplikasi/hitung",
           method: "POST",
-          body: { isian: { ...form, lampiran: undefined } },
+          body: {
+            isian: {
+              ...form,
+              penerima_nama: ttdPenerima.nama,
+              penerima_nip: ttdPenerima.nip,
+              penerima_jabatan: "",
+              lampiran: undefined,
+            },
+          },
         });
         if (nomor !== urutanHitung.current) return;
         setHasil(h);
@@ -454,7 +446,7 @@ export default function FormLangganan({ operator }) {
       }
     }, 250);
     return () => clearTimeout(t);
-  }, [form]);
+  }, [form, ttdPenerima]);
 
   const ubah = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -532,6 +524,13 @@ export default function FormLangganan({ operator }) {
       rincian: f.rincian.map((r, j) => (j === i ? { ...r, [k]: v } : r)),
     }));
 
+  const isianTerkirim = () => ({
+    ...form,
+    penerima_nama: ttdPenerima.nama,
+    penerima_nip: ttdPenerima.nip,
+    penerima_jabatan: "",
+  });
+
   const buatPdf = async () => {
     setMembuatPdf(true);
     try {
@@ -543,7 +542,7 @@ export default function FormLangganan({ operator }) {
         await bukaPdf({
           url: "api/kwitansi/langganan-aplikasi/pdf",
           method: "POST",
-          body: { isian: form },
+          body: { isian: isianTerkirim() },
         });
       }
       kabari("PDF SPBY & Kwitansi dibuka");
@@ -561,18 +560,13 @@ export default function FormLangganan({ operator }) {
         await apiKwitansi({
           url: "api/kwitansi/langganan-aplikasi",
           method: "POST",
-          body: { isian: form, bidang },
+          body: { isian: isianTerkirim(), bidang },
         });
-        try {
-          localStorage.removeItem(KUNCI_DRAF);
-        } catch {
-          // abaikan
-        }
       } else {
         await apiKwitansi({
           url: `api/kwitansi/langganan-aplikasi/${id}`,
           method: "PUT",
-          body: { isian: form },
+          body: { isian: isianTerkirim() },
         });
       }
       navigate(jalur("langganan-aplikasi"));
@@ -583,7 +577,6 @@ export default function FormLangganan({ operator }) {
   };
 
   const ulangi = () => {
-    const pt = ref?.penerimaTetap || PENERIMA_TETAP_BAWAAN;
     const def = ref?.segmenAkunBawaan || NILAI_SEGMEN_AWAL;
     setForm({
       ...FORM_AWAL(),
@@ -597,9 +590,6 @@ export default function FormLangganan({ operator }) {
         },
         awalanAkun,
       ),
-      penerima_nama: pt.nama,
-      penerima_nip: pt.nip,
-      penerima_jabatan: pt.jabatan,
     });
   };
 
@@ -833,38 +823,14 @@ export default function FormLangganan({ operator }) {
                     onChange={(e) => ubah("nomor_spby", e.target.value)}
                   />
                 </Medan>
-              </div>
-            </section>
 
-            {/* ---------- Kepada / Penerima ---------- */}
-            <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6">
-              <h2 className="text-base font-extrabold mb-4">Penerima Uang</h2>
-
-              <div className="grid sm:grid-cols-2 gap-4">
-                <Medan label="Nama pegawai" petunjuk="Pegawai yang membayarkan langganan; menandatangani kwitansi">
-                  <input
-                    className={kelasInputTerkunci}
-                    value={form.penerima_nama}
-                    readOnly
-                    disabled
-                  />
-                </Medan>
-                <Medan label="NIP">
-                  <input
-                    className={kelasInputTerkunci + " tabular-nums"}
-                    value={form.penerima_nip}
-                    readOnly
-                    disabled
-                  />
-                </Medan>
-                <Medan label="Jabatan" className="sm:col-span-2">
-                  <input
-                    className={kelasInputTerkunci}
-                    value={form.penerima_jabatan}
-                    readOnly
-                    disabled
-                  />
-                </Medan>
+                {/* Kolom Tanda Tangan Ke-3 Kwitansi */}
+                <div className="sm:col-span-2 border-t border-slate-100 pt-3.5 space-y-2">
+                  <label className="block text-xs font-bold text-slate-700">
+                    Kolom Tanda Tangan Ke-3 Kwitansi
+                  </label>
+                  <TtdDariAkun ttd={ttdPenerima} />
+                </div>
               </div>
             </section>
 
@@ -970,7 +936,8 @@ export default function FormLangganan({ operator }) {
                       {hasil.paket ? ` (${hasil.paket})` : ""}
                     </p>
                     <p className="text-xs text-slate-500 truncate">
-                      Kepada: {hasil.penyedia || hasil.namaAplikasi} • Penerima uang: {hasil.penerima.nama}
+                      Kepada: {hasil.penyedia || hasil.namaAplikasi} • TTD ke-3:{" "}
+                      {hasil.penerima?.nama || ttdPenerima.nama || "-"}
                     </p>
                     <p className="text-[11px] text-slate-500 mt-0.5">
                       MAK: {hasil.kegiatanMak} • Kode: {hasil.kodeAkun}
