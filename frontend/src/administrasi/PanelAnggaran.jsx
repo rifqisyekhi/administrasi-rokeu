@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Info, Landmark, Users, Wallet } from "lucide-react";
+import { apiKwitansi } from "../services/sesiKwitansi";
 import {
   BIDANG_ANGGARAN,
   KEGIATAN,
-  TAHUN_ANGGARAN,
   UP_CONTOH,
   akunAnggaran,
   realisasiBulanan,
@@ -15,8 +15,9 @@ import { tgl } from "./bersama/alat";
 // PANEL PAGU & REALISASI ANGGARAN (DASHBOARD)
 // =========================================================
 //
-// SEMENTARA memakai data contoh (anggaranContoh.js), ditandai "Data contoh"
-// supaya tidak dikira angka resmi.
+// Pagu dan realisasi dari server (api/kwitansi/pagu). Selama pagu tahun ini
+// belum diisi, memakai anggaranContoh.js dengan tanda "Data contoh". Kartu
+// Uang Persediaan masih selalu data contoh.
 //
 // Mengikuti aturan bidang yang sama dengan server:
 //   operator (TU/AKLAP/BMN/PA/PTUK) → hanya anggaran bidangnya;
@@ -56,35 +57,57 @@ export default function PanelAnggaran({ operator }) {
   const pantau = operator?.peran === "admin" || ["bendahara", "ppk"].includes(operator?.peran);
   const [pilihan, setPilihan] = useState(null); // null = semua bidang (khusus pemantau)
   const bidang = pantau ? pilihan : operator?.bidang || null;
+  const tahun = new Date().getFullYear();
+  const [dataAsli, setDataAsli] = useState(null);
+
+  useEffect(() => {
+    let usang = false;
+    const q = new URLSearchParams({ tahun: String(tahun) });
+    if (bidang) q.set("bidang", bidang);
+    apiKwitansi({ url: `api/kwitansi/pagu?${q}` })
+      .then((r) => !usang && setDataAsli(r))
+      .catch(() => !usang && setDataAsli(null));
+    return () => {
+      usang = true;
+    };
+  }, [tahun, bidang]);
 
   if (!pantau && !BIDANG_ANGGARAN.includes(bidang)) {
     return (
       <section>
-        <h3 className="text-sm font-extrabold mb-3">Pagu & realisasi anggaran {TAHUN_ANGGARAN}</h3>
+        <h3 className="text-sm font-extrabold mb-3">Pagu & realisasi anggaran {tahun}</h3>
         <p className={`${kelasKartu} text-sm text-slate-400 font-semibold`}>Belum ada data anggaran untuk bidang Anda.</p>
       </section>
     );
   }
 
-  const akun = akunAnggaran(bidang).sort((a, b) => persen(b.realisasi, b.pagu) - persen(a.realisasi, a.pagu));
-  const pagu = akun.reduce((a, x) => a + x.pagu, 0);
-  const realisasi = akun.reduce((a, x) => a + x.realisasi, 0);
-  const sisa = pagu - realisasi;
-  const pReal = persen(realisasi, pagu);
-  const bulanan = realisasiBulanan(bidang);
+  // Selama pagu tahun ini belum diisi admin, yang tampil tetap data contoh.
+  const pakaiAsli = dataAsli?.pagu > 0;
+  const akun = (pakaiAsli ? dataAsli.akun : akunAnggaran(bidang))
+    .slice()
+    .sort((a, b) => persen(b.realisasi, b.pagu) - persen(a.realisasi, a.pagu));
+  const pagu = pakaiAsli ? Number(dataAsli.pagu) || 0 : akun.reduce((a, x) => a + x.pagu, 0);
+  const realisasi = pakaiAsli ? Number(dataAsli.realisasi) || 0 : akun.reduce((a, x) => a + x.realisasi, 0);
+  const uangMuka = pakaiAsli ? Number(dataAsli.uangMuka) || 0 : 0;
+  const sisa = pakaiAsli ? Number(dataAsli.sisa) || 0 : pagu - realisasi;
+  const pReal = persen(realisasi + uangMuka, pagu);
+  const bulanan = pakaiAsli ? dataAsli.bulanan || Array(12).fill(0) : realisasiBulanan(bidang);
+  const perBidang = pakaiAsli ? dataAsli.perBidang || [] : ringkasPerBidang();
   const lingkup = bidang ? `Bidang ${bidang}` : "Semua bidang";
 
   return (
     <section>
       <div className="flex flex-wrap items-center gap-2 mb-3">
-        <h3 className="text-sm font-extrabold">Pagu & realisasi anggaran {TAHUN_ANGGARAN}</h3>
+        <h3 className="text-sm font-extrabold">Pagu & realisasi anggaran {tahun}</h3>
         <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-brand/10 text-brand">{lingkup}</span>
-        <span
-          className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200"
-          title="Angka karangan untuk contoh tampilan, bukan data DIPA/POK sebenarnya."
-        >
-          <Info className="w-3 h-3" /> Data contoh
-        </span>
+        {!pakaiAsli && (
+          <span
+            className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200"
+            title="Pagu tahun ini belum diisi, jadi angka ini hanya contoh tampilan, bukan data DIPA/POK sebenarnya."
+          >
+            <Info className="w-3 h-3" /> Data contoh
+          </span>
+        )}
       </div>
 
       {/* Pemilih bidang: hanya untuk bendahara/admin */}
@@ -114,8 +137,8 @@ export default function PanelAnggaran({ operator }) {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {[
           ["Pagu", pagu, `${lingkup} • ${KEGIATAN}`],
-          ["Realisasi", realisasi, `${fmtPersen(pReal)} dari pagu`],
-          ["Sisa pagu", sisa, `${fmtPersen(100 - pReal)} tersedia`],
+          ["Realisasi", realisasi, uangMuka > 0 ? `+ uang muka ${rupiah(uangMuka)}` : `${fmtPersen(pReal)} dari pagu`],
+          ["Sisa pagu", sisa, `${fmtPersen(Math.max(0, 100 - pReal))} tersedia`],
         ].map(([l, v, k]) => (
           <div key={l} className="bg-white rounded-2xl border border-mist shadow-2xs p-4 min-w-0">
             <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">{l}</p>
@@ -137,7 +160,7 @@ export default function PanelAnggaran({ operator }) {
       <div className="grid grid-cols-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_360px] gap-4 sm:gap-6 mt-4">
         <div className="space-y-4 sm:space-y-6 min-w-0">
           {/* Per bidang: pemantau, tampilan semua bidang */}
-          {pantau && !bidang && <KartuPerBidang onPilih={setPilihan} />}
+          {pantau && !bidang && <KartuPerBidang daftar={perBidang} onPilih={setPilihan} />}
 
           {/* Per akun */}
           <div className={kelasKartu}>
@@ -164,7 +187,7 @@ export default function PanelAnggaran({ operator }) {
                       <Batang nilai={p} />
                     </div>
                     <p className="text-[11px] text-slate-500 tabular-nums mt-1">
-                      {rupiah(x.realisasi)} dari {rupiah(x.pagu)} • sisa {rupiah(x.pagu - x.realisasi)}
+                      {rupiah(x.realisasi)} dari {rupiah(x.pagu)} • sisa {rupiah(x.sisa ?? x.pagu - x.realisasi)}
                     </p>
                   </li>
                 );
@@ -183,8 +206,8 @@ export default function PanelAnggaran({ operator }) {
   );
 }
 
-function KartuPerBidang({ onPilih }) {
-  const daftar = ringkasPerBidang().sort((a, b) => persen(b.realisasi, b.pagu) - persen(a.realisasi, a.pagu));
+function KartuPerBidang({ daftar: sumber = [], onPilih }) {
+  const daftar = [...sumber].sort((a, b) => persen(b.realisasi, b.pagu) - persen(a.realisasi, a.pagu));
   return (
     <div className={kelasKartu}>
       <div className="flex items-center gap-2 mb-1">
@@ -210,7 +233,7 @@ function KartuPerBidang({ onPilih }) {
                   <Batang nilai={p} />
                 </span>
                 <span className="block text-[11px] text-slate-500 tabular-nums mt-1 truncate">
-                  {rupiah(d.realisasi)} dari {rupiah(d.pagu)} • sisa {rupiah(d.pagu - d.realisasi)}
+                  {rupiah(d.realisasi)} dari {rupiah(d.pagu)} • sisa {rupiah(d.sisa ?? d.pagu - d.realisasi)}
                 </span>
               </button>
             </li>
@@ -230,6 +253,7 @@ function KartuUp() {
       <div className="flex items-center gap-2 mb-1">
         <Wallet className="w-4 h-4 text-brand" />
         <p className="text-sm font-extrabold">Uang Persediaan (UP)</p>
+        <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200">Data contoh</span>
       </div>
       <p className="text-[11px] text-slate-500 mb-4">Bendahara Pengeluaran • GUP terakhir {tgl(up.gupTerakhir)}</p>
       <dl className="space-y-2 text-sm">
@@ -264,7 +288,7 @@ function KartuBulanan({ bulanan, lingkup }) {
     <div className={kelasKartu}>
       <p className="text-sm font-extrabold">Realisasi per bulan</p>
       <p className="text-[11px] text-slate-500 mb-3 h-4 tabular-nums truncate">
-        {sorot === null ? `${lingkup} • arahkan ke batang untuk melihat nilainya` : `${BULAN[sorot]} ${TAHUN_ANGGARAN}: ${rupiah(bulanan[sorot])}`}
+        {sorot === null ? `${lingkup} • arahkan ke batang untuk melihat nilainya` : `${BULAN[sorot]}: ${rupiah(bulanan[sorot])}`}
       </p>
       <div className="flex items-end gap-1 h-32" onMouseLeave={() => setSorot(null)}>
         {bulanan.map((v, i) => (

@@ -7,6 +7,7 @@ import { jalur } from "./jalur";
 import StatistikPerdin from "../StatistikPerdin";
 import PanelAnggaran from "./PanelAnggaran";
 import { tgl } from "./bersama/alat";
+import BerandaBendahara from "./BerandaBendahara";
 
 // =========================================================
 // DASHBOARD (HALAMAN AWAL /administrasi)
@@ -29,14 +30,22 @@ function rupiahSingkat(n) {
 const hariIni = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
 
 // Fitur yang sudah benar-benar berjalan (sisanya halaman "Segera hadir").
-const SUDAH_JADI = new Set(["surat-tugas", "perjalanan-dinas", "langganan-aplikasi", "fotokopi", "bbm-kepala-biro", "konsumsi", "peralatan-kantor", "servis-kendaraan", "pemeliharaan-komputer", "spby-manual"]);
+const SUDAH_JADI = new Set(["surat-tugas", "perjalanan-dinas", "langganan-aplikasi", "fotokopi", "bbm-kepala-biro", "konsumsi", "peralatan-kantor", "servis-kendaraan", "pemeliharaan-komputer", "spby-manual", "uang-muka", "honor-narasumber", "rekap-sptb"]);
 
 function sapaan() {
   const jam = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", hour12: false }).format(new Date()));
   return jam < 11 ? "Selamat pagi" : jam < 15 ? "Selamat siang" : jam < 18 ? "Selamat sore" : "Selamat malam";
 }
 
+// Peran bendahara mendapat Dashboard sendiri (BerandaBendahara.jsx). Akun
+// "Pemantau" juga berperan bendahara di server tetapi hanya memantau, jadi
+// tetap memakai Dashboard umum seperti sebelumnya.
 export default function Beranda({ operator }) {
+  if (operator.peran === "bendahara" && !operator.pemantau) return <BerandaBendahara operator={operator} />;
+  return <BerandaUmum operator={operator} />;
+}
+
+function BerandaUmum({ operator }) {
   const bendahara = ["bendahara", "ppk"].includes(operator.peran);
   const semuaBidang = bendahara || operator.peran === "admin";
   const tahun = hariIni().slice(0, 4);

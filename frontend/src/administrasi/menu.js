@@ -10,7 +10,7 @@
 // tersambung. Fitur baru: tambah folder + satu baris di bawah. nginx tidak
 // perlu diubah — :8005 sudah meneruskan semua /administrasi/....
 
-import { AppWindow, Coffee, FilePenLine, Fuel, MonitorCog, PackageOpen, Plane, Printer, ScrollText, Wrench } from "lucide-react";
+import { AppWindow, Award, ClipboardList, Coffee, FilePenLine, Fuel, MonitorCog, PackageOpen, Plane, Printer, ScrollText, Wallet, Wrench } from "lucide-react";
 import { jalur } from "./jalur";
 import SuratTugas from "./fitur/surat-tugas";
 import PerjalananDinas from "./fitur/perjalanan-dinas";
@@ -22,6 +22,9 @@ import PeralatanKantor from "./fitur/peralatan-kantor";
 import ServisKendaraan from "./fitur/servis-kendaraan";
 import PemeliharaanKomputer from "./fitur/pemeliharaan-komputer";
 import SpbyManual from "./fitur/spby-manual";
+import UangMuka from "./fitur/uang-muka";
+import HonorNarasumber from "./fitur/honor-narasumber";
+import RekapSptb from "./fitur/rekap-sptb";
 
 export const MENU_ADMINISTRASI = [
   {
@@ -97,6 +100,28 @@ export const MENU_ADMINISTRASI = [
     pisah: true,
     keterangan: "Satu SPBY yang semua isinya diketik sendiri.",
     Halaman: SpbyManual,
+  },
+  {
+    slug: "honor-narasumber",
+    label: "Honor Tim / Narasumber",
+    Ikon: Award,
+    keterangan: "SPBY, kwitansi, dan daftar nominatif honorarium.",
+    Halaman: HonorNarasumber,
+  },
+  {
+    slug: "uang-muka",
+    label: "Uang Muka",
+    Ikon: Wallet,
+    pisah: true,
+    keterangan: "Ajukan uang muka ke PPK dengan cek sisa pagu dan hubungkan SPJ.",
+    Halaman: UangMuka,
+  },
+  {
+    slug: "rekap-sptb",
+    label: "Rekap SPTB",
+    Ikon: ClipboardList,
+    keterangan: "Rekap Surat Pernyataan Tanggung Jawab Belanja (SPTB) per bidang.",
+    Halaman: RekapSptb,
   },
 ].map((m) => ({ ...m, path: jalur(m.slug) }));
 

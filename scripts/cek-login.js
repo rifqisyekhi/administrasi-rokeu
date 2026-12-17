@@ -1,14 +1,3 @@
-// =========================================================
-// PEMERIKSA LOGIN ADMINISTRASI ROKEU
-// =========================================================
-//
-// Menjelaskan kenapa sebuah nomor bisa/tidak bisa login, langkah demi
-// langkah, tanpa menyalakan server:
-//
-//   npm run cek-login -- 08123456789
-//
-// Yang dicetak hanya nama & peran (bukan data pribadi lain).
-
 require("dotenv").config({ quiet: true });
 
 const nomor = process.argv[2];

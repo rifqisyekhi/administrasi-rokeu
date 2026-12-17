@@ -27,6 +27,24 @@ const STATUS = {
 const kelasTombol =
   "inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer";
 
+// Uang muka ditampilkan di daftar yang sama, tetapi memakai rutenya sendiri
+// (api/kwitansi/uang-muka) dan tidak mendapat Nomor BKU.
+const STATUS_UANG_MUKA = { draft: "belum", cair: "disetujui", selesai: "disetujui" };
+const barisUangMuka = (u) => ({
+  isUangMuka: true,
+  jenis: "uang-muka",
+  id: u.id,
+  bidang: u.bidang,
+  uraian: `${u.keperluan} (${u.kode_akun})`,
+  tanggal: u.tanggal,
+  nilai: u.nominal,
+  label: "Uang Muka",
+  status: STATUS_UANG_MUKA[u.status] || u.status,
+  catatan: u.catatan_ppk,
+  diajukan_oleh: u.diajukan_oleh,
+  ajuan_sendiri: u.ajuan_sendiri,
+});
+
 export default function Persetujuan({ operator }) {
   const ppk = operator.peran === "ppk";
   const op = operator.peran === "operator";
@@ -73,7 +91,7 @@ export default function Persetujuan({ operator }) {
     ])
       .then(([d, b]) => {
         if (usang) return;
-        setData(d.dokumen);
+        setData([...d.dokumen, ...d.uangMuka.map(barisUangMuka)].sort((x, y) => String(y.tanggal).localeCompare(String(x.tanggal))));
         setBku(b.baris);
         setGalat("");
       })
@@ -102,8 +120,13 @@ export default function Persetujuan({ operator }) {
   const jalankan = async (d, aksi, body, pesan) => {
     setSibuk(`${d.jenis}-${d.id}`);
     try {
-      const url = aksi === "ajukan" ? "api/kwitansi/persetujuan/ajukan" : `api/kwitansi/persetujuan/${d.pengajuan_id}/${aksi}`;
-      const hasil = await apiKwitansi({ url, method: "POST", body: aksi === "ajukan" ? { jenis: d.jenis, id: d.id } : body });
+      let url = aksi === "ajukan" ? "api/kwitansi/persetujuan/ajukan" : `api/kwitansi/persetujuan/${d.pengajuan_id}/${aksi}`;
+      let kirim = aksi === "ajukan" ? { jenis: d.jenis, id: d.id } : body;
+      if (d.isUangMuka) {
+        url = `api/kwitansi/uang-muka/${d.id}/${aksi === "ajukan" ? "ajukan" : "putus"}`;
+        kirim = aksi === "ajukan" ? {} : { status: aksi === "setujui" ? "disetujui" : "dikembalikan", catatan: body.catatan };
+      }
+      const hasil = await apiKwitansi({ url, method: "POST", body: kirim });
       kabari(typeof pesan === "function" ? pesan(hasil) : pesan);
       setPutaran((n) => n + 1);
     } catch (e) {
@@ -120,6 +143,12 @@ export default function Persetujuan({ operator }) {
     }
   };
   const setujui = (d) => {
+    if (d.isUangMuka) {
+      if (window.confirm(`Setujui Uang Muka "${d.uraian}" sebesar ${rupiah(d.nilai)}?`)) {
+        jalankan(d, "setujui", {}, "Uang muka disetujui");
+      }
+      return;
+    }
     if (window.confirm(`Setujui ${d.label} "${d.uraian}" sebesar ${rupiah(d.nilai)}? Nomor BKU akan terbit dan tidak bisa dipakai ulang.`)) {
       jalankan(d, "setujui", {}, (h) => `Disetujui. Nomor BKU ${h.nomor.join(", ")}`);
     }
@@ -143,7 +172,7 @@ export default function Persetujuan({ operator }) {
         </button>,
       );
     }
-    if (op && d.status === "diajukan") {
+    if (op && d.status === "diajukan" && !d.isUangMuka) {
       tombol.push(
         <button key="t" type="button" onClick={() => tarik(d)} disabled={proses} className={`${kelasTombol} border border-mist bg-white hover:bg-paper text-slate-700`}>
           <Undo2 className="w-3.5 h-3.5" /> Tarik
@@ -163,7 +192,7 @@ export default function Persetujuan({ operator }) {
         </button>,
       );
     }
-    if (ppk && d.status === "disetujui") {
+    if (ppk && d.status === "disetujui" && !d.isUangMuka) {
       tombol.push(
         <button key="b" type="button" onClick={() => batalkan(d)} disabled={proses} className={`${kelasTombol} border border-mist bg-white hover:bg-rose-50 text-rose-700`}>
           <XCircle className="w-3.5 h-3.5" /> Batalkan

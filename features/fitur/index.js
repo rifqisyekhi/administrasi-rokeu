@@ -17,7 +17,7 @@
 //   halamanSpby, pasangFontSpby   halaman SPBY yang sama dengan servis kendaraan
 //   terbilangRupiah, tanggalPanjang
 
-const FITUR = ["konsumsi", "langganan-aplikasi", "bbm-kepala-biro", "fotokopi", "servis-kendaraan", "peralatan-kantor", "pemeliharaan-komputer", "spby-manual"];
+const FITUR = ["konsumsi", "langganan-aplikasi", "bbm-kepala-biro", "fotokopi", "servis-kendaraan", "peralatan-kantor", "pemeliharaan-komputer", "spby-manual", "uang-muka", "honor-narasumber", "rekap-sptb"];
 
 function pasangSemuaFitur(app, alat) {
   for (const slug of FITUR) {

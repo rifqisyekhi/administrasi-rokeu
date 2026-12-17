@@ -15,6 +15,7 @@
 
 const auth = require("./kwitansiAuth");
 const db = require("../db/persetujuan");
+const dbUm = require("../db/uangMuka");
 const { JENIS } = require("./persetujuanJenis");
 
 const teks = (v, max) => String(v ?? "").trim().replace(/\s+/g, " ").slice(0, max);
@@ -77,10 +78,12 @@ function pasangRutePersetujuan(app) {
       const op = req.operator;
       const bidang = auth.lihatSemua(op) ? teks(req.query.bidang, 20) || null : op.bidang;
       const tahun = idSah(req.query.tahun);
-      const dokumen = await db.daftarDokumen({ bidang, tahun });
+      const [dokumen, uangMuka] = await Promise.all([db.daftarDokumen({ bidang, tahun }), dbUm.daftar({ bidang, tahun })]);
       res.json({
         // ajuan_sendiri: PPK ini juga yang mengajukan, jadi tidak bisa menyetujui.
         dokumen: dokumen.map((d) => ({ ...d, ajuan_sendiri: db.ajuanSendiri(d, op) })),
+        // Uang muka disetujui lewat rutenya sendiri dan tidak mendapat Nomor BKU.
+        uangMuka: uangMuka.map((u) => ({ ...u, ajuan_sendiri: db.ajuanSendiri(u, op) })),
         jenis: Object.fromEntries(Object.entries(JENIS).map(([k, j]) => [k, j.label])),
       });
     } catch (err) {

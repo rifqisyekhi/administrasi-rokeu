@@ -1,25 +1,3 @@
-// =========================================================
-// SERVER PENGEMBANGAN ADMINISTRASI ROKEU
-// =========================================================
-//
-// Sama seperti server.js (API /api/kwitansi/... dan halaman hasil build
-// di public/), ditambah mode --tanpa-login. Untuk anak magang yang
-// mengerjakan fitur di laptop sendiri.
-//
-//   npm run dev:administrasi                → http://localhost:3999/administrasi
-//   PORT_DEV_ADMINISTRASI=4000 npm run dev:administrasi
-//
-// Butuh DATABASE_URL di .env (Postgres yang sama dengan bot SisKA). Untuk mengubah
-// tampilan sambil melihat hasilnya langsung, jalankan juga
-//   cd frontend && VITE_PROXY_TARGET=http://localhost:3999 npm run dev
-//
-// TANPA LOGIN (khusus laptop pengembang):
-//   npm run dev:tanpa-login                       → masuk otomatis sebagai admin
-//   npm run dev:tanpa-login -- --peran=operator --bidang=BMN
-//   npm run dev:tanpa-login -- --peran=bendahara   (atau --peran=ppk)
-// Halaman langsung terbuka tanpa form login. Hanya ada di skrip ini — server
-// produksi di VPS (server.js) tidak pernah memakainya. Data tetap dibaca dari database.
-
 require("dotenv").config({ quiet: true });
 const fs = require("fs");
 const path = require("path");

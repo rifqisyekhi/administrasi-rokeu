@@ -122,6 +122,17 @@ const JENIS = {
   "peralatan-kantor": spbyUmum("peralatan-kantor", "Peralatan Kantor"),
   "pemeliharaan-komputer": spbyUmum("pemeliharaan-komputer", "Pemeliharaan Komputer"),
   "spby-manual": spbyUmum("spby-manual", "SPBY Manual"),
+  "honor-narasumber": {
+    label: "Honor Tim / Narasumber",
+    tabel: "honor_narasumber",
+    uraian: "t.nama_kegiatan",
+    tanggal: "t.tanggal_kegiatan",
+    aktif: "t.status = 'aktif'",
+    siap: "true",
+    baris: (b) => [
+      { kunci: "no_bku", bruto: Number(b.total) || 0, pajak: Number(b.pajak_pph) || 0, netto: Number(b.netto) || 0 },
+    ],
+  },
 };
 
 module.exports = { JENIS };

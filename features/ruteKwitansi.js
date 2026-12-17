@@ -23,12 +23,14 @@ const { pasangRutePersetujuan } = require("./rutePersetujuan");
 const { pasangRuteSuratTugas } = require("./ruteSuratTugas");
 const { gabungKePerjalanan } = require("./suratTugas");
 const dbSuratTugas = require("../db/suratTugas");
+const dbPagu = require("../db/paguAnggaran");
 
 const tanggalHariIni = () =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
 
 function pasangRuteKwitansi(app) {
   db.pastikanSkema();
+  dbPagu.pastikanSkema();
   // Sebelum semua rute: PPK & bendahara terbaru dari Kelola Akses.
   app.use("/api/kwitansi", segarkanPejabat);
 
@@ -362,6 +364,33 @@ function pasangRuteKwitansi(app) {
       console.error("[API] Gagal membuat surat pembatalan:", err?.message || err);
       if (!res.headersSent) res.status(500).json({ error: "Gagal membuat surat pembatalan" });
       else res.end();
+    }
+  });
+
+  // Pagu, realisasi SPJ, dan sisa anggaran. Operator hanya bidangnya.
+  app.get("/api/kwitansi/pagu", auth.wajibLogin, async (req, res) => {
+    try {
+      const tahun = /^\d{4}$/.test(String(req.query.tahun || "")) ? Number(req.query.tahun) : new Date().getFullYear();
+      const bidang = auth.lihatSemua(req.operator) ? req.query.bidang || null : req.operator.bidang;
+      res.json(await dbPagu.ringkasAnggaran({ tahun, bidang }));
+    } catch (err) {
+      balasGalat(res, err, "Gagal memuat pagu anggaran");
+    }
+  });
+
+  app.put("/api/kwitansi/pagu", auth.wajibLogin, auth.wajibAdmin, async (req, res) => {
+    try {
+      const { tahun, bidang, kode_akun, uraian, pagu } = req.body || {};
+      if (!/^20\d{2}$/.test(String(tahun || ""))) throw new GalatKwitansi("Tahun tidak sah.");
+      if (!auth.BIDANG.includes(bidang)) throw new GalatKwitansi("Bidang tidak sah.");
+      if (!/^\d{6}$/.test(String(kode_akun || ""))) throw new GalatKwitansi("Kode akun harus 6 digit.");
+      if (!Number.isSafeInteger(pagu) || pagu < 0) throw new GalatKwitansi("Pagu harus angka bulat, minimal 0.");
+      res.json(await dbPagu.simpanPagu({
+        tahun: Number(tahun), bidang, kode_akun: String(kode_akun), uraian: String(uraian || "").trim().slice(0, 200),
+        pagu, oleh: req.operator.nama,
+      }));
+    } catch (err) {
+      balasGalat(res, err, "Gagal menyimpan pagu anggaran");
     }
   });
 
