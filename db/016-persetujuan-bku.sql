@@ -41,6 +41,10 @@ CREATE TABLE IF NOT EXISTS pengajuan_spj (
     UNIQUE (jenis, ref_id)
 );
 
+-- Pegawai yang mengajukan (pegawai.id), supaya PPK yang juga operator tidak
+-- bisa menyetujui ajuannya sendiri. Kosong untuk pengajuan lama.
+ALTER TABLE pengajuan_spj ADD COLUMN IF NOT EXISTS diajukan_id BIGINT;
+
 CREATE INDEX IF NOT EXISTS pengajuan_spj_status ON pengajuan_spj (status, diajukan_pada);
 
 -- Penghitung Nomor BKU per tahun anggaran. Dinaikkan dengan

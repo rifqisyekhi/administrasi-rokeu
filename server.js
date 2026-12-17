@@ -10,9 +10,6 @@ const HOST = process.env.HOST_ADMINISTRASI || "127.0.0.1";
 const PUBLIK = path.join(__dirname, "public");
 
 // DATABASE_URL kosong sudah ditolak oleh db/kolam.js saat dimuat.
-for (const v of ["KWITANSI_PPK_NAMA", "KWITANSI_PPK_NIP", "KWITANSI_BENDAHARA_NAMA", "KWITANSI_BENDAHARA_NIP"]) {
-  if (!process.env[v]) console.warn(`[ADMINISTRASI] ${v} kosong: nama/NIP penandatangan di PDF akan kosong.`);
-}
 if (loginSemuaPegawai()) {
   console.warn("[ADMINISTRASI] KWITANSI_LOGIN_SEMUA aktif: SEMUA pegawai di Master Data bisa masuk.");
 }

@@ -9,6 +9,7 @@ import {
   realisasiBulanan,
   ringkasPerBidang,
 } from "./anggaranContoh";
+import { tgl } from "./bersama/alat";
 
 // =========================================================
 // PANEL PAGU & REALISASI ANGGARAN (DASHBOARD)
@@ -35,11 +36,6 @@ function singkat(n) {
   if (v >= 1e6) return `${f(v / 1e6)} jt`;
   if (v >= 1e3) return `${f(v / 1e3)} rb`;
   return String(v);
-}
-
-function tglPanjang(iso) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
-  return m ? `${Number(m[3])} ${BULAN[Number(m[2]) - 1]} ${m[1]}` : "-";
 }
 
 // Penyerapan 90% ke atas ditandai merah: akun hampir habis.
@@ -235,7 +231,7 @@ function KartuUp() {
         <Wallet className="w-4 h-4 text-brand" />
         <p className="text-sm font-extrabold">Uang Persediaan (UP)</p>
       </div>
-      <p className="text-[11px] text-slate-500 mb-4">Bendahara Pengeluaran • GUP terakhir {tglPanjang(up.gupTerakhir)}</p>
+      <p className="text-[11px] text-slate-500 mb-4">Bendahara Pengeluaran • GUP terakhir {tgl(up.gupTerakhir)}</p>
       <dl className="space-y-2 text-sm">
         <div className="flex justify-between gap-3">
           <dt className="text-slate-500">Besaran UP</dt>

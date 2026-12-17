@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { BookOpenCheck, CheckCircle2, ExternalLink, Loader2, RotateCcw, Search, Send, Undo2, XCircle } from "lucide-react";
 import { apiKwitansi } from "../services/sesiKwitansi";
 import { Halaman, KartuRingkas, PesanGalat, Toast } from "./bersama/Komponen";
-import { hariIni, kelasSaring, rupiah, tgl } from "./bersama/alat";
+import { hariIni, kelasSaring, rupiah, tgl, tglWaktu } from "./bersama/alat";
 import { jalur } from "./jalur";
 
 // =========================================================
@@ -23,9 +23,6 @@ const STATUS = {
   disetujui: { label: "Disetujui", kelas: "bg-emerald-50 text-emerald-700 border border-emerald-200" },
   dikembalikan: { label: "Dikembalikan", kelas: "bg-rose-50 text-rose-700 border border-rose-200" },
 };
-
-const tglWaktu = (iso) =>
-  iso ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(iso)) : "-";
 
 const kelasTombol =
   "inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer";
@@ -154,10 +151,13 @@ export default function Persetujuan({ operator }) {
       );
     }
     if (ppk && d.status === "diajukan") {
-      tombol.push(
+      // Pengaju dan penyetuju harus orang berbeda; server juga menolaknya.
+      if (!d.ajuan_sendiri) tombol.push(
         <button key="s" type="button" onClick={() => setujui(d)} disabled={proses} className={`${kelasTombol} bg-emerald-600 text-white hover:bg-emerald-700`}>
           {proses ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />} Setujui
         </button>,
+      );
+      tombol.push(
         <button key="k" type="button" onClick={() => kembalikan(d)} disabled={proses} className={`${kelasTombol} border border-rose-200 bg-white hover:bg-rose-50 text-rose-700`}>
           <RotateCcw className="w-3.5 h-3.5" /> Kembalikan
         </button>,
@@ -177,6 +177,11 @@ export default function Persetujuan({ operator }) {
     );
     return <div className="flex flex-wrap items-center justify-center gap-1.5">{tombol}</div>;
   };
+
+  const ajuanSendiri = (d) =>
+    ppk && d.status === "diajukan" && d.ajuan_sendiri && (
+      <p className="text-xs font-semibold text-amber-700 mt-0.5">Anda yang mengajukan, jadi harus disetujui PPK lain.</p>
+    );
 
   const lencana = (d) => (
     <div className="flex flex-col items-center gap-1">
@@ -277,7 +282,7 @@ export default function Persetujuan({ operator }) {
                           {d.label}, {tgl(d.tanggal)}
                           {semuaBidang && `, ${d.bidang}`}
                         </p>
-                        {catatan(d)}
+                        {catatan(d)}{ajuanSendiri(d)}
                         {d.belumSiap && op && <p className="text-xs text-amber-700 mt-1">{d.belumSiap}</p>}
                       </div>
                       {lencana(d)}
@@ -311,7 +316,7 @@ export default function Persetujuan({ operator }) {
                       <td className="py-3 px-3">{d.label}</td>
                       <td className="col-nama py-3 px-3" title={d.uraian}>
                         <span className="line-clamp-2 font-semibold">{d.uraian}</span>
-                        {catatan(d)}
+                        {catatan(d)}{ajuanSendiri(d)}
                         {d.status === "diajukan" && (
                           <p className="text-xs text-slate-500 mt-0.5">
                             Diajukan {d.diajukan_oleh} · {tglWaktu(d.diajukan_pada)}

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { apiKwitansi, bukaPdf } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
+import { tgl } from "../../bersama/alat";
 
 // =========================================================
 // DAFTAR FOTOKOPI & PENGGANDAAN
@@ -41,13 +42,6 @@ const NAMA_BIDANG_LENGKAP = {
 
 const kelasInput =
   "px-3.5 py-2.5 rounded-xl bg-white border border-mist focus:border-brand focus:ring-4 focus:ring-brand/10 outline-none text-sm font-medium transition-all";
-
-function formatTanggalPendek(iso) {
-  if (!iso) return "-";
-  const p = String(iso).slice(0, 10).split("-");
-  if (p.length === 3) return `${p[2]}/${p[1]}/${p[0]}`;
-  return iso;
-}
 
 function ambilKodeMak(akunStr) {
   const m = String(akunStr || "").match(/52\d{4}/);
@@ -369,7 +363,7 @@ export default function DaftarFotokopi({ operator }) {
                 <tbody className="divide-y divide-mist/60">
                   {dataTampil.map((d) => {
                     const batalkan = d.status === "dibatalkan";
-                    const tglFormat = formatTanggalPendek(d.tanggal_kegiatan);
+                    const tglFormat = tgl(d.tanggal_kegiatan);
                     const kodeMak = ambilKodeMak(d.isian?.akun);
                     const namaBidangLengkap = NAMA_BIDANG_LENGKAP[d.bidang] || `Bidang ${d.bidang || "-"}`;
                     const jumlahJenis = Number(d.jumlah_jenis_item) || 0;
@@ -538,7 +532,7 @@ export default function DaftarFotokopi({ operator }) {
                 <div>
                   <h3 className="text-base font-bold text-navy leading-none">Rincian Pengajuan Fotokopi</h3>
                   <p className="text-xs text-slate-500 mt-1">
-                    {modalDetail.bidang || "-"} • {formatTanggalPendek(modalDetail.tanggal_kegiatan)}
+                    {modalDetail.bidang || "-"} • {tgl(modalDetail.tanggal_kegiatan)}
                   </p>
                 </div>
               </div>

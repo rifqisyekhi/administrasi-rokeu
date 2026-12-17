@@ -1,4 +1,4 @@
-// Fitur SPBY Manual: semua isi SPBY & Kwitansi diketik sendiri, termasuk penanda tangan.
+// Fitur SPBY Manual: semua isi SPBY & Kwitansi diketik sendiri; penanda tangan otomatis.
 
 import { useEffect, useMemo, useState } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
@@ -18,6 +18,7 @@ import {
   Toast,
   TtdOperator,
 } from "../../bersama/Komponen";
+import InputTanggal from "../../bersama/InputTanggal";
 
 const ATUR = {
   slug: "spby-manual",
@@ -231,10 +232,6 @@ function Form({ operator }) {
     nominal: "",
     kegiatan: "",
     kode_akun: "",
-    ppk_nama: "",
-    ppk_nip: "",
-    bendahara_nama: "",
-    bendahara_nip: "",
     ttd_penerima_nama: "",
     ttd_penerima_nip: "",
     foto: [],
@@ -253,7 +250,7 @@ function Form({ operator }) {
       .then(([ref, baris]) => {
         if (usang) return;
         setBatas(ref.batas.nota);
-        setForm((f) => ({ ...f, ...(baris ? { ...baris.isian, nominal: String(baris.total), foto: baris.foto } : ref.bawaan) }));
+        setForm((f) => ({ ...f, ...(baris ? { ...baris.isian, nominal: String(baris.total), foto: baris.foto } : {}) }));
         setSiap(true);
       })
       .catch((e) => !usang && setGalat(e.message || "Gagal memuat data"));
@@ -263,8 +260,8 @@ function Form({ operator }) {
   }, [alamat, id, baru]);
 
   const ubah = (k, v) => setForm((f) => ({ ...f, [k]: v }));
-  const teks = (k, maks, lain) => (
-    <input maxLength={maks} className={kelasInput} value={form[k]} onChange={(e) => ubah(k, e.target.value)} {...lain} />
+  const teks = (k, maks) => (
+    <input maxLength={maks} className={kelasInput} value={form[k]} onChange={(e) => ubah(k, e.target.value)} />
   );
 
   const kurang = [
@@ -315,7 +312,7 @@ function Form({ operator }) {
               <InputRupiah value={form.nominal} onChange={(v) => ubah("nominal", angka(v))} />
             </Medan>
             <Medan label="Tanggal SPBY & Kwitansi">
-              <input type="date" className={kelasInput} value={form.tanggal} onChange={(e) => ubah("tanggal", e.target.value)} />
+              <InputTanggal className={kelasInput} value={form.tanggal} onChange={(e) => ubah("tanggal", e.target.value)} />
             </Medan>
             <Medan label="Kegiatan, Output, MAK">{teks("kegiatan", 100)}</Medan>
             <Medan label="Kode akun">{teks("kode_akun", 50)}</Medan>
@@ -324,14 +321,7 @@ function Form({ operator }) {
           </section>
 
           <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6">
-            <h2 className="text-sm font-extrabold mb-4">Penanda Tangan</h2>
-            <div className="grid grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-4">
-              <Medan label="Nama Pejabat Pembuat Komitmen">{teks("ppk_nama", 150)}</Medan>
-              <Medan label="NIP Pejabat Pembuat Komitmen">{teks("ppk_nip", 30, { inputMode: "numeric" })}</Medan>
-              <Medan label="Nama Bendahara Pengeluaran">{teks("bendahara_nama", 150)}</Medan>
-              <Medan label="NIP Bendahara Pengeluaran">{teks("bendahara_nip", 30, { inputMode: "numeric" })}</Medan>
-            </div>
-            <p className="text-xs font-bold text-slate-600 mt-4 mb-1.5">Tanda tangan operator (kolom ke-3 kwitansi)</p>
+            <h2 className="text-sm font-extrabold mb-4">Tanda Tangan Operator</h2>
             <TtdOperator operator={operator} nama={form.ttd_penerima_nama} nip={form.ttd_penerima_nip} />
           </section>
 

@@ -15,6 +15,7 @@ import {
   Save,
   ChevronDown,
 } from "lucide-react";
+import InputTanggal from "../../bersama/InputTanggal";
 
 // =========================================================
 // FORM LANGGANAN APLIKASI (BARU / UBAH)
@@ -639,11 +640,11 @@ export default function FormLangganan({ operator }) {
           </div>
         )}
 
-        <div className="grid lg:grid-cols-[minmax(0,1fr)_380px] gap-6 items-start">
+        <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_380px] gap-6 items-start">
           <div className="space-y-6 min-w-0">
             {/* ---------- Data Langganan & Pembebanan ---------- */}
             <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6">
-              <div className="grid sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2 rounded-2xl border border-mist bg-paper/40 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <div>
@@ -792,8 +793,7 @@ export default function FormLangganan({ operator }) {
                 </Medan>
 
                 <Medan label="Tanggal pembelian">
-                  <input
-                    type="date"
+                  <InputTanggal
                     className={kelasInput}
                     value={form.tanggal_mulai}
                     onChange={(e) => {
@@ -808,8 +808,7 @@ export default function FormLangganan({ operator }) {
                 </Medan>
 
                 <Medan label="Tanggal SPBY">
-                  <input
-                    type="date"
+                  <InputTanggal
                     className={kelasInput}
                     value={form.tanggal_bayar}
                     onChange={(e) => ubah("tanggal_bayar", e.target.value)}

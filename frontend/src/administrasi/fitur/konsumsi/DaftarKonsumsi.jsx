@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { apiKwitansi, bukaPdf } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
+import { tgl } from "../../bersama/alat";
 
 // =========================================================
 // DAFTAR KONSUMSI
@@ -401,7 +402,7 @@ export default function DaftarKonsumsi({ operator }) {
                         {/* 3. TANGGAL & HARI */}
                         <td className="py-4 px-3.5 whitespace-nowrap">
                           <p className="font-bold text-navy text-xs leading-none">
-                            {d.tanggal_kegiatan || "-"}
+                            {tgl(d.tanggal_kegiatan)}
                           </p>
                           <p className="text-xs text-slate-400 mt-1">{hariNama}</p>
                         </td>
@@ -547,7 +548,7 @@ export default function DaftarKonsumsi({ operator }) {
                 <div>
                   <h3 className="text-base font-bold text-navy leading-none">Rincian Kegiatan Konsumsi</h3>
                   <p className="text-xs text-slate-500 mt-1">
-                    {modalDetail.bidang || "BMN"} • {modalDetail.tanggal_kegiatan}
+                    {modalDetail.bidang || "BMN"} • {tgl(modalDetail.tanggal_kegiatan)}
                   </p>
                 </div>
               </div>
@@ -740,7 +741,7 @@ export default function DaftarKonsumsi({ operator }) {
                 </p>
                 {modalRiwayat.tanggal_batal && (
                   <p className="text-[10px] text-rose-500 mt-2 font-medium">
-                    Dibatalkan pada: {modalRiwayat.tanggal_batal}
+                    Dibatalkan pada: {tgl(modalRiwayat.tanggal_batal)}
                   </p>
                 )}
               </div>

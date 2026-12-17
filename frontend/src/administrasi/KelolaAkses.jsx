@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, Pencil, Search, ShieldCheck, Trash2, UserPlus, X } from "lucide-react";
 import { apiKwitansi } from "../services/sesiKwitansi";
+import { tglWaktu } from "./bersama/alat";
 
 // =========================================================
 // KELOLA AKSES (KHUSUS ADMIN)  /administrasi/kelola-akses
@@ -8,8 +9,8 @@ import { apiKwitansi } from "../services/sesiKwitansi";
 //
 // Admin memberi, mengubah, dan mencabut peran pegawai: admin (semua bidang,
 // bisa mengubah), PPK (menyetujui pengajuan), bendahara (semua bidang,
-// hanya memantau), atau operator
-// satu bidang. Data di Postgres (tabel akses_administrasi) lewat
+// hanya memantau), atau operator per bidang. Satu pegawai boleh punya
+// beberapa peran dan berpindah lewat "Ganti peran" di sidebar. Data di Postgres (tabel akses_administrasi) lewat
 // /api/kwitansi/akses; server yang memutuskan, halaman ini hanya form.
 
 const PERAN = [
@@ -25,13 +26,17 @@ const warnaPeran = {
   bendahara: "bg-amber-50 text-amber-700 border border-amber-200",
   operator: "bg-brand/10 text-brand",
 };
-const tglWaktu = (iso) =>
-  iso ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(iso)) : "-";
+// Isi form → [{ peran, bidang }] untuk server.
+const daftarPeran = (f) =>
+  f.peran.flatMap((kode) => (kode === "operator" ? f.bidang.map((b) => ({ peran: kode, bidang: b })) : [{ peran: kode, bidang: null }]));
+const ubahPilihan = (daftar, x) => (daftar.includes(x) ? daftar.filter((v) => v !== x) : [...daftar, x]);
+// Peran yang namanya dicetak di PDF; hanya satu orang per peran.
+const PENANDA = { ppk: "PPK", bendahara: "Bendahara" };
 
-export default function KelolaAkses({ operator }) {
+export default function KelolaAkses({ operator, segarkanSesi }) {
   const [data, setData] = useState(null);
   const [galat, setGalat] = useState("");
-  const [form, setForm] = useState(null); // { pegawai, peran, bidang, ubah }
+  const [form, setForm] = useState(null); // { pegawai, peran: [kode], bidang: [kode], awal: [kode], wajibAdmin, ubah }
   const [cari, setCari] = useState("");
   const [sibuk, setSibuk] = useState(false);
   const [pesan, setPesan] = useState("");
@@ -49,11 +54,11 @@ export default function KelolaAkses({ operator }) {
 
   const punyaAkses = useMemo(() => new Set((data?.akses || []).map((a) => Number(a.pegawai_id))), [data]);
 
-  // Pegawai yang bisa dipilih: belum punya akses, bukan diri sendiri, bukan admin awal.
+  // Pegawai yang bisa dipilih: yang belum tercantum di daftar akses.
   const calon = useMemo(() => {
     const q = cari.trim().toLowerCase();
     return (data?.pegawai || [])
-      .filter((p) => !punyaAkses.has(Number(p.id)) && Number(p.id) !== Number(data?.saya) && !p.adminAwal)
+      .filter((p) => !punyaAkses.has(Number(p.id)))
       .filter((p) => !q || `${p.nama} ${p.nip} ${p.jabatan} ${p.sub_unit}`.toLowerCase().includes(q))
       .slice(0, 8);
   }, [data, cari, punyaAkses]);
@@ -69,16 +74,30 @@ export default function KelolaAkses({ operator }) {
   }
 
   const bukaBaru = (p) => {
-    const bidangAwal = (data?.bidang || []).includes(p.sub_unit) ? p.sub_unit : "";
-    setForm({ pegawai: p, peran: "operator", bidang: bidangAwal, ubah: false });
+    // Akun sendiri dan admin awal dari .env selalu tetap admin.
+    const wajibAdmin = p.adminAwal || Number(p.id) === Number(data.saya);
+    setForm({
+      pegawai: p,
+      peran: wajibAdmin ? ["admin"] : ["operator"],
+      bidang: data.bidang.includes(p.sub_unit) ? [p.sub_unit] : [],
+      awal: [],
+      wajibAdmin,
+      ubah: false,
+    });
     setCari("");
     setPesan("");
   };
   const bukaUbah = (a) => {
+    const wajibAdmin = a.adminAwal || Number(a.pegawai_id) === Number(data.saya);
+    const awal = [...new Set(a.peran.map((p) => p.peran))];
+    const bidang = a.peran.filter((p) => p.bidang).map((p) => p.bidang);
     setForm({
       pegawai: { id: a.pegawai_id, nama: a.nama || `Pegawai #${a.pegawai_id}`, nip: a.nip, jabatan: a.jabatan, sub_unit: a.sub_unit },
-      peran: a.peran,
-      bidang: a.bidang || "",
+      peran: wajibAdmin && !awal.includes("admin") ? ["admin", ...awal] : awal,
+      // Operator yang belum dicentang: usulkan bidang dari Master Data.
+      bidang: bidang.length ? bidang : data.bidang.includes(a.sub_unit) ? [a.sub_unit] : [],
+      awal,
+      wajibAdmin,
       ubah: true,
     });
     setPesan("");
@@ -91,11 +110,13 @@ export default function KelolaAkses({ operator }) {
       await apiKwitansi({
         url: `api/kwitansi/akses/${form.pegawai.id}`,
         method: "PUT",
-        body: { peran: form.peran, bidang: form.peran === "operator" ? form.bidang : null },
+        body: { peran: daftarPeran(form) },
       });
-      setPesan(`Akses ${form.pegawai.nama} disimpan: ${labelPeran({ peran: form.peran, bidang: form.bidang })}.`);
+      setPesan(`Akses ${form.pegawai.nama} disimpan: ${daftarPeran(form).map(labelPeran).join(", ")}.`);
       setForm(null);
       await muat();
+      // Peran sendiri berubah: pilihan "Ganti peran" di sidebar ikut diperbarui.
+      if (Number(form.pegawai.id) === Number(data.saya)) await segarkanSesi();
     } catch (e) {
       setGalat(e.message || "Gagal menyimpan akses");
     } finally {
@@ -105,7 +126,11 @@ export default function KelolaAkses({ operator }) {
 
   const cabut = async (a) => {
     const nama = a.nama || `pegawai #${a.pegawai_id}`;
-    if (!window.confirm(`Cabut akses ${nama} (${labelPeran(a)})? Ia tidak bisa masuk lagi sampai diberi akses ulang.`)) return;
+    if (!window.confirm(
+      a.adminAwal
+        ? `Cabut peran tambahan ${nama} (${a.peran.map(labelPeran).join(", ")})? Peran adminnya dari .env tetap ada.`
+        : `Cabut semua akses ${nama} (${a.peran.map(labelPeran).join(", ")})? Pegawai ini tidak bisa masuk lagi sampai diberi akses ulang.`,
+    )) return;
     setSibuk(true);
     setGalat("");
     try {
@@ -120,7 +145,26 @@ export default function KelolaAkses({ operator }) {
     }
   };
 
-  const bisaSimpan = form && (form.peran !== "operator" || form.bidang) && !sibuk;
+  const jadikanPenanda = async (a, peran) => {
+    setSibuk(true);
+    setGalat("");
+    try {
+      await apiKwitansi({ url: `api/kwitansi/akses/${a.pegawai_id}/penanda`, method: "PUT", body: { peran } });
+      setPesan(`${a.nama} sekarang menjadi penanda tangan ${PENANDA[peran]} di PDF.`);
+      await muat();
+    } catch (e) {
+      setGalat(e.message || "Gagal mengubah penanda tangan");
+    } finally {
+      setSibuk(false);
+    }
+  };
+
+  // Peran penanda tangan yang BARU ditambahkan di form ini menggantikan yang lama.
+  const penandaBaru = (form?.peran || [])
+    .filter((kode) => PENANDA[kode] && !form.awal.includes(kode))
+    .map((kode) => ({ kode, lama: data?.akses.find((a) => a.peran.some((p) => p.peran === kode && p.penanda_tangan)) }));
+
+  const bisaSimpan = form && form.peran.length > 0 && (!form.peran.includes("operator") || form.bidang.length > 0) && !sibuk;
 
   return (
     <Halaman>
@@ -181,44 +225,72 @@ export default function KelolaAkses({ operator }) {
             </div>
 
             <fieldset>
-              <legend className="text-xs font-bold text-slate-700 mb-2">Peran</legend>
-              <div className="grid sm:grid-cols-3 gap-2">
-                {PERAN.map((p) => (
-                  <label
-                    key={p.kode}
-                    className={`cursor-pointer rounded-2xl border px-3 py-2.5 ${
-                      form.peran === p.kode ? "border-brand bg-brand/5" : "border-mist hover:border-brand/40"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="peran"
-                      value={p.kode}
-                      checked={form.peran === p.kode}
-                      onChange={() => setForm((f) => ({ ...f, peran: p.kode }))}
-                      className="sr-only"
-                    />
-                    <span className="block text-sm font-extrabold">{p.label}</span>
-                    <span className="block text-[11px] text-slate-500">{p.ket}</span>
-                  </label>
-                ))}
+              <legend className="text-xs font-bold text-slate-700 mb-2">Peran (boleh lebih dari satu)</legend>
+              <div className="grid sm:grid-cols-2 gap-2">
+                {PERAN.map((p) => {
+                  const dipilih = form.peran.includes(p.kode);
+                  const terkunci = p.kode === "admin" && form.wajibAdmin;
+                  return (
+                    <label
+                      key={p.kode}
+                      className={`flex items-start gap-2.5 rounded-2xl border px-3 py-2.5 ${terkunci ? "cursor-not-allowed" : "cursor-pointer"} ${
+                        dipilih ? "border-brand bg-brand/5" : "border-mist hover:border-brand/40"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={dipilih}
+                        disabled={terkunci}
+                        onChange={() => setForm((f) => ({ ...f, peran: ubahPilihan(f.peran, p.kode) }))}
+                        className="mt-0.5 size-4 shrink-0 accent-navy"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-sm font-extrabold">{p.label}</span>
+                        <span className="block text-[11px] text-slate-500">
+                          {p.ket}{terkunci && ". Tidak bisa dilepas dari sini"}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
               </div>
             </fieldset>
 
-            {form.peran === "operator" && (
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5" htmlFor="bidang-akses">Bidang</label>
-                <select
-                  id="bidang-akses"
-                  value={form.bidang}
-                  onChange={(e) => setForm((f) => ({ ...f, bidang: e.target.value }))}
-                  className="w-full sm:w-60 rounded-xl border border-mist bg-paper px-3 py-2.5 text-sm outline-none focus:border-brand"
-                >
-                  <option value="">Pilih bidang…</option>
-                  {(data?.bidang || []).map((b) => (
-                    <option key={b} value={b}>{b}</option>
+            {form.peran.includes("operator") && (
+              <fieldset>
+                <legend className="text-xs font-bold text-slate-700 mb-2">Operator bidang (boleh lebih dari satu)</legend>
+                <div className="flex flex-wrap gap-2">
+                  {data.bidang.map((b) => (
+                    <label
+                      key={b}
+                      className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 text-sm font-bold cursor-pointer ${
+                        form.bidang.includes(b) ? "border-brand bg-brand/5" : "border-mist hover:border-brand/40"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={form.bidang.includes(b)}
+                        onChange={() => setForm((f) => ({ ...f, bidang: ubahPilihan(f.bidang, b) }))}
+                        className="size-4 accent-navy"
+                      />
+                      {b}
+                    </label>
                   ))}
-                </select>
+                </div>
+              </fieldset>
+            )}
+
+            {penandaBaru.length > 0 && (
+              <div className="rounded-2xl bg-paper border border-mist px-4 py-3 text-xs text-slate-600">
+                {penandaBaru.map(({ kode, lama }) => (
+                  <p key={kode}>
+                    Nama dan NIP pegawai ini otomatis dicetak sebagai {PENANDA[kode]} di semua PDF
+                    {lama ? `, menggantikan ${lama.nama}` : ""}.
+                  </p>
+                ))}
+                {!form.pegawai.nip && (
+                  <p className="mt-1 font-semibold text-amber-700">NIP belum ada di Master Data, jadi NIP di PDF akan kosong.</p>
+                )}
               </div>
             )}
 
@@ -244,7 +316,7 @@ export default function KelolaAkses({ operator }) {
         <div className="px-5 pt-5 pb-3">
           <h2 className="text-sm font-extrabold">Pegawai yang punya akses</h2>
           <p className="text-[11px] text-slate-500">
-            Admin awal dari .env server (KWITANSI_ADMIN) dan akun Developer tidak tercantum di sini.
+            Admin awal dari .env server (KWITANSI_ADMIN) dan akun Developer baru tercantum setelah diberi peran di sini.
           </p>
         </div>
         {!data ? (
@@ -272,24 +344,47 @@ export default function KelolaAkses({ operator }) {
                     <p className="text-[10px] text-slate-400 truncate">
                       Diubah {tglWaktu(a.diubah_pada)}{a.diubah_oleh ? ` oleh ${a.diubah_oleh}` : ""}
                     </p>
+                    {a.peran.filter((p) => PENANDA[p.peran]).map((p) =>
+                      p.penanda_tangan ? (
+                        <p key={p.peran} className="text-xs font-semibold text-emerald-700 mt-0.5">
+                          Penanda tangan {PENANDA[p.peran]} di PDF{!a.nip && " (NIP belum ada di Master Data)"}
+                        </p>
+                      ) : (
+                        !a.terhapus && (
+                          <button
+                            key={p.peran}
+                            type="button"
+                            onClick={() => jadikanPenanda(a, p.peran)}
+                            disabled={sibuk}
+                            className="block text-left text-brand hover:underline mt-0.5 cursor-pointer"
+                          >
+                            <span className="block text-xs font-bold">Jadikan penanda tangan {PENANDA[p.peran]} di PDF</span>
+                          </button>
+                        )
+                      ),
+                    )}
                   </div>
-                  <span className={`text-[11px] font-bold px-2.5 py-1 rounded-lg whitespace-nowrap ${warnaPeran[a.peran] || ""}`}>
-                    {labelPeran(a)}
-                  </span>
-                  {!saya && (
-                    <div className="flex gap-1">
-                      {!a.terhapus && (
-                        <button
-                          type="button"
-                          onClick={() => bukaUbah(a)}
-                          disabled={sibuk}
-                          title="Ubah akses"
-                          aria-label={`Ubah akses ${a.nama}`}
-                          className="p-2 rounded-lg border border-mist hover:bg-paper"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                      )}
+                  <div className="flex flex-wrap gap-1.5 sm:justify-end sm:max-w-xs">
+                    {(a.adminAwal ? [{ peran: "admin" }, ...a.peran.filter((p) => p.peran !== "admin")] : a.peran).map((p) => (
+                      <span key={labelPeran(p)} className={`text-[11px] font-bold px-2.5 py-1 rounded-lg whitespace-nowrap ${warnaPeran[p.peran] || ""}`}>
+                        {labelPeran(p)}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="flex gap-1">
+                    {!a.terhapus && (
+                      <button
+                        type="button"
+                        onClick={() => bukaUbah(a)}
+                        disabled={sibuk}
+                        title="Ubah akses"
+                        aria-label={`Ubah akses ${a.nama}`}
+                        className="p-2 rounded-lg border border-mist hover:bg-paper"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                    )}
+                    {!saya && (
                       <button
                         type="button"
                         onClick={() => cabut(a)}
@@ -300,8 +395,8 @@ export default function KelolaAkses({ operator }) {
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </li>
               );
             })}

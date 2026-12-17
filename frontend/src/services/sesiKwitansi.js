@@ -6,21 +6,32 @@
 // sebagai Authorization: Bearer. Server menolak token kedaluwarsa
 // (12 jam) dengan 401; saat itu sesi dihapus dan halaman kembali ke
 // form login.
+//
+// Tiap tab memegang sesinya sendiri (sesiTab): mengganti peran di satu tab
+// tidak mengubah peran tab lain yang formnya sedang diisi. Tab baru atau
+// yang dimuat ulang memakai peran yang terakhir dipilih.
 
 import { apiTU } from "./ApiTU";
 
 const KUNCI = "kwitansi-sesi";
+const KUNCI_PERAN = "kwitansi-peran-terakhir";
+let sesiTab = null;
 
 export function bacaSesi() {
+  let s;
   try {
-    const s = JSON.parse(localStorage.getItem(KUNCI) || "null");
-    return s?.token ? s : null;
+    s = JSON.parse(localStorage.getItem(KUNCI) || "null");
   } catch {
-    return null;
+    return sesiTab; // storage diblokir
   }
+  // Keluar atau masuk sebagai orang lain di tab lain berlaku di semua tab.
+  if (!s?.token) sesiTab = null;
+  else if (!sesiTab || sesiTab.operator?.id !== s.operator?.id) sesiTab = s;
+  return sesiTab;
 }
 
 export function simpanSesi(sesi) {
+  sesiTab = sesi;
   try {
     localStorage.setItem(KUNCI, JSON.stringify(sesi));
   } catch {
@@ -29,6 +40,7 @@ export function simpanSesi(sesi) {
 }
 
 export function hapusSesi() {
+  sesiTab = null;
   try {
     localStorage.removeItem(KUNCI);
   } catch {
@@ -37,9 +49,29 @@ export function hapusSesi() {
 }
 
 export async function masuk(username, password) {
-  const sesi = await apiTU({ url: "api/kwitansi/login", method: "POST", options: { body: { username, password } } });
+  const sesi = await apiTU({ url: "api/kwitansi/login", method: "POST", options: { body: { username, password, peranTerakhir: bacaPeranTerakhir() } } });
   simpanSesi(sesi);
   return sesi;
+}
+
+function bacaPeranTerakhir() {
+  try {
+    return JSON.parse(localStorage.getItem(KUNCI_PERAN) || "null");
+  } catch {
+    return null;
+  }
+}
+
+// Berpindah ke peran lain milik akun yang sama. Halaman dimuat ulang oleh
+// pemanggil supaya data peran lama tidak tertinggal di layar.
+export async function gantiPeran({ peran, bidang }) {
+  const sesi = await apiKwitansi({ url: "api/kwitansi/ganti-peran", method: "POST", body: { peran, bidang } });
+  simpanSesi(sesi);
+  try {
+    localStorage.setItem(KUNCI_PERAN, JSON.stringify({ peran, bidang }));
+  } catch {
+    // storage diblokir — login berikutnya mulai dari peran pertama
+  }
 }
 
 // apiTU dengan token. 401 = sesi habis: dihapus, lalu halaman dimuat ulang

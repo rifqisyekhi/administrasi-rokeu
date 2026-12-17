@@ -13,7 +13,7 @@
 //   auth.lihatSemua(op) admin/PPK/bendahara melihat semua bidang
 //   GalatKwitansi       lempar ini untuk pesan 400 ke pengguna
 //   balasGalat(res, err, pesanUmum)
-//   pejabat             penandatangan bawaan (PPK, bendahara) dari .env
+//   pejabat             penanda tangan (PPK, bendahara) dari Kelola Akses
 //   halamanSpby, pasangFontSpby   halaman SPBY yang sama dengan servis kendaraan
 //   terbilangRupiah, tanggalPanjang
 

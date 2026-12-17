@@ -120,28 +120,13 @@ const AKUN = [
 // Data lama dan isian .env kadang berformat "19870323 201503 1 002".
 const nipRapat = (v) => String(v ?? "").replace(/\s+/g, "");
 
-// Penandatangan tetap, HANYA dari .env (tidak ada nama/NIP di kode).
-// Nama dicetak tanpa gelar walaupun di .env ditulis bergelar.
-// Kalau kosong, kolom tanda tangan di PDF tercetak tanpa nama.
-function pejabat() {
-  return {
-    ppk: {
-      nama: tanpaGelar(process.env.KWITANSI_PPK_NAMA),
-      nip: nipRapat(process.env.KWITANSI_PPK_NIP),
-    },
-    bendahara: {
-      nama: tanpaGelar(process.env.KWITANSI_BENDAHARA_NAMA),
-      nip: nipRapat(process.env.KWITANSI_BENDAHARA_NIP),
-    },
-  };
-}
-
 // =========================================================
 // PERHITUNGAN
 // =========================================================
 
 const { cariRute, pilihanKota } = require("./kwitansiTransportDarat");
 const { tanpaGelar } = require("./tanpaGelar");
+const { pejabat } = require("./pejabat");
 
 class GalatKwitansi extends Error {}
 
@@ -349,7 +334,7 @@ function hitungKegiatan(input = {}) {
     total: peserta.reduce((a, p) => a + p.total, 0),
     uangMukaRencana: peserta.reduce((a, p) => a + p.uangMukaRencana, 0),
     uangMuka: peserta.some((p) => p.uangMuka !== null) ? peserta.reduce((a, p) => a + (p.uangMuka || 0), 0) : null,
-    pejabat: pejabat(),
+    pejabat: { ...pejabat },
   };
 }
 
@@ -363,7 +348,7 @@ function referensi() {
     provinsiAsal: PROVINSI_ASAL,
     kotaTujuan: pilihanKota(),
     alatAngkut: ALAT_ANGKUT,
-    pejabat: pejabat(),
+    pejabat: { ...pejabat },
     // Nomor DIPA untuk Surat Pernyataan Pembebanan Biaya Pembatalan.
     dipa: process.env.KWITANSI_DIPA || "",
     sumber: "PMK 32 Tahun 2025 (SBM TA 2026)",

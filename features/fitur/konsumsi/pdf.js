@@ -186,7 +186,7 @@ function halamanKwitansiKonsumsi(doc, data, pejabat) {
   const totalBiaya = Number(data.total || isian.total) || 0;
   const namaKegiatan = data.nama_kegiatan || isian.dalam_rangka || isian.nama_kegiatan || "Rapat Internal";
 
-  // Penandatangan dari .env (alat.pejabat), bukan dari isian klien.
+  // Penandatangan dari Kelola Akses (alat.pejabat), bukan dari isian klien.
   const ppk = { nama: pejabat?.ppk?.nama || "", nip: pejabat?.ppk?.nip || "" };
   const bendahara = { nama: pejabat?.bendahara?.nama || "", nip: pejabat?.bendahara?.nip || "" };
 
@@ -330,7 +330,7 @@ function halamanSpbyKonsumsi(doc, data, pejabat) {
   const namaKegiatan = data.nama_kegiatan || isian.dalam_rangka || isian.nama_kegiatan || "Rapat Internal";
   const penyedia = data.penyedia || isian.penyedia || isian.nama_penerima || "Rekanan Katering";
 
-  // Penandatangan dari .env (alat.pejabat), bukan dari isian klien.
+  // Penandatangan dari Kelola Akses (alat.pejabat), bukan dari isian klien.
   const ppk = { nama: pejabat?.ppk?.nama || "", nip: pejabat?.ppk?.nip || "" };
   const bendahara = { nama: pejabat?.bendahara?.nama || "", nip: pejabat?.bendahara?.nip || "" };
 

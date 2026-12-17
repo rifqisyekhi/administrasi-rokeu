@@ -18,6 +18,7 @@ import {
   Image as ImageIcon,
   ChevronDown,
 } from "lucide-react";
+import InputTanggal from "../../bersama/InputTanggal";
 
 // =========================================================
 // FORM BBM KEPALA BIRO (BARU / UBAH)
@@ -765,8 +766,7 @@ export default function FormBbm({ operator }) {
                 </Medan>
 
                 <Medan label="Tanggal pembelian">
-                  <input
-                    type="date"
+                  <InputTanggal
                     className={kelasInput}
                     value={form.tanggal_mulai}
                     onChange={(e) => {
@@ -781,8 +781,7 @@ export default function FormBbm({ operator }) {
                 </Medan>
 
                 <Medan label="Tanggal SPBY">
-                  <input
-                    type="date"
+                  <InputTanggal
                     className={kelasInput}
                     value={form.tanggal_bayar}
                     onChange={(e) => ubah("tanggal_bayar", e.target.value)}

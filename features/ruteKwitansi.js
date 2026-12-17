@@ -14,6 +14,7 @@ const { hitungKegiatan, referensi, GalatKwitansi } = require("./kwitansiTarif");
 const { tulisKwitansiPdf } = require("./kwitansiPdf");
 const { tulisSuratBatalPdf } = require("./suratBatalPdf");
 const auth = require("./kwitansiAuth");
+const { pejabat, segarkanPejabat } = require("./pejabat");
 const db = require("../db/perjalananDinas");
 const dbPegawai = require("../db/pegawai");
 const { pasangSemuaFitur } = require("./fitur");
@@ -28,6 +29,8 @@ const tanggalHariIni = () =>
 
 function pasangRuteKwitansi(app) {
   db.pastikanSkema();
+  // Sebelum semua rute: PPK & bendahara terbaru dari Kelola Akses.
+  app.use("/api/kwitansi", segarkanPejabat);
 
   const balasGalat = (res, err, umum) => {
     if (err instanceof GalatKwitansi) return res.status(400).json({ error: err.message });
@@ -108,6 +111,7 @@ function pasangRuteKwitansi(app) {
   app.get("/api/kwitansi/saya", auth.wajibLogin, (req, res) => {
     res.json({ operator: req.operator, bidang: auth.BIDANG });
   });
+  app.post("/api/kwitansi/ganti-peran", auth.wajibLogin, auth.gantiPeran);
 
   // ---------- Kelola akses (khusus admin) ----------
   pasangRuteAkses(app);
@@ -368,7 +372,7 @@ function pasangRuteKwitansi(app) {
     auth,
     GalatKwitansi,
     balasGalat,
-    pejabat: referensi().pejabat,
+    pejabat,
     halamanSpby: spby.halamanSpby,
     pasangFontSpby: spby.pasangFont,
     terbilangRupiah: spby.terbilangRupiah,

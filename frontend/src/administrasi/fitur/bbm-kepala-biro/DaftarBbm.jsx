@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { apiKwitansi, bukaPdf } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
+import InputTanggal from "../../bersama/InputTanggal";
+import { tgl } from "../../bersama/alat";
 
 // =========================================================
 // DASHBOARD BBM KEPALA BIRO PER BIDANG
@@ -288,7 +290,7 @@ export default function DaftarBbm({ operator }) {
                 <tbody className="divide-y divide-mist/60">
                   {tersaring.map((d, idx) => {
                     const batalkan = d.status === "dibatalkan";
-                    const tglBayar = d.tanggal_bayar || d.tanggal_mulai || "-";
+                    const tglBayar = tgl(d.tanggal_bayar || d.tanggal_mulai);
                     return (
                       <tr
                         key={d.id}
@@ -637,8 +639,7 @@ function ModalBatal({ baris, tutup, selesai }) {
 
         <label className="block mb-4">
           <span className="block text-xs font-bold text-slate-600 mb-1.5">Tanggal pembatalan</span>
-          <input
-            type="date"
+          <InputTanggal
             className={kelasInput + " w-full"}
             value={tanggal}
             onChange={(e) => setTanggal(e.target.value)}

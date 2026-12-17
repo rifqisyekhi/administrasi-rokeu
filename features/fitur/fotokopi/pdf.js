@@ -133,7 +133,7 @@ function halamanSpbyFotokopi(doc, data, pejabat) {
   const namaKegiatan = data.nama_kegiatan || isian.dalam_rangka || isian.nama_kegiatan || "Sewa Mesin Fotokopi";
   const penyedia = data.penyedia || isian.penyedia || isian.nama_penerima || "Rekanan Jasa Sewa";
 
-  // Penandatangan dari .env (alat.pejabat), bukan dari isian klien.
+  // Penandatangan dari Kelola Akses (alat.pejabat), bukan dari isian klien.
   const ppk = { nama: pejabat?.ppk?.nama || "", nip: pejabat?.ppk?.nip || "" };
   const bendahara = { nama: pejabat?.bendahara?.nama || "", nip: pejabat?.bendahara?.nip || "" };
 
@@ -277,7 +277,7 @@ function halamanKwitansiFotokopi(doc, data, pejabat) {
   const totalBiaya = Number(data.total || isian.total) || 0;
   const namaKegiatan = data.nama_kegiatan || isian.dalam_rangka || isian.nama_kegiatan || "Sewa Mesin Fotokopi";
 
-  // Penandatangan dari .env (alat.pejabat), bukan dari isian klien.
+  // Penandatangan dari Kelola Akses (alat.pejabat), bukan dari isian klien.
   const ppk = { nama: pejabat?.ppk?.nama || "", nip: pejabat?.ppk?.nip || "" };
   const bendahara = { nama: pejabat?.bendahara?.nama || "", nip: pejabat?.bendahara?.nip || "" };
 

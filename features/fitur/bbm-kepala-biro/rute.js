@@ -10,7 +10,7 @@
 // 500 lewat balasGalat, isian salah dibalas 400 (GalatKwitansi).
 // Angka selalu dihitung ulang di server oleh hitungBbm() — satu
 // sumber untuk ringkasan tabel, pratinjau form, dan PDF.
-// Penandatangan (PPK, bendahara) dari alat.pejabat (.env), tidak ditulis di kode.
+// Penandatangan (PPK, bendahara) dari alat.pejabat (Kelola Akses), tidak ditulis di kode.
 
 const db = require("../../../db/bbmKepalaBiro");
 const { tulisBbmPdf } = require("./pdf");

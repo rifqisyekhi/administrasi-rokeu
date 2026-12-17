@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { AlertCircle, CheckCircle2, FileText, Loader2, Pencil, Plane, Plus, ScrollText, Search, Trash2 } from "lucide-react";
 import { apiKwitansi, bukaPdf } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
+import { rentang, tgl } from "../../bersama/alat";
 
 // =========================================================
 // DAFTAR SURAT TUGAS (TAHAP 1 PERJALANAN DINAS)
@@ -13,12 +14,6 @@ import { jalur } from "../../jalur";
 // rincian, SPD, nominatif). Data kegiatan dan pegawai di perjalanan dinas
 // selalu mengikuti surat tugasnya.
 
-const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
-const tgl = (iso) => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
-  return m ? `${Number(m[3])} ${BULAN[Number(m[2]) - 1]} ${m[1]}` : iso || "-";
-};
-const rentang = (a, b) => (a === b ? tgl(a) : `${tgl(a)} – ${tgl(b)}`);
 const hariIni = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
 
 const kelasInput =

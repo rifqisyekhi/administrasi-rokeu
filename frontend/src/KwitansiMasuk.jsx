@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import logoKemnaker from "./assets/logo-kemnaker.png";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { apiKwitansi, bacaSesi, hapusSesi, masuk, simpanSesi } from "./services/sesiKwitansi";
@@ -10,7 +10,8 @@ import { apiKwitansi, bacaSesi, hapusSesi, masuk, simpanSesi } from "./services/
 // Membungkus Administrasi Rokeu: tanpa sesi sah, yang tampil form
 // login. Akun sementara: nomor telepon (WhatsApp) di Master Data SISKA
 // sebagai nama pengguna sekaligus kata sandi. Hanya operator bidang yang
-// bisa masuk. Anak menerima `operator` dan `keluar` lewat fungsi render.
+// bisa masuk. Anak menerima `operator`, `keluar`, dan `segarkanSesi` lewat
+// fungsi render.
 //
 // Tampilan form meniru halaman login GajiHub: panel navy di kiri (layar
 // lebar), form di tengah panel kanan.
@@ -24,21 +25,28 @@ export default function KwitansiMasuk({ children }) {
   const [sesi, setSesi] = useState(bacaSesi);
   const [memeriksa, setMemeriksa] = useState(!!bacaSesi());
 
-  // Sesi tersimpan diperiksa ulang ke server (token bisa kedaluwarsa).
-  useEffect(() => {
-    if (!bacaSesi()) return;
-    apiKwitansi({ url: "api/kwitansi/saya" })
-      .then((r) => {
+  // Membaca ulang peran dari server (dipakai juga setelah admin mengubah
+  // perannya sendiri di Kelola Akses).
+  const segarkanSesi = useCallback(
+    () =>
+      apiKwitansi({ url: "api/kwitansi/saya" }).then((r) => {
         const s = { ...bacaSesi(), operator: r.operator };
         simpanSesi(s);
         setSesi(s);
-      })
+      }),
+    [],
+  );
+
+  // Sesi tersimpan diperiksa ulang ke server (token bisa kedaluwarsa).
+  useEffect(() => {
+    if (!bacaSesi()) return;
+    segarkanSesi()
       .catch(() => {
         hapusSesi();
         setSesi(null);
       })
       .finally(() => setMemeriksa(false));
-  }, []);
+  }, [segarkanSesi]);
 
   const keluar = () => {
     hapusSesi();
@@ -53,7 +61,7 @@ export default function KwitansiMasuk({ children }) {
     );
   }
   if (!sesi) return <FormMasuk onMasuk={setSesi} />;
-  return children({ operator: sesi.operator, keluar });
+  return children({ operator: sesi.operator, keluar, segarkanSesi });
 }
 
 function bacaIngat() {

@@ -16,6 +16,7 @@ import { apiTU } from "../../../services/ApiTU";
 import { apiKwitansi, bukaPdf } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
 import { TtdOperator } from "../../bersama/Komponen";
+import InputTanggal from "../../bersama/InputTanggal";
 
 // =========================================================
 // FORM JASA SEWA MESIN FOTOKOPI
@@ -664,8 +665,7 @@ export default function FormFotokopi({ operator }) {
                       <label className="block text-xs font-bold text-slate-700 mb-1.5">
                         Tanggal mulai sewa
                       </label>
-                      <input
-                        type="date"
+                      <InputTanggal
                         className={kelasInput}
                         value={form.tanggal_kegiatan}
                         onChange={(e) => {
@@ -682,8 +682,7 @@ export default function FormFotokopi({ operator }) {
                       <label className="block text-xs font-bold text-slate-700 mb-1.5">
                         Tanggal selesai sewa
                       </label>
-                      <input
-                        type="date"
+                      <InputTanggal
                         className={kelasInput}
                         value={form.tanggal_selesai}
                         onChange={(e) => setField("tanggal_selesai", e.target.value)}
@@ -693,8 +692,7 @@ export default function FormFotokopi({ operator }) {
                       <label className="block text-xs font-bold text-slate-700 mb-1.5">
                         Tanggal SPBY / Kwitansi
                       </label>
-                      <input
-                        type="date"
+                      <InputTanggal
                         className={kelasInput}
                         value={form.tanggal_spby}
                         onChange={(e) => setField("tanggal_spby", e.target.value)}
@@ -702,7 +700,7 @@ export default function FormFotokopi({ operator }) {
                     </div>
                   </div>
 
-                  {/* Penandatangan dari server (.env), tidak diketik di form */}
+                  {/* Penanda tangan dari server (Kelola Akses), tidak diketik di form */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                     <div className="p-3 rounded-xl bg-slate-50 border border-mist">
                       <p className="text-xs font-bold text-slate-700">Pejabat Pembuat Komitmen (PPK)</p>
@@ -715,7 +713,7 @@ export default function FormFotokopi({ operator }) {
                       <p className="text-[11px] text-slate-500">NIP. {pejabat?.bendahara?.nip || "—"}</p>
                     </div>
                     <p className="sm:col-span-2 text-[11px] text-slate-400">
-                      Penandatangan diatur di server dan dipakai otomatis di SPBY & kwitansi.
+                      Otomatis dari pegawai berperan PPK dan Bendahara di Kelola Akses.
                     </p>
                   </div>
                 </div>

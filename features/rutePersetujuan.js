@@ -5,7 +5,7 @@
 //   GET  /api/kwitansi/persetujuan?tahun=           dokumen + status pengajuan
 //   POST /api/kwitansi/persetujuan/ajukan           operator { jenis, id }
 //   POST /api/kwitansi/persetujuan/:id/tarik        operator, selama menunggu PPK
-//   POST /api/kwitansi/persetujuan/:id/setujui      PPK → terbit Nomor BKU
+//   POST /api/kwitansi/persetujuan/:id/setujui      PPK (bukan pengajunya) → terbit Nomor BKU
 //   POST /api/kwitansi/persetujuan/:id/kembalikan   PPK { catatan }
 //   POST /api/kwitansi/persetujuan/:id/batalkan     PPK { alasan } → BKU batal
 //   GET  /api/kwitansi/persetujuan/bku?tahun=       isi Buku BKU
@@ -77,8 +77,10 @@ function pasangRutePersetujuan(app) {
       const op = req.operator;
       const bidang = auth.lihatSemua(op) ? teks(req.query.bidang, 20) || null : op.bidang;
       const tahun = idSah(req.query.tahun);
+      const dokumen = await db.daftarDokumen({ bidang, tahun });
       res.json({
-        dokumen: await db.daftarDokumen({ bidang, tahun }),
+        // ajuan_sendiri: PPK ini juga yang mengajukan, jadi tidak bisa menyetujui.
+        dokumen: dokumen.map((d) => ({ ...d, ajuan_sendiri: db.ajuanSendiri(d, op) })),
         jenis: Object.fromEntries(Object.entries(JENIS).map(([k, j]) => [k, j.label])),
       });
     } catch (err) {

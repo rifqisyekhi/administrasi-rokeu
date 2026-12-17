@@ -18,6 +18,7 @@ import {
   Toast,
   TtdOperator,
 } from "../../bersama/Komponen";
+import InputTanggal from "../../bersama/InputTanggal";
 
 const ATUR = {
   slug: "peralatan-kantor",
@@ -311,7 +312,7 @@ function Form({ operator }) {
               <InputRupiah value={form.nominal} onChange={(v) => ubah("nominal", angka(v))} />
             </Medan>
             <Medan label="Tanggal SPBY & Kwitansi">
-              <input type="date" className={kelasInput} value={form.tanggal} onChange={(e) => ubah("tanggal", e.target.value)} />
+              <InputTanggal className={kelasInput} value={form.tanggal} onChange={(e) => ubah("tanggal", e.target.value)} />
             </Medan>
             <Medan label="Kegiatan, Output, MAK">{teks("kegiatan", 100)}</Medan>
             <Medan label="Kode akun">{teks("kode_akun", 50)}</Medan>

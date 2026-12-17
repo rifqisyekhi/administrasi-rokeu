@@ -9,14 +9,19 @@
 // dibuka ke luar jaringan kantor.
 //
 // PERAN dikelola admin lewat halaman Kelola Akses (tabel
-// akses_administrasi, db/012). Urutan penentuan peran (peranPegawai):
+// akses_administrasi, db/012 dan db/017). Urutan penentuan (daftarPeranPegawai):
 //   1. KWITANSI_ADMIN di .env — admin awal, supaya selalu ada yang bisa
-//      masuk dan membagi akses (juga saat tabel masih kosong).
+//      masuk dan membagi akses (juga saat tabel masih kosong). Peran lain
+//      dari tabel akses ditambahkan di sampingnya.
 //   2. Tabel akses_administrasi — admin / ppk / bendahara / operator bidang.
 //   3. Pegawai berkategori "Developer" di Master Data — admin (pengujian).
 //   4. Cara lama lewat .env (KWITANSI_BENDAHARA, KWITANSI_OPERATOR) —
 //      masih dibaca selama masa peralihan; pindahkan ke Kelola Akses.
 //   5. KWITANSI_LOGIN_SEMUA=1 — sementara, semua pegawai bisa masuk.
+// Satu pegawai boleh punya beberapa peran, tetapi hanya SATU yang aktif:
+// tercatat di token, dipilih lewat "Ganti peran" (POST ganti-peran).
+// req.operator.peran/bidang = peran aktif, jadi rute fitur tidak perlu
+// tahu soal peran ganda; req.operator.daftarPeran = semua pilihannya.
 // Operator hanya melihat dan mengubah data bidangnya sendiri; admin, PPK,
 // dan bendahara melihat semua bidang; PPK dan bendahara tidak bisa
 // mengubah data (PPK hanya menyetujui/mengembalikan pengajuan).
@@ -79,8 +84,9 @@ function kunci() {
 const b64 = (s) => Buffer.from(s).toString("base64url");
 const tanda = (isi) => crypto.createHmac("sha256", kunci()).update(isi).digest("base64url");
 
-function buatToken(operator) {
-  const isi = b64(JSON.stringify({ ...operator, exp: Date.now() + UMUR_TOKEN_MS }));
+// exp diisi saat ganti peran: masa berlaku login semula tidak diperpanjang.
+function buatToken({ daftarPeran, ...operator }, exp = Date.now() + UMUR_TOKEN_MS) {
+  const isi = b64(JSON.stringify({ ...operator, exp }));
   return `${isi}.${tanda(isi)}`;
 }
 
@@ -114,20 +120,26 @@ function daftarBendahara() {
     .filter(Boolean);
 }
 
-// Pegawai ini admin awal dari .env? (Tidak bisa diubah lewat Kelola Akses.)
+// Pegawai ini admin awal dari .env? (Peran adminnya tidak bisa dicabut lewat Kelola Akses.)
 function adminEnv(p) {
   const nip = String(p.nip || "").replace(/\s+/g, "");
   return daftarAdmin().some((a) => a.replace(/\s+/g, "") === nip || nomorBaku(a) === nomorBaku(p.no_wa));
 }
 
-// Peran pegawai di kwitansi, atau null kalau tidak punya akses.
+// Semua peran pegawai [{ peran, bidang, ... }]; kosong = tidak punya akses.
 // Galat database dilempar (tidak ada cadangan peran di memori).
-async function peranPegawai(p) {
+async function daftarPeranPegawai(p) {
+  const tabel = (p.id ? await dbAkses.peranPerPegawai(p.id) : []).map((a) => ({ peran: a.peran, bidang: a.bidang || null }));
+  if (adminEnv(p)) return [{ peran: "admin", bidang: null, adminAwal: true }, ...tabel.filter((a) => a.peran !== "admin")];
+  if (tabel.length) return tabel;
+  const lain = peranTanpaTabel(p);
+  return lain ? [lain] : [];
+}
+
+// Peran pegawai yang belum diatur di Kelola Akses, atau null.
+function peranTanpaTabel(p) {
   const nip = String(p.nip || "").replace(/\s+/g, "");
   const cocok = (daftar) => daftar.some((a) => a.replace(/\s+/g, "") === nip || nomorBaku(a) === nomorBaku(p.no_wa));
-  if (adminEnv(p)) return { peran: "admin", bidang: null, adminAwal: true };
-  const akses = p.id ? await dbAkses.satuPerPegawai(p.id) : null;
-  if (akses) return { peran: akses.peran, bidang: akses.bidang || null };
   if (cocok(daftarBendahara())) return { peran: "bendahara", bidang: null };
   // Akun pengujian: pegawai berkategori "Developer" di Master Data mendapat
   // akses penuh seperti admin (semua bidang, bisa mengubah data).
@@ -154,6 +166,10 @@ function peranBukaSemua(p) {
   if (BIDANG.includes(su)) return { peran: "operator", bidang: su };
   return { peran: "bendahara", bidang: null, pemantau: true };
 }
+
+// Peran di daftar yang sama dengan { peran, bidang }, atau undefined.
+const cariPeran = (daftar, x) =>
+  daftar.find((a) => a.peran === x?.peran && (a.bidang || null) === (x?.bidang || null));
 
 // Pembatas percobaan sederhana per IP: 10 kali gagal per 15 menit.
 const gagal = new Map();
@@ -185,42 +201,49 @@ async function login(req, res) {
   }
   if (!p || nomorBaku(p.no_wa) !== usn) return tolak();
 
-  let peran;
+  let daftar;
   try {
-    peran = await peranPegawai(p);
+    daftar = await daftarPeranPegawai(p);
   } catch (err) {
     console.error("[KWITANSI] Gagal membaca hak akses untuk login:", err?.message || err);
     return res.status(500).json({ error: "Gagal memeriksa hak akses" });
   }
-  if (!peran) return tolak(`${p.nama} belum diberi akses. Minta admin menambahkan Anda di Kelola Akses.`);
+  if (!daftar.length) return tolak(`${p.nama} belum diberi akses. Minta admin menambahkan Anda di Kelola Akses.`);
 
   // Berhasil: hitungan gagal dari IP ini dihapus, supaya salah ketik
   // sebelumnya tidak ikut mengunci percobaan berikutnya.
   gagal.delete(ip);
-  const operator = { id: p.id, ...dataOperator(p, peran) };
+  // Peran yang terakhir dipakai di perangkat ini, kalau masih dimiliki.
+  const operator = dataOperator(p, cariPeran(daftar, req.body?.peranTerakhir) || daftar[0], daftar);
   res.json({ token: buatToken(operator), operator });
 }
 
-// Isi req.operator / token: identitas + peran saja.
-const dataOperator = (p, peran) => ({ nama: p.nama, nip: String(p.nip || "").replace(/\s+/g, ""), ...peran });
+// Isi req.operator: identitas, peran aktif, dan semua peran yang dimiliki.
+const dataOperator = (p, aktif, daftarPeran) => ({
+  id: p.id,
+  nama: p.nama,
+  nip: String(p.nip || "").replace(/\s+/g, ""),
+  ...aktif,
+  daftarPeran,
+});
 
 // Cache peran per pegawai supaya pemeriksaan ulang tiap permintaan tidak
 // selalu ke database. 30 detik; dikosongkan saat admin mengubah akses.
 const CACHE_MS = 30 * 1000;
-const cachePeran = new Map(); // pegawai_id → { waktu, operator | null }
+const cachePeran = new Map(); // pegawai_id → { waktu, pegawai, daftar }
 function lupakanPeran(pegawaiId) {
   if (pegawaiId == null) cachePeran.clear();
   else cachePeran.delete(Number(pegawaiId));
 }
 
-async function operatorTerkini(id) {
+async function aksesTerkini(id) {
   const simpan = cachePeran.get(Number(id));
-  if (simpan && Date.now() - simpan.waktu < CACHE_MS) return simpan.operator;
-  const p = await dbPegawai.satuPerId(id);
-  const peran = p ? await peranPegawai(p) : null;
-  const operator = peran ? { id: p.id, ...dataOperator(p, peran) } : null;
-  cachePeran.set(Number(id), { waktu: Date.now(), operator });
-  return operator;
+  if (simpan && Date.now() - simpan.waktu < CACHE_MS) return simpan;
+  const pegawai = await dbPegawai.satuPerId(id);
+  const daftar = pegawai ? await daftarPeranPegawai(pegawai) : [];
+  const terkini = { waktu: Date.now(), pegawai, daftar };
+  cachePeran.set(Number(id), terkini);
+  return terkini;
 }
 
 // Middleware: menolak permintaan tanpa token sah, mengisi req.operator
@@ -236,15 +259,29 @@ async function wajibLogin(req, res, next) {
   }
   let terkini;
   try {
-    terkini = await operatorTerkini(op.id);
+    terkini = await aksesTerkini(op.id);
   } catch (err) {
     console.error("[KWITANSI] Gagal memeriksa ulang hak akses:", err?.message || err);
     return res.status(500).json({ error: "Gagal memeriksa hak akses" });
   }
   // "Sesi habis" dikenali frontend: sesi dihapus dan form login muncul.
-  if (!terkini) return res.status(401).json({ error: "Sesi habis: akses Anda sudah dicabut admin." });
-  req.operator = { ...terkini, exp: op.exp };
+  // Peran aktif yang dicabut TIDAK diganti diam-diam dengan peran lain,
+  // supaya data tidak tersimpan ke bidang yang salah; pegawai masuk lagi.
+  const aktif = cariPeran(terkini.daftar, op);
+  if (!aktif) return res.status(401).json({ error: "Sesi habis: akses Anda diubah atau dicabut admin. Silakan masuk lagi." });
+  req.operator = { ...dataOperator(terkini.pegawai, aktif, terkini.daftar), exp: op.exp };
   next();
+}
+
+// POST ganti-peran { peran, bidang }: token baru dengan peran aktif lain
+// yang memang dimiliki pegawai ini.
+function gantiPeran(req, res) {
+  const { exp, ...sekarang } = req.operator;
+  const aktif = cariPeran(sekarang.daftarPeran || [], req.body);
+  if (!aktif) return res.status(403).json({ error: "Anda tidak punya peran itu. Muat ulang halaman, lalu coba lagi." });
+  const { id, nama, nip, daftarPeran } = sekarang;
+  const operator = { id, nama, nip, ...aktif, daftarPeran };
+  res.json({ token: buatToken(operator, exp), operator });
 }
 
 // Middleware untuk halaman Kelola Akses: hanya admin.
@@ -294,6 +331,7 @@ module.exports = {
   loginSemuaPegawai,
   login,
   wajibLogin,
+  gantiPeran,
   wajibPengubah,
   wajibOperator,
   wajibAdmin,
@@ -302,7 +340,7 @@ module.exports = {
   bolehBidang,
   buatToken,
   nomorBaku,
-  peranPegawai,
+  daftarPeranPegawai,
   adminEnv,
   lupakanPeran,
 };

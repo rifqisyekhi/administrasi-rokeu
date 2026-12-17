@@ -4,6 +4,7 @@ import { apiKwitansi, bukaPdf } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
 import { angka, hariIni, kelasInput } from "../../bersama/alat";
 import { BagianFoto, Halaman, InputRupiah, KartuSimpan, Medan, PesanGalat, TtdOperator } from "../../bersama/Komponen";
+import InputTanggal from "../../bersama/InputTanggal";
 
 // =========================================================
 // FORM SERVIS KENDARAAN (BARU / UBAH)
@@ -158,7 +159,7 @@ export default function FormServis({ operator }) {
               </select>
             </Medan>
             <Medan label="Tanggal servis" petunjuk={dariWeb && "Dipakai juga sebagai tanggal SPBY"}>
-              <input type="date" className={kelasInput} value={form.tanggal_servis} onChange={(e) => ubah("tanggal_servis", e.target.value)} />
+              <InputTanggal className={kelasInput} value={form.tanggal_servis} onChange={(e) => ubah("tanggal_servis", e.target.value)} />
             </Medan>
             <Medan label="Biaya (Rp)">
               <InputRupiah value={form.biaya} onChange={(v) => ubah("biaya", angka(v))} />

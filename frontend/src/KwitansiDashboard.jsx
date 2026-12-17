@@ -20,6 +20,8 @@ import {
 import { apiKwitansi, bukaPdf } from "./services/sesiKwitansi";
 import StatistikPerdin from "./StatistikPerdin";
 import { jalur } from "./administrasi/jalur";
+import InputTanggal from "./administrasi/bersama/InputTanggal";
+import { rentang } from "./administrasi/bersama/alat";
 
 // =========================================================
 // DASHBOARD PERJALANAN DINAS PER BIDANG
@@ -34,12 +36,6 @@ import { jalur } from "./administrasi/jalur";
 // (lengkapi biaya riil); keliru menekan bisa dikembalikan.
 
 const rupiah = (n) => "Rp " + Math.floor(Number(n) || 0).toLocaleString("id-ID");
-const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
-const tgl = (iso) => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
-  return m ? `${Number(m[3])} ${BULAN[Number(m[2]) - 1]} ${m[1]}` : iso || "-";
-};
-const rentang = (a, b) => (a === b ? tgl(a) : `${tgl(a)} – ${tgl(b)}`);
 const hariIni = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
 
 const kelasInput =
@@ -631,7 +627,7 @@ function ModalBatal({ baris, tutup, selesai }) {
         <div className="grid sm:grid-cols-2 gap-3 mb-3">
           <label className="block">
             <Label>Tanggal surat pernyataan</Label>
-            <input type="date" className={kelasInput + " w-full"} value={f.tanggal} onChange={(e) => ubah("tanggal", e.target.value)} />
+            <InputTanggal className={kelasInput + " w-full"} value={f.tanggal} onChange={(e) => ubah("tanggal", e.target.value)} />
           </label>
           <label className="block">
             <Label>Nomor surat pernyataan</Label>
@@ -643,7 +639,7 @@ function ModalBatal({ baris, tutup, selesai }) {
           </label>
           <label className="block">
             <Label>Tanggal surat tugas</Label>
-            <input type="date" className={kelasInput + " w-full"} value={f.tanggal_surat_tugas} onChange={(e) => ubah("tanggal_surat_tugas", e.target.value)} />
+            <InputTanggal className={kelasInput + " w-full"} value={f.tanggal_surat_tugas} onChange={(e) => ubah("tanggal_surat_tugas", e.target.value)} />
           </label>
         </div>
 

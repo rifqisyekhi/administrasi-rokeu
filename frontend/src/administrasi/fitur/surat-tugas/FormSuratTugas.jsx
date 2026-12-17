@@ -4,6 +4,7 @@ import { AlertCircle, ArrowLeft, CheckCircle2, FileText, Loader2, Plus, RotateCc
 import { apiTU } from "../../../services/ApiTU";
 import { apiKwitansi, bukaPdf } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
+import InputTanggal from "../../bersama/InputTanggal";
 
 // =========================================================
 // FORM SURAT TUGAS (BARU / UBAH)
@@ -257,7 +258,7 @@ export default function FormSuratTugas({ operator }) {
                   </div>
                 </Medan>
                 <Medan label="Tanggal surat (ditetapkan)">
-                  <input type="date" className={kelasInput} value={form.tanggal} onChange={(e) => ubah("tanggal", e.target.value)} />
+                  <InputTanggal className={kelasInput} value={form.tanggal} onChange={(e) => ubah("tanggal", e.target.value)} />
                 </Medan>
               </div>
             </section>
@@ -333,8 +334,7 @@ export default function FormSuratTugas({ operator }) {
                   </>
                 )}
                 <Medan label="Tanggal mulai">
-                  <input
-                    type="date"
+                  <InputTanggal
                     className={kelasInput}
                     value={form.tanggal_mulai}
                     onChange={(e) => {
@@ -344,8 +344,7 @@ export default function FormSuratTugas({ operator }) {
                   />
                 </Medan>
                 <Medan label="Tanggal selesai">
-                  <input
-                    type="date"
+                  <InputTanggal
                     className={kelasInput}
                     value={form.tanggal_selesai}
                     min={form.tanggal_mulai}

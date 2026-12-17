@@ -6,6 +6,7 @@ import { menuUntuk } from "./menu";
 import { jalur } from "./jalur";
 import StatistikPerdin from "../StatistikPerdin";
 import PanelAnggaran from "./PanelAnggaran";
+import { tgl } from "./bersama/alat";
 
 // =========================================================
 // DASHBOARD (HALAMAN AWAL /administrasi)
@@ -25,11 +26,6 @@ function rupiahSingkat(n) {
   if (v >= 1e6) return `Rp ${f(v / 1e6)} jt`;
   return rupiah(v);
 }
-const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
-const tgl = (iso) => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
-  return m ? `${Number(m[3])} ${BULAN[Number(m[2]) - 1]} ${m[1]}` : iso || "-";
-};
 const hariIni = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
 
 // Fitur yang sudah benar-benar berjalan (sisanya halaman "Segera hadir").

@@ -5,6 +5,7 @@ import { apiKwitansi, bukaPdf } from "../../services/sesiKwitansi";
 import { jalur } from "../jalur";
 import { angka, hariIni, kelasInput, kelasSaring, rupiah, tgl } from "./alat";
 import { AksiBaris, BagianFoto, Halaman, InputRupiah, KartuRingkas, KartuSimpan, Medan, PesanGalat, Toast } from "./Komponen";
+import InputTanggal from "./InputTanggal";
 
 // =========================================================
 // HALAMAN SPBY TANPA RINCIAN (BERSAMA)
@@ -299,7 +300,7 @@ function Form({ atur, operator }) {
               <InputRupiah value={form.nominal} onChange={(v) => ubah("nominal", angka(v))} />
             </Medan>
             <Medan label="Tanggal SPBY">
-              <input type="date" className={kelasInput} value={form.tanggal} onChange={(e) => ubah("tanggal", e.target.value)} />
+              <InputTanggal className={kelasInput} value={form.tanggal} onChange={(e) => ubah("tanggal", e.target.value)} />
             </Medan>
             <Medan label="Kegiatan, Output, MAK">{teks("kegiatan", 100)}</Medan>
             <Medan label="Kode akun">{teks("kode_akun", 50)}</Medan>

@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import logoKemnaker from "../assets/logo-kemnaker.png";
-import { ClipboardCheck, LayoutDashboard, LogOut, Menu, PanelLeftClose, ShieldCheck } from "lucide-react";
+import { Check, ChevronsUpDown, ClipboardCheck, LayoutDashboard, Loader2, LogOut, Menu, PanelLeftClose, ShieldCheck } from "lucide-react";
+import { gantiPeran } from "../services/sesiKwitansi";
 import { menuUntuk } from "./menu";
 import { DASAR, jalur } from "./jalur";
 
@@ -19,7 +20,7 @@ const MENU_AKSES = { path: jalur("kelola-akses"), label: "Kelola Akses", Ikon: S
 // Satu modul di VPS (:8005), satu login operator/bendahara. Sidebar navy
 // berisi fitur dari ./menu.js; tiap fitur di /administrasi/<slug>/.... Meniru AppShell
 // GajiHub: pil putih untuk menu aktif, bisa diciutkan jadi rel ikon di
-// layar lebar, jadi laci (drawer) di HP, akun & keluar di kaki sidebar.
+// layar lebar, jadi laci (drawer) di HP, akun, ganti peran & keluar di kaki sidebar.
 
 
 const labelPeran = (op) =>
@@ -32,6 +33,108 @@ const inisial = (nama) =>
     .slice(0, 2)
     .map((w) => w[0].toUpperCase())
     .join("");
+
+// Kotak akun. Kalau akunnya punya beberapa peran, mengekliknya membuka
+// pilihan "Ganti peran"; kalau hanya satu, sekadar tulisan.
+function Akun({ operator, ciut }) {
+  const daftar = operator.daftarPeran || [];
+  const ganda = daftar.length > 1;
+  const [buka, setBuka] = useState(false);
+  const [proses, setProses] = useState(null); // label peran yang dituju
+  const [galat, setGalat] = useState("");
+  const wadah = useRef(null);
+
+  useEffect(() => {
+    if (!buka) return;
+    const diLuar = (e) => !wadah.current?.contains(e.target) && setBuka(false);
+    const esc = (e) => e.key === "Escape" && setBuka(false);
+    document.addEventListener("mousedown", diLuar);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", diLuar);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [buka]);
+
+  const pilih = async (p) => {
+    setProses(labelPeran(p));
+    setGalat("");
+    try {
+      await gantiPeran(p);
+      // Dimuat ulang dari Dashboard: halaman tadi belum tentu ada di peran baru.
+      window.location.assign(DASAR);
+    } catch (e) {
+      setGalat(e.message || "Gagal mengganti peran");
+      setProses(null);
+    }
+  };
+
+  const isi = (
+    <>
+      <span
+        className="w-[34px] h-[34px] rounded-[9px] bg-brand text-white text-[13px] font-extrabold flex items-center justify-center shrink-0"
+        title={ciut ? `${operator.nama} • ${labelPeran(operator)}` : undefined}
+      >
+        {inisial(operator.nama) || "?"}
+      </span>
+      {!ciut && (
+        <span className="min-w-0 flex-1 text-left">
+          <span className="block text-[12.5px] font-bold leading-tight text-white truncate" title={operator.nama}>{operator.nama}</span>
+          <span className="block text-[10.5px] truncate">{labelPeran(operator)}</span>
+        </span>
+      )}
+    </>
+  );
+  if (!ganda) return <div className={`flex items-center gap-2.5 min-w-0 ${ciut ? "" : "flex-1"}`}>{isi}</div>;
+
+  return (
+    <div ref={wadah} className={`min-w-0 ${ciut ? "relative" : "flex-1"}`}>
+      <button
+        type="button"
+        onClick={() => setBuka((v) => !v)}
+        aria-expanded={buka}
+        aria-label={`Ganti peran, sekarang ${labelPeran(operator)}`}
+        title={ciut ? undefined : "Ganti peran"}
+        className="flex w-full items-center gap-2.5 rounded-lg hover:text-white cursor-pointer"
+      >
+        {isi}
+        {!ciut && <ChevronsUpDown className="w-4 h-4 shrink-0" />}
+      </button>
+      {buka && (
+        <div
+          className={`absolute z-10 rounded-2xl border border-mist bg-white p-1.5 text-navy shadow-[0_12px_32px_rgba(0,0,0,0.28)] ${
+            ciut ? "bottom-0 left-full ml-5 w-56" : "bottom-full inset-x-0 mb-2"
+          }`}
+        >
+          <p className="px-3 pt-1.5 pb-1 text-[11px] font-bold text-slate-500">Ganti peran</p>
+          <ul className="max-h-72 overflow-y-auto">
+            {daftar.map((p) => {
+              const label = labelPeran(p);
+              const dipakai = p.peran === operator.peran && (p.bidang || null) === (operator.bidang || null);
+              return (
+                <li key={label}>
+                  <button
+                    type="button"
+                    disabled={Boolean(proses)}
+                    aria-current={dipakai || undefined}
+                    onClick={() => (dipakai ? setBuka(false) : pilih(p))}
+                    className={`flex w-full min-h-11 items-center justify-between gap-2 rounded-xl px-3 text-left cursor-pointer disabled:cursor-wait ${
+                      dipakai ? "bg-brand/10 text-brand" : "hover:bg-paper"
+                    }`}
+                  >
+                    <span className="text-[13px] font-bold">{label}</span>
+                    {proses === label ? <Loader2 className="w-4 h-4 animate-spin" /> : dipakai && <Check className="w-4 h-4" />}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {galat && <p role="alert" className="px-3 py-1.5 text-xs font-semibold text-rose-600">{galat}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function KerangkaAdministrasi({ operator, keluar, children }) {
   const [buka, setBuka] = useState(false); // laci di HP
@@ -122,19 +225,8 @@ export default function KerangkaAdministrasi({ operator, keluar, children }) {
 
         {/* Kaki: akun + keluar. */}
         <div className={`border-t border-nav-line ${ciut ? "p-2.5" : "p-3.5"}`}>
-          <div className={`flex items-center rounded-xl border border-nav-line bg-nav-hover ${ciut ? "flex-col gap-2 p-1" : "gap-2.5 p-2.5"}`}>
-            <div
-              className="w-[34px] h-[34px] rounded-[9px] bg-brand text-white text-[13px] font-extrabold flex items-center justify-center shrink-0"
-              title={ciut ? `${operator.nama} • ${labelPeran(operator)}` : undefined}
-            >
-              {inisial(operator.nama) || "?"}
-            </div>
-            {!ciut && (
-              <div className="min-w-0 flex-1">
-                <p className="text-[12.5px] font-bold leading-tight text-white truncate" title={operator.nama}>{operator.nama}</p>
-                <p className="text-[10.5px] truncate">{labelPeran(operator)}</p>
-              </div>
-            )}
+          <div className={`flex items-center rounded-xl border border-nav-line bg-nav-hover ${ciut ? "flex-col gap-2 p-1" : "relative gap-2.5 p-2.5"}`}>
+            <Akun operator={operator} ciut={ciut} />
             <button
               type="button"
               onClick={keluar}

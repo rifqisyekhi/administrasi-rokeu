@@ -63,15 +63,15 @@ const gagal = (t, saran) => {
   // 4. Peran
   const admin = String(process.env.KWITANSI_ADMIN || "").split(",").map((s) => s.trim()).filter(Boolean);
   console.log(`          KWITANSI_ADMIN berisi ${admin.length} entri${admin.length ? ` (${admin.map((a) => `${a.length} digit`).join(", ")})` : ""}`);
-  const peran = await auth.peranPegawai(p);
+  const daftarPeran = await auth.daftarPeranPegawai(p);
   await tutup();
-  if (!peran) {
+  if (!daftarPeran.length) {
     gagal(
       `${p.nama} belum diberi akses (bukan admin, bendahara, atau operator).`,
       "Minta admin menambahkan orang ini di halaman Kelola Akses (/administrasi/kelola-akses). Untuk admin pertama: isi NIP/nomor WA-nya di KWITANSI_ADMIN di .env, lalu jalankan ulang server.",
     );
   }
-  ok(`Peran: ${peran.peran}${peran.bidang ? ` bidang ${peran.bidang}` : " (semua bidang)"}`);
+  ok(`Peran: ${daftarPeran.map((a) => `${a.peran}${a.bidang ? ` bidang ${a.bidang}` : " (semua bidang)"}`).join(", ")}`);
 
   console.log(`\nBisa login: username dan password = ${nomor}`);
   console.log("Kalau di browser tetap gagal: jalankan ulang npm run dev:administrasi (ambil .env terbaru),");

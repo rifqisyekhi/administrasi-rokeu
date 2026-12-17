@@ -21,6 +21,18 @@ function pasang(app, alat) {
   const { auth, GalatKwitansi, balasGalat, pejabat } = alat;
   db.pastikanSkema();
 
+  // PPK & bendahara dari Kelola Akses, tidak diketik. Data yang sudah tersimpan tetap
+  // memakai nama saat dibuat, supaya dokumen lama tidak ikut berganti pejabat.
+  function pejabatIsian(lama) {
+    const hasil = {};
+    for (const peran of ["ppk", "bendahara"]) {
+      const nama = teks(lama?.[`${peran}_nama`], 150);
+      hasil[`${peran}_nama`] = nama || pejabat[peran]?.nama || "";
+      hasil[`${peran}_nip`] = nama ? teks(lama[`${peran}_nip`], 30).replace(/\s+/g, "") : pejabat[peran]?.nip || "";
+    }
+    return hasil;
+  }
+
   // ttdLama = isian pemilik tanda tangan yang dipertahankan (lihat ttdOperator.js).
   async function periksa(mentah, op, { ttdLama, fotoLama } = {}) {
     const i = mentah && typeof mentah === "object" ? mentah : {};
@@ -33,10 +45,7 @@ function pasang(app, alat) {
       nominal: i.nominal,
       kegiatan: teks(i.kegiatan, 100),
       kode_akun: teks(i.kode_akun, 50),
-      ppk_nama: teks(i.ppk_nama, 150),
-      ppk_nip: teks(i.ppk_nip, 30).replace(/\s+/g, ""),
-      bendahara_nama: teks(i.bendahara_nama, 150),
-      bendahara_nip: teks(i.bendahara_nip, 30).replace(/\s+/g, ""),
+      ...pejabatIsian(ttdLama),
     };
     isiTtdOperator(isian, op, ttdLama);
     if (!tanggalSah(isian.tanggal)) throw new GalatKwitansi("Tanggal SPBY tidak sah.");
@@ -60,9 +69,10 @@ function pasang(app, alat) {
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", `inline; filename="${nama}"`);
     res.setHeader("Cache-Control", "no-store");
+    const p = pejabatIsian(isian);
     const pejabatPakai = {
-      ppk: { nama: isian.ppk_nama, nip: isian.ppk_nip },
-      bendahara: { nama: isian.bendahara_nama, nip: isian.bendahara_nip },
+      ppk: { nama: p.ppk_nama, nip: p.ppk_nip },
+      bendahara: { nama: p.bendahara_nama, nip: p.bendahara_nip },
     };
     try {
       tulisPdf({ isian, uraian, fotos: bufferFoto(foto), pejabat: pejabatPakai, streamRes: res });
@@ -100,15 +110,7 @@ function pasang(app, alat) {
   }
 
   app.get(`${ALAMAT}/referensi`, auth.wajibLogin, (req, res) => {
-    res.json({
-      bawaan: {
-        ppk_nama: pejabat.ppk?.nama || "",
-        ppk_nip: pejabat.ppk?.nip || "",
-        bendahara_nama: pejabat.bendahara?.nama || "",
-        bendahara_nip: pejabat.bendahara?.nip || "",
-      },
-      batas: BATAS,
-    });
+    res.json({ batas: BATAS });
   });
 
   app.post(`${ALAMAT}/pdf`, auth.wajibLogin, auth.wajibPengubah, rute("Gagal membuat pratinjau PDF", async (req, res) => {

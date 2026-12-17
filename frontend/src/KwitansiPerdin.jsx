@@ -19,6 +19,7 @@ import {
   FlagTriangleRight,
   ScrollText,
 } from "lucide-react";
+import InputTanggal from "./administrasi/bersama/InputTanggal";
 
 // =========================================================
 // FORM PERJALANAN DINAS (BARU / UBAH)
@@ -601,8 +602,7 @@ export default function KwitansiPerdin({ operator }) {
                 )}
 
                 <Medan label="Tanggal berangkat">
-                  <input
-                    type="date"
+                  <InputTanggal
                     className={kelasInput}
                     value={form.tanggal_berangkat}
                     disabled={kunciST}
@@ -617,8 +617,7 @@ export default function KwitansiPerdin({ operator }) {
                   />
                 </Medan>
                 <Medan label="Tanggal kembali" petunjuk={hasil ? `Lama: ${hasil.hari} hari` : undefined}>
-                  <input
-                    type="date"
+                  <InputTanggal
                     className={kelasInput}
                     value={form.tanggal_kembali}
                     disabled={kunciST}
@@ -627,7 +626,7 @@ export default function KwitansiPerdin({ operator }) {
                   />
                 </Medan>
                 <Medan label="Tanggal SPD">
-                  <input type="date" className={kelasInput} value={form.tanggal_spd} onChange={(e) => ubah("tanggal_spd", e.target.value)} />
+                  <InputTanggal className={kelasInput} value={form.tanggal_spd} onChange={(e) => ubah("tanggal_spd", e.target.value)} />
                 </Medan>
                 <Medan label="Nomor SPD" petunjuk="Boleh dikosongkan">
                   <input className={kelasInput} value={form.nomor_spd} onChange={(e) => ubah("nomor_spd", e.target.value)} />

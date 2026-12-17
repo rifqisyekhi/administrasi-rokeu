@@ -52,9 +52,14 @@ const tahunJakarta = () =>
 const nomorBku = (n) => String(n).padStart(5, "0");
 
 const KOLOM_PENGAJUAN = `
-  p.id AS pengajuan_id, p.status, p.catatan, p.diajukan_oleh, p.diajukan_pada,
+  p.id AS pengajuan_id, p.status, p.catatan, p.diajukan_oleh, p.diajukan_id, p.diajukan_pada,
   p.diputus_oleh, p.diputus_pada
 `;
+
+// Pengaju dan penyetuju harus orang berbeda, walau satu pegawai memegang
+// peran operator sekaligus PPK. Pengajuan lama tanpa id dicocokkan namanya.
+const ajuanSendiri = (p, op) =>
+  p.diajukan_id != null ? Number(p.diajukan_id) === Number(op.id) : Boolean(p.diajukan_oleh) && p.diajukan_oleh === op.nama;
 
 // Kolom yang namanya bisa berbeda antar tabel fitur.
 const kolom = (j) => ({
@@ -141,16 +146,16 @@ async function ajukan(jenis, refId, op) {
     if (!(Number(d.total) > 0)) throw new GalatPersetujuan("Nilai dokumen masih nol.");
 
     const { rows } = await k.query(
-      `INSERT INTO pengajuan_spj (jenis, ref_id, bidang, uraian, nilai, status, diajukan_oleh, riwayat)
-       VALUES ($1, $2, $3, $4, $5, 'diajukan', $6, $7::jsonb)
+      `INSERT INTO pengajuan_spj (jenis, ref_id, bidang, uraian, nilai, status, diajukan_oleh, riwayat, diajukan_id)
+       VALUES ($1, $2, $3, $4, $5, 'diajukan', $6, $7::jsonb, $8)
        ON CONFLICT (jenis, ref_id) DO UPDATE
          SET status = 'diajukan', uraian = EXCLUDED.uraian, nilai = EXCLUDED.nilai, bidang = EXCLUDED.bidang,
-             catatan = '', diajukan_oleh = EXCLUDED.diajukan_oleh, diajukan_pada = now(),
+             catatan = '', diajukan_oleh = EXCLUDED.diajukan_oleh, diajukan_id = EXCLUDED.diajukan_id, diajukan_pada = now(),
              diputus_oleh = '', diputus_pada = NULL,
              riwayat = pengajuan_spj.riwayat || EXCLUDED.riwayat
        WHERE pengajuan_spj.status = 'dikembalikan'
        RETURNING id, status`,
-      [jenis, refId, d.bidang, String(d.uraian_ringkas || "").slice(0, 500), Number(d.total), op.nama, jejak(op.nama, "diajukan")],
+      [jenis, refId, d.bidang, String(d.uraian_ringkas || "").slice(0, 500), Number(d.total), op.nama, jejak(op.nama, "diajukan"), op.id || null],
     );
     if (!rows[0]) throw new GalatPersetujuan("Dokumen ini sudah diajukan atau sudah disetujui.", 409);
     return rows[0];
@@ -192,6 +197,9 @@ async function setujui(id, op) {
   return dalamTransaksi(async (k) => {
     const p = await pengajuanTerkunci(k, id);
     if (p.status !== "diajukan") throw new GalatPersetujuan("Pengajuan ini tidak sedang menunggu persetujuan.", 409);
+    if (ajuanSendiri(p, op)) {
+      throw new GalatPersetujuan("Anda yang mengajukan dokumen ini, jadi harus disetujui PPK lain.", 403);
+    }
     const j = JENIS[p.jenis];
     const d = j && (await dokumenTerkunci(k, p.jenis, p.ref_id));
     if (!d || !d.aktif) throw new GalatPersetujuan("Dokumennya sudah dihapus atau dibatalkan. Kembalikan ke operator.", 409);
@@ -290,6 +298,7 @@ module.exports = {
   GalatPersetujuan,
   pastikanSkema,
   daftarDokumen,
+  ajuanSendiri,
   statusDokumen,
   satuPengajuan,
   ajukan,
