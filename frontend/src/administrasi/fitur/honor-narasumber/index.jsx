@@ -198,7 +198,7 @@ function Form({ operator }) {
   };
 
   return (
-    <Halaman judul={baru ? "Honor Baru" : "Ubah Honor"} keterangan="SPBY, Kwitansi, dan Daftar Nominatif Honorarium" kembali={jalur("honor-narasumber")}>
+    <Halaman judul={baru ? "Honor Baru" : hanyaLihat ? "Lihat Honor" : "Ubah Honor"} keterangan="SPBY, Kwitansi, dan Daftar Nominatif Honorarium" kembali={jalur("honor-narasumber")}>
       <PesanGalat className="mb-6">{galat}</PesanGalat>
       <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
         <div className="space-y-6 min-w-0">
@@ -236,20 +236,22 @@ function Form({ operator }) {
           <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-extrabold">Daftar Penerima Honor ({form.penerima.length})</h2>
-              <button
-                type="button"
-                onClick={() => setForm((f) => ({ ...f, penerima: [...f.penerima, { ...PENERIMA_KOSONG }] }))}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand text-white text-xs font-bold cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" /> Tambah penerima
-              </button>
+              {!hanyaLihat && (
+                <button
+                  type="button"
+                  onClick={() => setForm((f) => ({ ...f, penerima: [...f.penerima, { ...PENERIMA_KOSONG }] }))}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand text-white text-xs font-bold cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Tambah penerima
+                </button>
+              )}
             </div>
 
             {form.penerima.map((p, i) => (
               <div key={i} className="rounded-2xl border border-mist p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-500">Penerima #{i + 1}</span>
-                  {form.penerima.length > 1 && (
+                  {!hanyaLihat && form.penerima.length > 1 && (
                     <button
                       type="button"
                       onClick={() => setForm((f) => ({ ...f, penerima: f.penerima.filter((_, idx) => idx !== i) }))}

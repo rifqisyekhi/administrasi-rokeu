@@ -5,6 +5,7 @@ import { apiKwitansi } from "../services/sesiKwitansi";
 import { Halaman, KartuRingkas, PesanGalat, Toast } from "./bersama/Komponen";
 import { hariIni, kelasSaring, rupiah, tgl, tglWaktu } from "./bersama/alat";
 import { jalur } from "./jalur";
+import { namaPersetujuan } from "./menu";
 
 // =========================================================
 // PERSETUJUAN PPK DAN BUKU BKU  /administrasi/persetujuan
@@ -12,7 +13,8 @@ import { jalur } from "./jalur";
 //
 // Operator mengajukan SPBY yang sudah tersimpan ke PPK. PPK menyetujui
 // (Nomor BKU terbit otomatis, berurutan menurut waktu persetujuan) atau
-// mengembalikan dengan catatan. Admin dan bendahara memantau.
+// mengembalikan dengan catatan. Bendahara membaca Buku BKU dan yang sudah
+// disetujui; admin memantau semuanya.
 // Server yang memutuskan semua aturan; halaman ini hanya menampilkan.
 
 const BIDANG = ["BMN", "PTUK", "TU", "AKLAP", "PA"];
@@ -48,6 +50,7 @@ const barisUangMuka = (u) => ({
 export default function Persetujuan({ operator }) {
   const ppk = operator.peran === "ppk";
   const op = operator.peran === "operator";
+  const bendahara = operator.peran === "bendahara" && !operator.pemantau;
   const semuaBidang = !op;
 
   // Tab: operator mulai dari yang perlu diajukan, lainnya dari antrean PPK.
@@ -57,6 +60,11 @@ export default function Persetujuan({ operator }) {
         ["diajukan", "Menunggu PPK"],
         ["disetujui", "Disetujui"],
         ["bku", "Buku BKU"],
+      ]
+    : bendahara
+    ? [
+        ["bku", "Buku BKU"],
+        ["disetujui", "Sudah disetujui"],
       ]
     : [
         ["diajukan", "Menunggu persetujuan"],
@@ -223,23 +231,31 @@ export default function Persetujuan({ operator }) {
     d.catatan && d.status === "dikembalikan" ? <p className="text-xs text-rose-700 mt-1">Catatan PPK: {d.catatan}</p> : null;
 
   const menunggu = semua.filter((d) => d.status === "diajukan");
+  const bkuSah = (bku || []).filter((b) => !b.batal);
   const ringkas = op
     ? [
         ["Perlu diajukan", hitung("belum") + hitung("dikembalikan")],
         ["Menunggu PPK", hitung("diajukan")],
         ["Disetujui", hitung("disetujui")],
-        ["Nomor BKU terbit", (bku || []).filter((b) => !b.batal).length],
+        ["Nomor BKU terbit", bkuSah.length],
+      ]
+    : bendahara
+    ? [
+        ["Nomor BKU terbit", bkuSah.length],
+        ["Total netto BKU", rupiah(bkuSah.reduce((a, b) => a + (Number(b.netto) || 0), 0))],
+        ["Sudah disetujui", hitung("disetujui")],
+        ["Masih menunggu PPK", menunggu.length],
       ]
     : [
         ["Menunggu persetujuan", menunggu.length],
         ["Nilai menunggu", rupiah(menunggu.reduce((a, d) => a + d.nilai, 0))],
         ["Disetujui", hitung("disetujui")],
-        ["Nomor BKU terbit", (bku || []).filter((b) => !b.batal).length],
+        ["Nomor BKU terbit", bkuSah.length],
       ];
 
   return (
     <Halaman
-      judul="Persetujuan PPK"
+      judul={namaPersetujuan(operator)}
       keterangan={ppk ? "Setujui SPBY dari semua bidang; Nomor BKU terbit otomatis" : semuaBidang ? "Semua bidang" : `Bidang ${operator.bidang}`}
     >
       <div className="space-y-6">

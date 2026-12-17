@@ -1,7 +1,7 @@
-import { BrowserRouter, Routes, Route, Navigate, Outlet, useOutletContext, useParams } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation, useOutletContext, useParams } from 'react-router-dom'
 import KwitansiMasuk from './KwitansiMasuk'
 import KerangkaAdministrasi from './administrasi/Kerangka'
-import { MENU_ADMINISTRASI } from './administrasi/menu'
+import { MENU_ADMINISTRASI, menuUntuk } from './administrasi/menu'
 import Beranda from './administrasi/Beranda'
 import KelolaAkses from './administrasi/KelolaAkses'
 import Persetujuan from './administrasi/Persetujuan'
@@ -24,7 +24,7 @@ function App() {
         <Route path={DASAR} element={<LayoutAdministrasi />}>
           <Route index element={<Halaman komponen={Beranda} />} />
           {MENU_ADMINISTRASI.map((m) => (
-            <Route key={m.slug} path={`${m.slug}/*`} element={<Halaman komponen={m.Halaman} />} />
+            <Route key={m.slug} path={`${m.slug}/*`} element={<HalamanFitur fitur={m} />} />
           ))}
           {/* Khusus admin; halamannya sendiri menolak peran lain, server juga. */}
           <Route path="kelola-akses" element={<Halaman komponen={KelolaAkses} />} />
@@ -60,6 +60,17 @@ function LayoutAdministrasi() {
 function Halaman({ komponen: Komponen }) {
   const sesi = useOutletContext()
   return <Komponen {...sesi} />
+}
+
+// Fitur di luar menu perannya: daftar dan form baru dialihkan ke Persetujuan,
+// dokumen SPJ yang dibuka dari sana (/<slug>/<id>) tetap bisa dilihat.
+function HalamanFitur({ fitur }) {
+  const { operator } = useOutletContext()
+  const { pathname } = useLocation()
+  const sisa = pathname.slice(fitur.path.length).replace(/^\/|\/$/g, '')
+  const punyaMenu = (fitur.khususBidang && operator.peran === 'operator') || menuUntuk(operator).some((m) => m.slug === fitur.slug)
+  if (!punyaMenu && (fitur.peran || !sisa || sisa === 'baru')) return <Navigate to={jalur('persetujuan')} replace />
+  return <Halaman komponen={fitur.Halaman} />
 }
 
 function AliasPerjalanan() {

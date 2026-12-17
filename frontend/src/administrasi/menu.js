@@ -10,7 +10,7 @@
 // tersambung. Fitur baru: tambah folder + satu baris di bawah. nginx tidak
 // perlu diubah — :8005 sudah meneruskan semua /administrasi/....
 
-import { AppWindow, Award, ClipboardList, Coffee, FilePenLine, Fuel, MonitorCog, PackageOpen, Plane, Printer, ScrollText, Wallet, Wrench } from "lucide-react";
+import { AppWindow, Award, ClipboardList, Coffee, FilePenLine, FileUp, Fuel, MonitorCog, PackageOpen, Plane, Printer, ScrollText, Wallet, Wrench } from "lucide-react";
 import { jalur } from "./jalur";
 import SuratTugas from "./fitur/surat-tugas";
 import PerjalananDinas from "./fitur/perjalanan-dinas";
@@ -25,6 +25,7 @@ import SpbyManual from "./fitur/spby-manual";
 import UangMuka from "./fitur/uang-muka";
 import HonorNarasumber from "./fitur/honor-narasumber";
 import RekapSptb from "./fitur/rekap-sptb";
+import UnggahPok from "./fitur/unggah-pok";
 
 export const MENU_ADMINISTRASI = [
   {
@@ -113,7 +114,8 @@ export const MENU_ADMINISTRASI = [
     label: "Uang Muka",
     Ikon: Wallet,
     pisah: true,
-    keterangan: "Ajukan uang muka ke PPK dengan cek sisa pagu dan hubungkan SPJ.",
+    keterangan: "Pengajuan, persetujuan, pencairan, dan SPJ uang muka.",
+    peran: ["operator", "ppk", "bendahara", "admin"],
     Halaman: UangMuka,
   },
   {
@@ -121,10 +123,41 @@ export const MENU_ADMINISTRASI = [
     label: "Rekap SPTB",
     Ikon: ClipboardList,
     keterangan: "Rekap Surat Pernyataan Tanggung Jawab Belanja (SPTB) per bidang.",
+    peran: ["operator", "ppk", "bendahara", "admin"],
     Halaman: RekapSptb,
+  },
+  {
+    slug: "unggah-pok",
+    label: "Unggah POK",
+    Ikon: FileUp,
+    pisah: true,
+    keterangan: "Unggah POK dan FA Detail sebagai sumber pagu. Masih data contoh.",
+    peran: ["admin"],
+    Halaman: UnggahPok,
   },
 ].map((m) => ({ ...m, path: jalur(m.slug) }));
 
+// Satu halaman /administrasi/persetujuan, beda tugas tiap peran: operator
+// mengajukan, PPK menyetujui, Bendahara membaca Buku BKU, lainnya memantau.
+export const namaPersetujuan = (operator) =>
+  operator.peran === "operator"
+    ? "Pengajuan ke PPK"
+    : operator.peran === "ppk"
+      ? "Persetujuan PPK"
+      : operator.peran === "bendahara" && !operator.pemantau
+        ? "Buku BKU"
+        : "Pantau Persetujuan";
+
 // Menu yang tampil untuk akun ini. Penolakan sebenarnya ada di server.
+// Fitur tanpa `peran` = pembuatan SPJ: hanya operator (membuat) dan admin
+// (membetulkan). PPK dan Bendahara membuka dokumennya dari Persetujuan.
+// Pemantau melihat semua fitur SPJ, hanya baca.
+const PERAN_SPJ = ["operator", "admin"];
+// Menu SPJ dilipat jadi satu grup "Data SPJ" di sidebar dan Dashboard admin.
+export const menuSpj = (m) => !m.peran;
 export const menuUntuk = (operator) =>
-  MENU_ADMINISTRASI.filter((m) => !m.khususBidang || operator.peran !== "operator" || operator.bidang === m.khususBidang);
+  MENU_ADMINISTRASI.filter(
+    (m) =>
+      ((m.peran || PERAN_SPJ).includes(operator.peran) || (operator.pemantau && !m.peran)) &&
+      (!m.khususBidang || operator.peran !== "operator" || operator.bidang === m.khususBidang),
+  );

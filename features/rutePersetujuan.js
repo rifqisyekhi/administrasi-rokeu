@@ -53,7 +53,7 @@ function kunciPersetujuan(jenis, id) {
     try {
       const status = await db.statusDokumen(jenis, id);
       if (status === "diajukan") {
-        return res.status(409).json({ error: "Dokumen ini sedang diajukan ke PPK. Tarik dulu pengajuannya di menu Persetujuan PPK untuk mengubahnya." });
+        return res.status(409).json({ error: "Dokumen ini sedang diajukan ke PPK. Tarik dulu pengajuannya di menu Pengajuan ke PPK untuk mengubahnya." });
       }
       if (status === "disetujui") {
         return res.status(409).json({ error: "Dokumen ini sudah disetujui PPK dan punya Nomor BKU. Minta PPK membatalkan persetujuannya dulu." });

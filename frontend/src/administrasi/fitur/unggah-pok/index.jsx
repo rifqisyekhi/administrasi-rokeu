@@ -804,7 +804,7 @@ function Halaman({ tahun, onGantiTahun, children }) {
   return (
     <div className="min-h-screen bg-paper font-sans text-navy pb-16">
       <header className="bg-white border-b border-mist">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:h-20 flex flex-wrap items-center justify-between gap-3">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <FileSpreadsheet className="w-6 h-6 text-brand shrink-0" />
             <div className="min-w-0">

@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import logoKemnaker from "../assets/logo-kemnaker.png";
-import { Check, ChevronsUpDown, ClipboardCheck, LayoutDashboard, Loader2, LogOut, Menu, PanelLeftClose, ShieldCheck } from "lucide-react";
+import { Check, ChevronDown, ChevronsUpDown, ClipboardCheck, FolderOpen, LayoutDashboard, Loader2, LogOut, Menu, PanelLeftClose, ShieldCheck } from "lucide-react";
 import { gantiPeran } from "../services/sesiKwitansi";
-import { menuUntuk } from "./menu";
+import { menuSpj, menuUntuk, namaPersetujuan } from "./menu";
 import { DASAR, jalur } from "./jalur";
 
 // Menu Dashboard (halaman awal) di atas daftar fitur.
 const MENU_DASBOR = { path: DASAR, label: "Dashboard", Ikon: LayoutDashboard, akhir: true };
-// Semua peran, di bawah daftar fitur.
-const MENU_PERSETUJUAN = { path: jalur("persetujuan"), label: "Persetujuan PPK", Ikon: ClipboardCheck, pisah: true };
+// Semua peran, di bawah daftar fitur. Namanya mengikuti peran (namaPersetujuan).
+const MENU_PERSETUJUAN = { path: jalur("persetujuan"), Ikon: ClipboardCheck, pisah: true };
 // Khusus admin, di bawah daftar fitur.
 const MENU_AKSES = { path: jalur("kelola-akses"), label: "Kelola Akses", Ikon: ShieldCheck, pisah: true };
 
@@ -140,15 +140,58 @@ export default function KerangkaAdministrasi({ operator, keluar, children }) {
   const [buka, setBuka] = useState(false); // laci di HP
   const [ciut, setCiut] = useState(false); // rel ikon di layar lebar
   const { pathname } = useLocation();
+  const menuPersetujuan = { ...MENU_PERSETUJUAN, label: namaPersetujuan(operator) };
+  const fitur = menuUntuk(operator);
+  // Admin jarang membuka SPJ satu per satu: menunya dilipat di bawah supaya
+  // tugas admin sendiri tetap terlihat.
+  const admin = operator.peran === "admin";
+  const grup = admin ? fitur.filter(menuSpj).map((m) => ({ ...m, pisah: false })) : [];
+  const ambil = (slug) => fitur.filter((m) => m.slug === slug).map((m) => ({ ...m, pisah: false }));
   // PPK membuka Persetujuan lebih dulu, jadi menunya di atas.
-  const daftarMenu =
-    operator.peran === "ppk"
-      ? [MENU_DASBOR, { ...MENU_PERSETUJUAN, pisah: false }, ...menuUntuk(operator).map((m, i) => (i === 0 ? { ...m, pisah: true } : m))]
-      : [MENU_DASBOR, ...menuUntuk(operator), MENU_PERSETUJUAN, ...(operator.peran === "admin" ? [{ ...MENU_AKSES, pisah: false }] : [])];
+  const menuAtas = admin
+    ? [
+        MENU_DASBOR,
+        MENU_AKSES,
+        ...ambil("unggah-pok"),
+        { ...menuPersetujuan, pisah: true },
+        ...fitur.filter((m) => !menuSpj(m) && m.slug !== "unggah-pok").map((m) => ({ ...m, pisah: false })),
+      ]
+    : operator.peran === "ppk"
+      ? [MENU_DASBOR, { ...menuPersetujuan, pisah: false }, ...fitur.map((m, i) => (i === 0 ? { ...m, pisah: true } : m))]
+      : [MENU_DASBOR, ...fitur, menuPersetujuan];
+  const daftarMenu = [...menuAtas, ...grup];
   const aktif =
     pathname.replace(/\/$/, "") === DASAR
       ? MENU_DASBOR
-      : daftarMenu.find((m) => m !== MENU_DASBOR && (pathname === m.path || pathname.startsWith(`${m.path}/`)));
+      : daftarMenu.find((m) => m !== MENU_DASBOR && (pathname === m.path || pathname.startsWith(`${m.path}/`))) ||
+        // Dokumen SPJ yang dibuka PPK/Bendahara dari Persetujuan.
+        daftarMenu.find((m) => m.path === MENU_PERSETUJUAN.path);
+  // Grup terbuka sendiri saat halaman di dalamnya dibuka, kecuali sudah diatur pengguna.
+  const [pilihanGrup, setPilihanGrup] = useState(null);
+  const diGrup = grup.includes(aktif);
+  const grupBuka = pilihanGrup ?? diGrup;
+
+  const tautan = (m, dalam = false) => (
+    <NavLink
+      to={m.path}
+      end={m.akhir}
+      onClick={() => setBuka(false)}
+      title={ciut ? m.label : undefined}
+      aria-label={ciut ? m.label : undefined}
+      className={({ isActive }) =>
+        `mb-1 flex items-center rounded-xl font-bold transition ${
+          ciut ? "h-11 justify-center" : `gap-3 py-2.5 pr-3.5 text-[13.5px] ${dalam ? "pl-7" : "pl-3.5"}`
+        } ${
+          isActive || aktif === m
+            ? "bg-white text-navy shadow-[0_8px_18px_rgba(0,0,0,0.22)]"
+            : "hover:bg-nav-hover hover:text-white"
+        }`
+      }
+    >
+      <m.Ikon className="w-[19px] h-[19px] shrink-0" />
+      {!ciut && m.label}
+    </NavLink>
+  );
 
   return (
     <div className={`min-h-screen bg-paper md:grid ${ciut ? "md:grid-cols-[68px_1fr]" : "md:grid-cols-[264px_1fr]"}`}>
@@ -197,30 +240,41 @@ export default function KerangkaAdministrasi({ operator, keluar, children }) {
 
         <nav className={`flex-1 overflow-y-auto pt-2 pb-3 ${ciut ? "px-2.5" : "px-3"}`}>
           {!ciut && <p className="px-3.5 pb-2 text-[10px] font-bold uppercase tracking-wider">Menu</p>}
-          {daftarMenu.map((m, i) => (
+          {menuAtas.map((m, i) => (
             <div key={m.path}>
               {(m.pisah || i === 1) && <div className={`border-t border-nav-line ${ciut ? "mx-2 my-2.5" : "my-2"}`} />}
-              <NavLink
-                to={m.path}
-                end={m.akhir}
-                onClick={() => setBuka(false)}
-                title={ciut ? m.label : undefined}
-                aria-label={ciut ? m.label : undefined}
-                className={({ isActive }) =>
-                  `mb-1 flex items-center rounded-xl font-bold transition ${
-                    ciut ? "h-11 justify-center" : "gap-3 px-3.5 py-2.5 text-[13.5px]"
-                  } ${
-                    isActive || aktif === m
-                      ? "bg-white text-navy shadow-[0_8px_18px_rgba(0,0,0,0.22)]"
-                      : "hover:bg-nav-hover hover:text-white"
-                  }`
-                }
-              >
-                <m.Ikon className="w-[19px] h-[19px] shrink-0" />
-                {!ciut && m.label}
-              </NavLink>
+              {tautan(m)}
             </div>
           ))}
+          {grup.length > 0 && (
+            <>
+              <div className={`border-t border-nav-line ${ciut ? "mx-2 my-2.5" : "my-2"}`} />
+              <button
+                type="button"
+                onClick={() => setPilihanGrup(!grupBuka)}
+                aria-expanded={grupBuka}
+                aria-controls="grup-spj"
+                title={ciut ? "Data SPJ" : undefined}
+                aria-label={ciut ? "Data SPJ" : undefined}
+                className={`mb-1 w-full flex items-center rounded-xl font-bold transition cursor-pointer hover:bg-nav-hover hover:text-white ${
+                  ciut ? "h-11 justify-center" : "gap-3 px-3.5 py-2.5 text-[13.5px]"
+                } ${diGrup ? "text-white" : ""}`}
+              >
+                <FolderOpen className="w-[19px] h-[19px] shrink-0" />
+                {!ciut && (
+                  <>
+                    <span className="flex-1 text-left text-[13.5px] font-bold">Data SPJ</span>
+                    <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${grupBuka ? "rotate-180" : ""}`} />
+                  </>
+                )}
+              </button>
+              <div id="grup-spj" hidden={!grupBuka}>
+                {grup.map((m) => (
+                  <div key={m.path}>{tautan(m, true)}</div>
+                ))}
+              </div>
+            </>
+          )}
         </nav>
 
         {/* Kaki: akun + keluar. */}

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, ClipboardCheck, Loader2, Plus } from "lucide-react";
+import { ArrowRight, ChevronDown, ClipboardCheck, FolderOpen, Loader2, Plus } from "lucide-react";
 import { apiKwitansi } from "../services/sesiKwitansi";
-import { menuUntuk } from "./menu";
+import { menuSpj, menuUntuk } from "./menu";
 import { jalur } from "./jalur";
 import StatistikPerdin from "../StatistikPerdin";
 import PanelAnggaran from "./PanelAnggaran";
@@ -45,7 +45,39 @@ export default function Beranda({ operator }) {
   return <BerandaUmum operator={operator} />;
 }
 
+function KartuFitur({ m }) {
+  const jadi = SUDAH_JADI.has(m.slug);
+  return (
+    <Link
+      to={m.path}
+      className="group bg-white rounded-2xl border border-mist shadow-2xs p-4 flex gap-3 hover:border-brand/40 hover:shadow-md transition-all"
+    >
+      <span className="w-11 h-11 rounded-xl bg-brand/10 text-brand flex items-center justify-center shrink-0">
+        <m.Ikon className="w-5 h-5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center justify-between gap-2">
+          <span className="text-sm font-extrabold">{m.label}</span>
+          <span
+            className={`text-[10px] font-bold px-2 py-0.5 rounded-lg whitespace-nowrap ${
+              jadi ? "bg-emerald-50 text-emerald-700" : "bg-paper text-slate-500 border border-mist"
+            }`}
+          >
+            {jadi ? "Aktif" : "Segera hadir"}
+          </span>
+        </span>
+        <span className="block text-xs text-slate-500 mt-1">{m.keterangan}</span>
+      </span>
+    </Link>
+  );
+}
+
 function BerandaUmum({ operator }) {
+  // Sama dengan sidebar: kartu SPJ admin dilipat di bawah "Data SPJ".
+  const fitur = menuUntuk(operator);
+  const fiturSpj = operator.peran === "admin" ? fitur.filter(menuSpj) : [];
+  const fiturUtama = fitur.filter((m) => !fiturSpj.includes(m));
+  const [spjBuka, setSpjBuka] = useState(false);
   const bendahara = ["bendahara", "ppk"].includes(operator.peran);
   const semuaBidang = bendahara || operator.peran === "admin";
   const tahun = hariIni().slice(0, 4);
@@ -125,9 +157,11 @@ function BerandaUmum({ operator }) {
         <section>
           <div className="flex items-end justify-between gap-3 mb-3">
             <h3 className="text-sm font-extrabold">Ringkasan perjalanan dinas {tahun}</h3>
-            <Link to={jalur("perjalanan-dinas")} className="text-xs font-bold text-brand hover:underline inline-flex items-center gap-1">
-              Lihat semua <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+            {operator.peran !== "ppk" && (
+              <Link to={jalur("perjalanan-dinas")} className="text-xs font-bold text-brand hover:underline inline-flex items-center gap-1">
+                Lihat semua <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            )}
           </div>
           {galat ? (
             <p className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-semibold">{galat}</p>
@@ -164,33 +198,29 @@ function BerandaUmum({ operator }) {
           <section>
             <h3 className="text-sm font-extrabold mb-3">Fitur</h3>
             <div className="grid sm:grid-cols-2 gap-3 sm:gap-4">
-              {menuUntuk(operator).map((m) => {
-                const jadi = SUDAH_JADI.has(m.slug);
-                return (
-                  <Link
-                    key={m.slug}
-                    to={m.path}
-                    className="group bg-white rounded-2xl border border-mist shadow-2xs p-4 flex gap-3 hover:border-brand/40 hover:shadow-md transition-all"
-                  >
-                    <span className="w-11 h-11 rounded-xl bg-brand/10 text-brand flex items-center justify-center shrink-0">
-                      <m.Ikon className="w-5 h-5" />
+              {fiturUtama.map((m) => (
+                <KartuFitur key={m.slug} m={m} />
+              ))}
+              {fiturSpj.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSpjBuka(!spjBuka)}
+                  aria-expanded={spjBuka}
+                  className="bg-white !rounded-2xl border border-mist shadow-2xs p-4 flex items-start gap-3 text-left hover:border-brand/40 hover:shadow-md transition-all cursor-pointer"
+                >
+                  <span className="w-11 h-11 rounded-xl bg-brand/10 text-brand flex items-center justify-center shrink-0">
+                    <FolderOpen className="w-5 h-5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-extrabold">Data SPJ</span>
+                      <ChevronDown className={`w-4 h-4 text-slate-500 shrink-0 transition-transform ${spjBuka ? "rotate-180" : ""}`} />
                     </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-extrabold">{m.label}</span>
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-lg whitespace-nowrap ${
-                            jadi ? "bg-emerald-50 text-emerald-700" : "bg-paper text-slate-500 border border-mist"
-                          }`}
-                        >
-                          {jadi ? "Aktif" : "Segera hadir"}
-                        </span>
-                      </span>
-                      <span className="block text-xs text-slate-500 mt-1">{m.keterangan}</span>
-                    </span>
-                  </Link>
-                );
-              })}
+                    <span className="block text-xs text-slate-500 mt-1">{fiturSpj.length} jenis SPJ semua bidang, untuk dilihat atau dibetulkan.</span>
+                  </span>
+                </button>
+              )}
+              {spjBuka && fiturSpj.map((m) => <KartuFitur key={m.slug} m={m} />)}
             </div>
           </section>
 
@@ -208,7 +238,7 @@ function BerandaUmum({ operator }) {
                 ringkas.terbaru.map((d) => (
                   <Link
                     key={d.id}
-                    to={jalur("perjalanan-dinas", bendahara ? "" : d.id)}
+                    to={jalur("perjalanan-dinas", d.id)}
                     className="block px-4 py-3 hover:bg-paper transition-colors"
                   >
                     <p className="text-sm font-semibold truncate">{d.maksud || "(tanpa nama kegiatan)"}</p>
