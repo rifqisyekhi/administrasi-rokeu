@@ -33,10 +33,11 @@ const kelasTombol =
 export default function Persetujuan({ operator }) {
   const ppk = operator.peran === "ppk";
   const op = operator.peran === "operator";
+  const bolehAjukan = op || operator.peran === "admin";
   const semuaBidang = !op;
 
   // Tab: operator mulai dari yang perlu diajukan, lainnya dari antrean PPK.
-  const TAB = op
+  const TAB = bolehAjukan
     ? [
         ["perlu", "Perlu diajukan"],
         ["diajukan", "Menunggu PPK"],
@@ -76,7 +77,33 @@ export default function Persetujuan({ operator }) {
     ])
       .then(([d, b]) => {
         if (usang) return;
-        setData(d.dokumen);
+        const umList = Array.isArray(d.uangMuka)
+          ? d.uangMuka.map((u) => {
+              const statusMap =
+                u.status === "draf"
+                  ? "belum"
+                  : ["disetujui", "cair", "selesai"].includes(u.status)
+                    ? "disetujui"
+                    : u.status;
+              return {
+                isUangMuka: true,
+                jenis: "uang-muka",
+                id: u.id,
+                pengajuan_id: u.id,
+                bidang: u.bidang,
+                uraian: `${u.keperluan} (${u.kode_akun})`,
+                tanggal: String(u.tanggal || "").slice(0, 10),
+                nilai: Number(u.nominal) || 0,
+                label: "Uang Muka",
+                status: statusMap,
+                statusAsli: u.status,
+                catatan: u.catatan_ppk || "",
+                diajukan_oleh: u.dibuat_oleh || "",
+                belumSiap: "",
+              };
+            })
+          : [];
+        setData([...(d.dokumen || []), ...umList]);
         setBku(b.baris);
         setGalat("");
       })
@@ -105,8 +132,24 @@ export default function Persetujuan({ operator }) {
   const jalankan = async (d, aksi, body, pesan) => {
     setSibuk(`${d.jenis}-${d.id}`);
     try {
-      const url = aksi === "ajukan" ? "api/kwitansi/persetujuan/ajukan" : `api/kwitansi/persetujuan/${d.pengajuan_id}/${aksi}`;
-      const hasil = await apiKwitansi({ url, method: "POST", body: aksi === "ajukan" ? { jenis: d.jenis, id: d.id } : body });
+      let url;
+      let payload = body;
+      if (d.isUangMuka) {
+        if (aksi === "ajukan") {
+          url = `api/kwitansi/uang-muka/${d.id}/ajukan`;
+          payload = {};
+        } else if (aksi === "setujui") {
+          url = `api/kwitansi/uang-muka/${d.id}/putus`;
+          payload = { status: "disetujui" };
+        } else if (aksi === "kembalikan") {
+          url = `api/kwitansi/uang-muka/${d.id}/putus`;
+          payload = { status: "dikembalikan", catatan: body?.catatan || "" };
+        }
+      } else {
+        url = aksi === "ajukan" ? "api/kwitansi/persetujuan/ajukan" : `api/kwitansi/persetujuan/${d.pengajuan_id}/${aksi}`;
+        payload = aksi === "ajukan" ? { jenis: d.jenis, id: d.id } : body;
+      }
+      const hasil = await apiKwitansi({ url, method: "POST", body: payload });
       kabari(typeof pesan === "function" ? pesan(hasil) : pesan);
       setPutaran((n) => n + 1);
     } catch (e) {
@@ -123,6 +166,12 @@ export default function Persetujuan({ operator }) {
     }
   };
   const setujui = (d) => {
+    if (d.isUangMuka) {
+      if (window.confirm(`Setujui Uang Muka "${d.uraian}" sebesar ${rupiah(d.nilai)}?`)) {
+        jalankan(d, "setujui", {}, "Uang muka disetujui PPK");
+      }
+      return;
+    }
     if (window.confirm(`Setujui ${d.label} "${d.uraian}" sebesar ${rupiah(d.nilai)}? Nomor BKU akan terbit dan tidak bisa dipakai ulang.`)) {
       jalankan(d, "setujui", {}, (h) => `Disetujui. Nomor BKU ${h.nomor.join(", ")}`);
     }
@@ -139,14 +188,14 @@ export default function Persetujuan({ operator }) {
   const aksi = (d) => {
     const proses = sibuk === `${d.jenis}-${d.id}`;
     const tombol = [];
-    if (op && (d.status === "belum" || d.status === "dikembalikan")) {
+    if (bolehAjukan && (d.status === "belum" || d.status === "dikembalikan")) {
       tombol.push(
         <button key="a" type="button" onClick={() => ajukan(d)} disabled={proses || !!d.belumSiap} title={d.belumSiap || "Ajukan ke PPK"} className={`${kelasTombol} bg-brand text-white hover:bg-navy`}>
           {proses ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />} Ajukan
         </button>,
       );
     }
-    if (op && d.status === "diajukan") {
+    if (bolehAjukan && d.status === "diajukan" && !d.isUangMuka) {
       tombol.push(
         <button key="t" type="button" onClick={() => tarik(d)} disabled={proses} className={`${kelasTombol} border border-mist bg-white hover:bg-paper text-slate-700`}>
           <Undo2 className="w-3.5 h-3.5" /> Tarik
@@ -163,7 +212,7 @@ export default function Persetujuan({ operator }) {
         </button>,
       );
     }
-    if (ppk && d.status === "disetujui") {
+    if (ppk && d.status === "disetujui" && !d.isUangMuka) {
       tombol.push(
         <button key="b" type="button" onClick={() => batalkan(d)} disabled={proses} className={`${kelasTombol} border border-mist bg-white hover:bg-rose-50 text-rose-700`}>
           <XCircle className="w-3.5 h-3.5" /> Batalkan

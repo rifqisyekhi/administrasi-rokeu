@@ -15,6 +15,7 @@
 
 const auth = require("./kwitansiAuth");
 const db = require("../db/persetujuan");
+const dbUm = require("../db/uangMuka");
 const { JENIS } = require("./persetujuanJenis");
 
 const teks = (v, max) => String(v ?? "").trim().replace(/\s+/g, " ").slice(0, max);
@@ -59,8 +60,8 @@ function kunciPersetujuan(jenis, id) {
       }
       next();
     } catch (err) {
-      // Tabel belum siap (migrasi gagal) tidak boleh menghentikan fitur lama.
-      if (err?.code === "42P01") return next();
+      // Tabel belum siap atau DB lokal tidak aktif tidak boleh menghentikan fitur.
+      if (err?.code === "42P01" || err?.code === "ECONNREFUSED" || !db.sudahSiap()) return next();
       balas(res, err, "Gagal memeriksa status persetujuan");
     }
   };
@@ -79,6 +80,7 @@ function pasangRutePersetujuan(app) {
       const tahun = idSah(req.query.tahun);
       res.json({
         dokumen: await db.daftarDokumen({ bidang, tahun }),
+        uangMuka: await dbUm.daftar({ bidang, tahun }),
         jenis: Object.fromEntries(Object.entries(JENIS).map(([k, j]) => [k, j.label])),
       });
     } catch (err) {
@@ -97,7 +99,7 @@ function pasangRutePersetujuan(app) {
     }
   });
 
-  app.post(`${alamat}/ajukan`, auth.wajibLogin, auth.wajibOperator, async (req, res) => {
+  app.post(`${alamat}/ajukan`, auth.wajibLogin, auth.wajibPengubah, async (req, res) => {
     try {
       const jenis = teks(req.body?.jenis, 50);
       const id = idSah(req.body?.id);
@@ -110,7 +112,7 @@ function pasangRutePersetujuan(app) {
     }
   });
 
-  app.post(`${alamat}/:id/tarik`, auth.wajibLogin, auth.wajibOperator, async (req, res) => {
+  app.post(`${alamat}/:id/tarik`, auth.wajibLogin, auth.wajibPengubah, async (req, res) => {
     try {
       const id = idSah(req.params.id);
       if (!id) throw new db.GalatPersetujuan("Pengajuan tidak sah.");

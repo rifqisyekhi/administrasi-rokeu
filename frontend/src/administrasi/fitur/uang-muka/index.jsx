@@ -1,0 +1,480 @@
+// Fitur Uang Muka: pengajuan uang muka ke PPK (cek sisa pagu) & tautan SPJ.
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
+import { CheckCircle2, Link2, Loader2, Plus, Send, Trash2, Unlink, Wallet, XCircle } from "lucide-react";
+import { apiKwitansi } from "../../../services/sesiKwitansi";
+import { jalur } from "../../jalur";
+import { angka, hariIni, kelasInput, kelasSaring, rupiah, tgl } from "../../bersama/alat";
+import { Halaman, InputRupiah, KartuRingkas, Medan, PesanGalat, Toast } from "../../bersama/Komponen";
+
+const ALAMAT = "api/kwitansi/uang-muka";
+const LABEL_STATUS = {
+  draft: ["Draf", "bg-slate-100 text-slate-700"],
+  diajukan: ["Menunggu PPK", "bg-amber-50 text-amber-700 border border-amber-200"],
+  disetujui: ["Disetujui PPK", "bg-emerald-50 text-emerald-700 border border-emerald-200"],
+  cair: ["Cair (Dana diterima)", "bg-indigo-50 text-indigo-700 border border-indigo-200"],
+  dikembalikan: ["Dikembalikan", "bg-rose-50 text-rose-700 border border-rose-200"],
+  selesai: ["Selesai (Settled)", "bg-sky-50 text-sky-700 border border-sky-200"],
+};
+
+export default function UangMuka(sesi) {
+  return (
+    <Routes>
+      <Route index element={<Daftar {...sesi} />} />
+      <Route path=":id" element={<FormDetail {...sesi} />} />
+    </Routes>
+  );
+}
+
+function Daftar({ operator }) {
+  const [daftar, setDaftar] = useState(null);
+  const [tahun, setTahun] = useState(hariIni().slice(0, 4));
+  const [galat, setGalat] = useState("");
+
+  useEffect(() => {
+    let usang = false;
+    apiKwitansi({ url: `${ALAMAT}?tahun=${tahun}` })
+      .then((r) => !usang && (setDaftar(Array.isArray(r) ? r : []), setGalat("")))
+      .catch((e) => !usang && (setDaftar([]), setGalat(e.message || "Gagal memuat uang muka")));
+    return () => {
+      usang = true;
+    };
+  }, [tahun]);
+
+  const semua = daftar || [];
+  const totalNominal = semua.reduce((a, d) => a + Number(d.nominal || 0), 0);
+  const totalSpj = semua.reduce((a, d) => a + Number(d.total_spj || 0), 0);
+
+  return (
+    <Halaman judul="Uang Muka" keterangan="Ajukan uang muka ke PPK (cek sisa pagu) dan hubungkan SPJ pertanggungjawabannya">
+      <div className="space-y-6">
+        <KartuRingkas
+          isi={[
+            ["Jumlah pengajuan", semua.length],
+            ["Total uang muka", rupiah(totalNominal)],
+            ["Total SPJ terhubung", rupiah(totalSpj)],
+          ]}
+        />
+
+        <section className="bg-white rounded-3xl border border-mist shadow-2xs overflow-hidden">
+          <div className="p-4 sm:p-5 border-b border-mist/70 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <select className={kelasSaring} value={tahun} onChange={(e) => setTahun(e.target.value)}>
+                {[2027, 2026, 2025].map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+            </div>
+            {(operator.peran === "operator" || operator.peran === "admin") && (
+              <Link
+                to={jalur("uang-muka", "baru")}
+                className="inline-flex items-center gap-2 bg-brand hover:bg-navy text-white px-4 py-2.5 rounded-xl font-bold text-sm shadow-md transition-all"
+              >
+                <Plus className="w-4 h-4" /> Ajukan uang muka
+              </Link>
+            )}
+          </div>
+
+          <PesanGalat className="m-4">{galat}</PesanGalat>
+
+          {!daftar ? (
+            <div className="py-16 flex justify-center">
+              <Loader2 className="w-6 h-6 text-brand animate-spin" />
+            </div>
+          ) : !semua.length ? (
+            <p className="py-16 px-4 text-center text-sm font-semibold text-slate-400">Belum ada pengajuan uang muka.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm min-w-[760px]">
+                <thead>
+                  <tr className="text-slate-500 border-b border-mist bg-paper/40">
+                    <th className="py-3 px-4 font-bold">Tanggal</th>
+                    <th className="py-3 px-4 font-bold">Bidang</th>
+                    <th className="py-3 px-4 font-bold col-nama">Keperluan</th>
+                    <th className="py-3 px-4 font-bold">Akun</th>
+                    <th className="py-3 px-4 font-bold text-right">Uang Muka</th>
+                    <th className="py-3 px-4 font-bold text-right">SPJ Terhubung</th>
+                    <th className="py-3 px-4 font-bold">Status</th>
+                    <th className="py-3 px-4 font-bold">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-mist/60">
+                  {semua.map((d) => {
+                    const [lbl, cls] = LABEL_STATUS[d.status] || LABEL_STATUS.draft;
+                    return (
+                      <tr key={d.id} className="hover:bg-paper/40">
+                        <td className="py-3 px-4 whitespace-nowrap">{tgl(d.tanggal)}</td>
+                        <td className="py-3 px-4 font-bold">{d.bidang}</td>
+                        <td className="py-3 px-4 col-nama font-semibold">{d.keperluan}</td>
+                        <td className="py-3 px-4 font-mono text-xs">{d.kode_akun}</td>
+                        <td className="py-3 px-4 text-right font-bold tabular-nums">{rupiah(d.nominal)}</td>
+                        <td className="py-3 px-4 text-right tabular-nums">
+                          <span className="font-bold">{rupiah(d.total_spj)}</span>
+                          <span className="block text-[11px] text-slate-400">{d.jumlah_spj} SPJ</span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className={`inline-block px-2.5 py-1 rounded-lg text-[11px] font-bold ${cls}`}>{lbl}</span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <Link
+                              to={jalur("uang-muka", d.id)}
+                              className="px-3 py-1.5 rounded-xl border border-mist bg-white hover:bg-paper text-xs font-bold"
+                            >
+                              Buka
+                            </Link>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </div>
+    </Halaman>
+  );
+}
+
+function FormDetail({ operator }) {
+  const { id } = useParams();
+  const baru = id === "baru";
+  const navigate = useNavigate();
+  const [form, setForm] = useState({
+    tanggal: hariIni(),
+    kode_akun: "521119",
+    keperluan: "",
+    nominal: "",
+  });
+  const [detail, setDetail] = useState(null);
+  const [akunList, setAkunList] = useState([]);
+  const [spjTersedia, setSpjTersedia] = useState([]);
+  const [pilihanSpj, setPilihanSpj] = useState("");
+  const [galat, setGalat] = useState("");
+  const [proses, setProses] = useState("");
+  const [toast, setToast] = useState(null);
+
+  const kabari = (text, type = "success") => {
+    setToast({ text, type });
+    setTimeout(() => setToast(null), 3500);
+  };
+
+  const [putaran, setPutaran] = useState(0);
+  const muat = useCallback(() => setPutaran((p) => p + 1), []);
+
+  useEffect(() => {
+    let usang = false;
+    const th = (form.tanggal || hariIni()).slice(0, 4);
+    apiKwitansi({ url: `${ALAMAT}/referensi?tahun=${th}` })
+      .then(async (ref) => {
+        if (usang) return;
+        setAkunList(ref.akun || []);
+        if (!baru) {
+          const d = await apiKwitansi({ url: `${ALAMAT}/${id}` });
+          if (usang) return;
+          setDetail(d);
+          setForm({ tanggal: d.tanggal, kode_akun: d.kode_akun, keperluan: d.keperluan, nominal: String(d.nominal) });
+          const sedia = await apiKwitansi({ url: `${ALAMAT}/spj-tersedia?bidang=${d.bidang}` });
+          if (!usang) setSpjTersedia(Array.isArray(sedia) ? sedia : []);
+        }
+      })
+      .catch((e) => !usang && setGalat(e.message || "Gagal memuat data"));
+    return () => {
+      usang = true;
+    };
+  }, [id, baru, putaran, form.tanggal]);
+
+  const infoAkun = useMemo(() => akunList.find((a) => a.kode === form.kode_akun), [akunList, form.kode_akun]);
+  const bisaEdit = baru || ((operator.peran === "operator" || operator.peran === "admin") && ["draf", "draft", "dikembalikan"].includes(detail?.status));
+
+  const jalankan = async (nama, fn) => {
+    setProses(nama);
+    setGalat("");
+    try {
+      await fn();
+    } catch (e) {
+      setGalat(e.message || "Gagal memproses");
+    } finally {
+      setProses("");
+    }
+  };
+
+  const simpan = (langsung_ajukan) =>
+    jalankan("simpan", async () => {
+      if (baru) {
+        const res = await apiKwitansi({
+          url: ALAMAT,
+          method: "POST",
+          body: { ...form, langsung_ajukan },
+        });
+        navigate(jalur("uang-muka", res.id));
+      } else {
+        await apiKwitansi({ url: `${ALAMAT}/${id}`, method: "PUT", body: form });
+        if (langsung_ajukan) await apiKwitansi({ url: `${ALAMAT}/${id}/ajukan`, method: "POST", body: {} });
+        kabari(langsung_ajukan ? "Uang muka diajukan ke PPK" : "Perubahan disimpan");
+        muat();
+      }
+    });
+
+  const hubungkanSpj = () =>
+    jalankan("spj", async () => {
+      if (!pilihanSpj) return;
+      const [jenis, ref_id] = pilihanSpj.split(":");
+      await apiKwitansi({ url: `${ALAMAT}/${id}/spj`, method: "POST", body: { jenis, ref_id: Number(ref_id) } });
+      setPilihanSpj("");
+      kabari("SPJ dihubungkan ke uang muka");
+      muat();
+    });
+
+  const lepasSpj = (spjId) =>
+    jalankan("lepas", async () => {
+      await apiKwitansi({ url: `${ALAMAT}/${id}/spj/${spjId}`, method: "DELETE" });
+      kabari("Tautan SPJ dilepas");
+      muat();
+    });
+
+  const selisihSpj = detail ? Number(detail.total_spj || 0) - Number(detail.nominal || 0) : 0;
+  const labelSelisih =
+    selisihSpj > 0
+      ? `Kurang bayar ${rupiah(selisihSpj)} (Bendahara bayar ke Operator)`
+      : selisihSpj < 0
+        ? `Lebih bayar ${rupiah(Math.abs(selisihSpj))} (Operator setor ke Bendahara)`
+        : "Nihil (pas dengan uang muka)";
+
+  return (
+    <Halaman judul={baru ? "Ajukan Uang Muka" : `Uang Muka #${id}`} keterangan="Cek sisa pagu dan pertanggungjawaban SPJ" kembali={jalur("uang-muka")}>
+      <PesanGalat className="mb-6">{galat}</PesanGalat>
+      <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
+        <div className="space-y-6 min-w-0">
+          <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6 space-y-4">
+            <div className="grid sm:grid-cols-2 gap-4">
+              <Medan label="Tanggal">
+                <input
+                  type="date"
+                  disabled={!bisaEdit}
+                  className={kelasInput}
+                  value={form.tanggal}
+                  onChange={(e) => setForm((f) => ({ ...f, tanggal: e.target.value }))}
+                />
+              </Medan>
+              <Medan label="Kode Akun">
+                <select
+                  disabled={!bisaEdit}
+                  className={kelasInput}
+                  value={form.kode_akun}
+                  onChange={(e) => setForm((f) => ({ ...f, kode_akun: e.target.value }))}
+                >
+                  {akunList.length ? (
+                    akunList.map((a) => (
+                      <option key={a.kode} value={a.kode}>
+                        {a.kode} — {a.uraian}
+                      </option>
+                    ))
+                  ) : (
+                    <option value={form.kode_akun}>{form.kode_akun}</option>
+                  )}
+                </select>
+              </Medan>
+              <Medan label="Keperluan" className="sm:col-span-2">
+                <textarea
+                  rows={2}
+                  disabled={!bisaEdit}
+                  className={kelasInput}
+                  placeholder="Contoh: Uang muka kegiatan rapat koordinasi triwulan"
+                  value={form.keperluan}
+                  onChange={(e) => setForm((f) => ({ ...f, keperluan: e.target.value }))}
+                />
+              </Medan>
+              <Medan label="Nominal Uang Muka (Rp)" className="sm:col-span-2">
+                <InputRupiah disabled={!bisaEdit} value={form.nominal} onChange={(v) => setForm((f) => ({ ...f, nominal: angka(v) }))} />
+              </Medan>
+            </div>
+          </section>
+
+          {!baru && detail && ["disetujui", "cair", "selesai"].includes(detail.status) && (
+            <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-extrabold flex items-center gap-2">
+                  <Link2 className="w-4 h-4 text-brand" /> SPJ Terhubung ({detail.spj?.length || 0})
+                </h2>
+                <span className="text-xs font-bold text-slate-500">
+                  Total SPJ: {rupiah(detail.total_spj)} • {labelSelisih}
+                </span>
+              </div>
+
+              {operator.peran === "operator" && ["disetujui", "cair"].includes(detail.status) && (
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <select className={kelasInput + " flex-1"} value={pilihanSpj} onChange={(e) => setPilihanSpj(e.target.value)}>
+                    <option value="">— Pilih SPJ yang ingin dihubungkan —</option>
+                    {spjTersedia.map((s) => (
+                      <option key={`${s.jenis}:${s.ref_id}`} value={`${s.jenis}:${s.ref_id}`}>
+                        [{s.label_jenis}] {s.uraian} ({rupiah(s.nilai)})
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!pilihanSpj || !!proses}
+                    onClick={hubungkanSpj}
+                    className="px-4 py-2.5 rounded-xl bg-brand hover:bg-navy disabled:bg-slate-300 text-white text-xs font-bold cursor-pointer shrink-0"
+                  >
+                    Hubungkan SPJ
+                  </button>
+                </div>
+              )}
+
+              {detail.spj?.length ? (
+                <ul className="divide-y divide-mist/60 border border-mist rounded-2xl overflow-hidden">
+                  {detail.spj.map((s) => (
+                    <li key={s.id} className="p-3.5 flex items-center justify-between gap-3 text-xs">
+                      <div className="min-w-0">
+                        <p className="font-bold text-navy truncate">{s.uraian}</p>
+                        <p className="text-slate-400 uppercase font-semibold">{s.jenis}</p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-black tabular-nums">{rupiah(s.nilai)}</span>
+                        {operator.peran === "operator" && ["disetujui", "cair"].includes(detail.status) && (
+                          <button
+                            type="button"
+                            onClick={() => lepasSpj(s.id)}
+                            title="Lepas tautan"
+                            className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
+                          >
+                            <Unlink className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-slate-400">Belum ada SPJ yang dihubungkan ke uang muka ini.</p>
+              )}
+            </section>
+          )}
+        </div>
+
+        <aside className="bg-white rounded-3xl border border-mist shadow-2xs p-5 space-y-4 sticky top-24">
+          <h3 className="text-sm font-extrabold flex items-center gap-2">
+            <Wallet className="w-4 h-4 text-brand" /> Cek Sisa Pagu & Aksi
+          </h3>
+          {infoAkun && (
+            <div className="p-3 rounded-2xl bg-paper/60 border border-mist text-xs space-y-1">
+              <p className="font-bold text-navy">Akun {infoAkun.kode}</p>
+              <p className="text-slate-500">Pagu: {rupiah(infoAkun.pagu)}</p>
+              <p className="text-slate-500">Realisasi + UM: {rupiah(Number(infoAkun.realisasi) + Number(infoAkun.uangMuka || 0))}</p>
+              <p className={`font-black ${Number(infoAkun.sisa) < Number(form.nominal || 0) && infoAkun.pagu > 0 ? "text-rose-600" : "text-emerald-700"}`}>
+                Sisa pagu: {rupiah(infoAkun.sisa)}
+              </p>
+            </div>
+          )}
+
+          {bisaEdit && (
+            <div className="space-y-2">
+              <button
+                type="button"
+                disabled={!!proses}
+                onClick={() => simpan(false)}
+                className="w-full py-2.5 px-4 rounded-xl border border-mist bg-white hover:bg-paper text-xs font-bold cursor-pointer"
+              >
+                Simpan sebagai Draf
+              </button>
+              <button
+                type="button"
+                disabled={!!proses}
+                onClick={() => simpan(true)}
+                className="w-full py-2.5 px-4 rounded-xl bg-brand hover:bg-navy text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" /> Ajukan ke PPK
+              </button>
+            </div>
+          )}
+
+          {!baru && detail?.status === "diajukan" && ["ppk", "admin"].includes(operator.peran) && (
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() =>
+                  jalankan("putus", async () => {
+                    await apiKwitansi({ url: `${ALAMAT}/${id}/putus`, method: "POST", body: { status: "disetujui" } });
+                    kabari("Uang muka disetujui");
+                    muat();
+                  })
+                }
+                className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <CheckCircle2 className="w-4 h-4" /> Setujui Uang Muka
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const catatan = window.prompt("Alasan pengembalian:");
+                  if (!catatan) return;
+                  jalankan("putus", async () => {
+                    await apiKwitansi({ url: `${ALAMAT}/${id}/putus`, method: "POST", body: { status: "dikembalikan", catatan } });
+                    kabari("Uang muka dikembalikan");
+                    muat();
+                  });
+                }}
+                className="w-full py-2.5 px-4 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <XCircle className="w-4 h-4" /> Kembalikan
+              </button>
+            </div>
+          )}
+
+          {!baru && detail?.status === "disetujui" && ["bendahara", "admin"].includes(operator.peran) && (
+            <button
+              type="button"
+              onClick={() =>
+                jalankan("cair", async () => {
+                  await apiKwitansi({ url: `${ALAMAT}/${id}/cair`, method: "POST", body: {} });
+                  kabari("Uang muka dicairkan");
+                  muat();
+                })
+              }
+              className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
+            >
+              Cairkan Dana (Bendahara)
+            </button>
+          )}
+
+          {!baru && ["disetujui", "cair"].includes(detail?.status) && operator.peran === "operator" && (
+            <button
+              type="button"
+              onClick={() =>
+                jalankan("selesai", async () => {
+                  await apiKwitansi({ url: `${ALAMAT}/${id}/selesai`, method: "POST", body: {} });
+                  kabari("Pertanggungjawaban uang muka selesai");
+                  muat();
+                })
+              }
+              className="w-full py-2.5 px-4 rounded-xl bg-navy text-white text-xs font-bold cursor-pointer"
+            >
+              Selesaikan Pertanggungjawaban
+            </button>
+          )}
+
+          {!baru && ["draft", "dikembalikan"].includes(detail?.status) && operator.peran === "operator" && (
+            <button
+              type="button"
+              onClick={() =>
+                jalankan("hapus", async () => {
+                  await apiKwitansi({ url: `${ALAMAT}/${id}`, method: "DELETE" });
+                  navigate(jalur("uang-muka"));
+                })
+              }
+              className="w-full py-2 px-4 rounded-xl text-rose-600 hover:bg-rose-50 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" /> Hapus
+            </button>
+          )}
+        </aside>
+      </div>
+      <Toast toast={toast} />
+    </Halaman>
+  );
+}

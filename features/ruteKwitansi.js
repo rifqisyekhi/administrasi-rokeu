@@ -22,12 +22,14 @@ const { pasangRutePersetujuan } = require("./rutePersetujuan");
 const { pasangRuteSuratTugas } = require("./ruteSuratTugas");
 const { gabungKePerjalanan } = require("./suratTugas");
 const dbSuratTugas = require("../db/suratTugas");
+const dbPagu = require("../db/paguAnggaran");
 
 const tanggalHariIni = () =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
 
 function pasangRuteKwitansi(app) {
   db.pastikanSkema();
+  dbPagu.pastikanSkema();
 
   const balasGalat = (res, err, umum) => {
     if (err instanceof GalatKwitansi) return res.status(400).json({ error: err.message });
@@ -358,6 +360,32 @@ function pasangRuteKwitansi(app) {
       console.error("[API] Gagal membuat surat pembatalan:", err?.message || err);
       if (!res.headersSent) res.status(500).json({ error: "Gagal membuat surat pembatalan" });
       else res.end();
+    }
+  });
+
+  // Pagu & realisasi anggaran asli dari Postgres
+  app.get("/api/kwitansi/pagu", auth.wajibLogin, async (req, res) => {
+    try {
+      const op = req.operator;
+      const tahun = /^\d{4}$/.test(String(req.query.tahun || "")) ? Number(req.query.tahun) : new Date().getFullYear();
+      const bidang = auth.lihatSemua(op) ? req.query.bidang || null : op.bidang;
+      res.json(await dbPagu.ringkasAnggaran({ tahun, bidang }));
+    } catch (err) {
+      balasGalat(res, err, "Gagal memuat ringkasan pagu anggaran");
+    }
+  });
+
+  app.put("/api/kwitansi/pagu", auth.wajibLogin, async (req, res) => {
+    try {
+      if (req.operator.peran !== "admin") {
+        return res.status(403).json({ error: "Hanya admin yang dapat mengubah pagu anggaran." });
+      }
+      const { tahun, bidang, kode_akun, uraian, pagu } = req.body || {};
+      if (!auth.BIDANG.includes(bidang)) throw new GalatKwitansi("Bidang tidak sah.");
+      if (!/^\d{6}$/.test(String(kode_akun || ""))) throw new GalatKwitansi("Kode akun harus 6 digit.");
+      res.json(await dbPagu.simpanPagu({ tahun: tahun || new Date().getFullYear(), bidang, kode_akun, uraian, pagu, oleh: req.operator.nama }));
+    } catch (err) {
+      balasGalat(res, err, "Gagal menyimpan pagu anggaran");
     }
   });
 

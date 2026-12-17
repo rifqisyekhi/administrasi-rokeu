@@ -33,7 +33,7 @@ const tgl = (iso) => {
 const hariIni = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
 
 // Fitur yang sudah benar-benar berjalan (sisanya halaman "Segera hadir").
-const SUDAH_JADI = new Set(["surat-tugas", "perjalanan-dinas", "langganan-aplikasi", "fotokopi", "bbm-kepala-biro", "konsumsi", "peralatan-kantor", "servis-kendaraan", "pemeliharaan-komputer", "spby-manual"]);
+const SUDAH_JADI = new Set(["surat-tugas", "perjalanan-dinas", "langganan-aplikasi", "fotokopi", "bbm-kepala-biro", "konsumsi", "peralatan-kantor", "servis-kendaraan", "pemeliharaan-komputer", "spby-manual", "uang-muka", "honor-narasumber", "rekap-sptb"]);
 
 function sapaan() {
   const jam = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", hour12: false }).format(new Date()));
