@@ -6,6 +6,7 @@ import { menuUntuk } from "./menu";
 import { jalur } from "./jalur";
 import StatistikPerdin from "../StatistikPerdin";
 import PanelAnggaran from "./PanelAnggaran";
+import BerandaBendahara from "./BerandaBendahara";
 
 // =========================================================
 // DASHBOARD (HALAMAN AWAL /administrasi)
@@ -40,7 +41,15 @@ function sapaan() {
   return jam < 11 ? "Selamat pagi" : jam < 15 ? "Selamat siang" : jam < 18 ? "Selamat sore" : "Selamat malam";
 }
 
+// Peran bendahara mendapat Dashboard sendiri (BerandaBendahara.jsx). Akun
+// "Pemantau" juga berperan bendahara di server tetapi hanya memantau, jadi
+// tetap memakai Dashboard umum seperti sebelumnya.
 export default function Beranda({ operator }) {
+  if (operator.peran === "bendahara" && !operator.pemantau) return <BerandaBendahara operator={operator} />;
+  return <BerandaUmum operator={operator} />;
+}
+
+function BerandaUmum({ operator }) {
   const bendahara = ["bendahara", "ppk"].includes(operator.peran);
   const semuaBidang = bendahara || operator.peran === "admin";
   const tahun = hariIni().slice(0, 4);
