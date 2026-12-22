@@ -19,6 +19,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import InputTanggal from "../../bersama/InputTanggal";
+import { AkunLengkap } from "../../bersama/PilihAkun";
 
 // =========================================================
 // FORM BBM KEPALA BIRO (BARU / UBAH)
@@ -703,16 +704,14 @@ export default function FormBbm({ operator }) {
             {/* ---------- Data BBM & Pembebanan ---------- */}
             <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6">
               <div className="grid sm:grid-cols-2 gap-4">
-                <Medan label="Akun" className="sm:col-span-2">
-                  <select className={kelasInput} value={form.akun} onChange={(e) => ubah("akun", e.target.value)}>
-                    <option value="">— Pilih akun —</option>
-                    {(ref?.akun || []).map((a) => (
-                      <option key={a.kode} value={a.kode}>
-                        {a.kode} — {a.uraian}
-                      </option>
-                    ))}
-                  </select>
-                </Medan>
+                {/* Kode terpisah dari data lama dikosongkan supaya SPBY mengikuti akun baru. */}
+                <AkunLengkap
+                  className="sm:col-span-2"
+                  value={form.akun}
+                  bawaan={AKUN_BAWAAN[0].kode}
+                  disabled={bendahara}
+                  onChange={(akun) => setForm((f) => ({ ...f, akun, kegiatan_mak: "", kode_akun: "" }))}
+                />
 
                 <Medan
                   label="Jenis BBM"

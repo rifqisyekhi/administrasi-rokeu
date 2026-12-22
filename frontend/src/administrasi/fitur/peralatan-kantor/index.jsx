@@ -19,6 +19,7 @@ import {
   TtdOperator,
 } from "../../bersama/Komponen";
 import InputTanggal from "../../bersama/InputTanggal";
+import { AkunKegiatan } from "../../bersama/PilihAkun";
 
 const ATUR = {
   slug: "peralatan-kantor",
@@ -314,8 +315,14 @@ function Form({ operator }) {
             <Medan label="Tanggal SPBY & Kwitansi">
               <InputTanggal className={kelasInput} value={form.tanggal} onChange={(e) => ubah("tanggal", e.target.value)} />
             </Medan>
-            <Medan label="Kegiatan, Output, MAK">{teks("kegiatan", 100)}</Medan>
-            <Medan label="Kode akun">{teks("kode_akun", 50)}</Medan>
+            <AkunKegiatan
+              className="sm:col-span-2"
+              kegiatan={form.kegiatan}
+              kode={form.kode_akun}
+              disabled={bendahara}
+              ubahKegiatan={(v) => ubah("kegiatan", v)}
+              ubahKode={(v) => ubah("kode_akun", v)}
+            />
             <Medan label="Nomor SPBY" petunjuk="Boleh dikosongkan">{teks("nomor_spby", 100)}</Medan>
             <Medan label="No. BKU (Kwitansi)" petunjuk="Boleh dikosongkan">{teks("no_bku", 50)}</Medan>
           </section>

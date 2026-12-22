@@ -11,7 +11,8 @@ const SLUG = "peralatan-kantor";
 const JUDUL = "Peralatan Kantor";
 const ALAMAT = `/api/kwitansi/${SLUG}`;
 const BATAS = { nota: 8 };
-const BAWAAN = { kegiatan: "2158.EBA.994", kode_akun: "521111" };
+// Akun menurut contoh "keperluan perkantoran"; menunggu POK/DIPA.
+const BAWAAN = { kegiatan: "2158.EBA.994", kode_akun: "521811" };
 const AKHIRAN = "sesuai bukti/faktur terlampir";
 
 const denganAkhiran = (kalimat) =>

@@ -16,6 +16,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import InputTanggal from "../../bersama/InputTanggal";
+import { AkunLengkap } from "../../bersama/PilihAkun";
 
 // =========================================================
 // FORM LANGGANAN APLIKASI (BARU / UBAH)
@@ -32,18 +33,6 @@ const KUNCI_DRAF_LAMA = "kwitansi-langganan-draf";
 const BIDANG_BAWAAN = ["BMN", "PTUK", "TU", "AKLAP", "PA"];
 
 const AWALAN_AKUN_BAWAAN = "026.01.WA.2158";
-
-const SEGMEN_AKUN_BAWAAN = {
-  kro: ["EBA", "EBC", "EBD"],
-  ro: ["994", "954", "955", "944"],
-  komponen: ["002", "051", "022"],
-  sub: ["A", "ZA", "ZB"],
-  kode: [
-    { kode: "522119", uraian: "Belanja Langganan Daya dan Jasa Lainnya" },
-    { kode: "521219", uraian: "Belanja Barang Non Operasional Lainnya" },
-    { kode: "521111", uraian: "Belanja Keperluan Perkantoran" },
-  ],
-};
 
 const NILAI_SEGMEN_AWAL = {
   kro: "EBA",
@@ -136,7 +125,6 @@ const REF_BAWAAN = {
   bidang: BIDANG_BAWAAN,
   akun: AKUN_BAWAAN,
   awalanAkun: AWALAN_AKUN_BAWAAN,
-  segmenAkun: SEGMEN_AKUN_BAWAAN,
   segmenAkunBawaan: NILAI_SEGMEN_AWAL,
   aplikasiPopuler: APLIKASI_POPULER_BAWAAN,
   periode: ["Bulanan", "Triwulanan", "Semesteran", "Tahunan", "Sekali Bayar"],
@@ -229,9 +217,6 @@ function InputSaranPutih({
   onSelect,
   daftar = [],
   placeholder = "",
-  inputClassName = "",
-  dropdownClassName = "left-0 right-0",
-  padat = false,
 }) {
   const [terbuka, setTerbuka] = useState(false);
   const [modeSemua, setModeSemua] = useState(false);
@@ -262,11 +247,7 @@ function InputSaranPutih({
     <div ref={wadahRef} className="relative">
       <div className="relative">
         <input
-          className={
-            padat
-              ? `w-full pl-2.5 pr-6 py-2.5 rounded-xl bg-white hover:bg-paper/40 focus:bg-white border border-mist focus:border-brand focus:ring-4 focus:ring-brand/10 outline-none text-sm font-medium transition-all ${inputClassName}`
-              : `${kelasInput} pr-9 ${inputClassName}`
-          }
+          className={`${kelasInput} pr-9`}
           value={value}
           placeholder={placeholder}
           onFocus={() => {
@@ -289,17 +270,17 @@ function InputSaranPutih({
             setModeSemua(true);
             setTerbuka((v) => !v);
           }}
-          className={`absolute ${padat ? "right-1" : "right-2.5"} top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-navy cursor-pointer`}
+          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-navy cursor-pointer"
         >
           <ChevronDown
-            className={`${padat ? "w-3.5 h-3.5" : "w-4 h-4"} transition-transform ${terbuka ? "rotate-180" : ""}`}
+            className={`w-4 h-4 transition-transform ${terbuka ? "rotate-180" : ""}`}
           />
         </button>
       </div>
 
       {terbuka && tersaring.length > 0 && (
         <ul
-          className={`absolute ${dropdownClassName} z-40 mt-1.5 max-h-60 overflow-y-auto rounded-2xl bg-white border border-mist shadow-xl py-1.5 divide-y divide-mist/50`}
+          className="absolute left-0 right-0 z-40 mt-1.5 max-h-60 overflow-y-auto rounded-2xl bg-white border border-mist shadow-xl py-1.5 divide-y divide-mist/50"
         >
           {tersaring.map((item, idx) => {
             const aktif = String(value || "").toLowerCase() === item.utama.toLowerCase();
@@ -452,48 +433,6 @@ export default function FormLangganan({ operator }) {
   const ubah = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
   const awalanAkun = ref?.awalanAkun || AWALAN_AKUN_BAWAAN;
-  const segmenRef = ref?.segmenAkun || SEGMEN_AKUN_BAWAAN;
-
-  const ubahSegmenAkun = (kolom, nilaiMentah) => {
-    const bersih =
-      kolom === "kode"
-        ? String(nilaiMentah || "").replace(/[^\d]/g, "").slice(0, 6)
-        : String(nilaiMentah || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 5);
-    setForm((f) => {
-      const berikutnya = { ...f, [`akun_${kolom}`]: bersih };
-      return {
-        ...berikutnya,
-        ...susunKodeAkun(
-          {
-            kro: berikutnya.akun_kro,
-            ro: berikutnya.akun_ro,
-            komponen: berikutnya.akun_komponen,
-            sub: berikutnya.akun_sub,
-            kode: berikutnya.akun_kode,
-          },
-          awalanAkun,
-        ),
-      };
-    });
-  };
-
-  const opsiSegmen = useMemo(
-    () => ({
-      kro: (segmenRef.kro || SEGMEN_AKUN_BAWAAN.kro).map((v) => ({ utama: v })),
-      ro: (segmenRef.ro || SEGMEN_AKUN_BAWAAN.ro).map((v) => ({ utama: v })),
-      komponen: (segmenRef.komponen || SEGMEN_AKUN_BAWAAN.komponen).map((v) => ({ utama: v })),
-      sub: (segmenRef.sub || SEGMEN_AKUN_BAWAAN.sub).map((v) => ({ utama: v })),
-      kode: (segmenRef.kode || SEGMEN_AKUN_BAWAAN.kode).map((item) =>
-        typeof item === "string" ? { utama: item } : { utama: item.kode, sub: item.uraian },
-      ),
-    }),
-    [segmenRef],
-  );
-
-  const uraianKodeTerpilih = useMemo(() => {
-    const cocok = opsiSegmen.kode.find((item) => item.utama === form.akun_kode);
-    return cocok?.sub || "";
-  }, [opsiSegmen.kode, form.akun_kode]);
 
   const daftarSaranAplikasi = useMemo(
     () =>
@@ -645,111 +584,13 @@ export default function FormLangganan({ operator }) {
             {/* ---------- Data Langganan & Pembebanan ---------- */}
             <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6">
               <div className="grid grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-4">
-                <div className="sm:col-span-2 rounded-2xl border border-mist bg-paper/40 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                    <div>
-                      <span className="block text-xs font-bold text-slate-700">Akun</span>
-                      <span className="block text-[11px] text-slate-400">
-                        Pilih dari daftar atau ketik langsung sesuai kode anggaran
-                      </span>
-                    </div>
-                    <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-white border border-mist text-[11px] font-bold text-slate-500 tabular-nums">
-                      Awalan: {awalanAkun}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-[0.95fr_0.95fr_1.3fr_0.8fr_1.45fr] gap-2 items-start">
-                    <div>
-                      <InputSaranPutih
-                        padat
-                        value={form.akun_kro}
-                        placeholder="EBA"
-                        inputClassName="font-bold uppercase tabular-nums"
-                        onChange={(v) => ubahSegmenAkun("kro", v)}
-                        onSelect={(v) => ubahSegmenAkun("kro", v)}
-                        daftar={opsiSegmen.kro}
-                      />
-                      <span className="block text-[10px] text-slate-400 mt-1 text-center whitespace-nowrap">
-                        EBA / EBC / EBD
-                      </span>
-                    </div>
-
-                    <div>
-                      <InputSaranPutih
-                        padat
-                        value={form.akun_ro}
-                        placeholder="994"
-                        inputClassName="font-bold uppercase tabular-nums"
-                        onChange={(v) => ubahSegmenAkun("ro", v)}
-                        onSelect={(v) => ubahSegmenAkun("ro", v)}
-                        daftar={opsiSegmen.ro}
-                      />
-                      <span className="block text-[10px] text-slate-400 mt-1 text-center whitespace-nowrap">
-                        994 / 954 / 955
-                      </span>
-                    </div>
-
-                    <div>
-                      <InputSaranPutih
-                        padat
-                        value={form.akun_komponen}
-                        placeholder="002"
-                        inputClassName="font-bold uppercase tabular-nums"
-                        onChange={(v) => ubahSegmenAkun("komponen", v)}
-                        onSelect={(v) => ubahSegmenAkun("komponen", v)}
-                        daftar={opsiSegmen.komponen}
-                      />
-                      <span className="block text-[10px] text-slate-400 mt-1 text-center whitespace-nowrap">
-                        002 / 051 / 022
-                      </span>
-                    </div>
-
-                    <div>
-                      <InputSaranPutih
-                        padat
-                        value={form.akun_sub}
-                        placeholder="A"
-                        inputClassName="font-bold uppercase tabular-nums"
-                        onChange={(v) => ubahSegmenAkun("sub", v)}
-                        onSelect={(v) => ubahSegmenAkun("sub", v)}
-                        daftar={opsiSegmen.sub}
-                      />
-                      <span className="block text-[10px] text-slate-400 mt-1 text-center whitespace-nowrap">
-                        A / ZA / ZB
-                      </span>
-                    </div>
-
-                    <div className="col-span-2 sm:col-span-1">
-                      <InputSaranPutih
-                        padat
-                        value={form.akun_kode}
-                        placeholder="522119"
-                        inputClassName="font-bold tabular-nums"
-                        dropdownClassName="left-0 right-0 sm:left-auto sm:right-0 sm:w-72"
-                        onChange={(v) => ubahSegmenAkun("kode", v)}
-                        onSelect={(v) => ubahSegmenAkun("kode", v)}
-                        daftar={opsiSegmen.kode}
-                      />
-                      <span className="block text-[10px] text-slate-400 mt-1 text-center whitespace-nowrap">
-                        522119 / 521219
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 pt-2.5 border-t border-mist/80 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="text-slate-500 font-semibold shrink-0">Kode lengkap:</span>
-                      <code className="px-2 py-0.5 rounded-md bg-white border border-mist text-navy font-bold tabular-nums truncate">
-                        {form.akun}
-                      </code>
-                    </div>
-                    {uraianKodeTerpilih && (
-                      <span className="text-[11px] font-semibold text-brand truncate">
-                        {uraianKodeTerpilih}
-                      </span>
-                    )}
-                  </div>
-                </div>
+                <AkunLengkap
+                  className="sm:col-span-2"
+                  value={form.akun}
+                  bawaan={AKUN_BAWAAN[0].kode}
+                  disabled={bendahara}
+                  onChange={(akun) => setForm((f) => ({ ...f, ...lengkapiSegmenIsian({ akun }, awalanAkun) }))}
+                />
 
                 <Medan
                   label="Nama aplikasi / layanan daring"
