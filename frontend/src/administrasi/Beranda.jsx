@@ -8,6 +8,7 @@ import StatistikPerdin from "../StatistikPerdin";
 import PanelAnggaran from "./PanelAnggaran";
 import { tgl } from "./bersama/alat";
 import BerandaBendahara from "./BerandaBendahara";
+import BerandaOperator from "./BerandaOperator";
 
 // =========================================================
 // DASHBOARD (HALAMAN AWAL /administrasi)
@@ -42,6 +43,7 @@ function sapaan() {
 // tetap memakai Dashboard umum seperti sebelumnya.
 export default function Beranda({ operator }) {
   if (operator.peran === "bendahara" && !operator.pemantau) return <BerandaBendahara operator={operator} />;
+  if (operator.peran === "operator") return <BerandaOperator operator={operator} />;
   return <BerandaUmum operator={operator} />;
 }
 
