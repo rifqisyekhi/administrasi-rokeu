@@ -3,7 +3,7 @@ import { NavLink, useLocation } from "react-router-dom";
 import logoKemnaker from "../assets/logo-kemnaker.png";
 import { Check, ChevronDown, ChevronsUpDown, ClipboardCheck, FolderOpen, LayoutDashboard, Loader2, LogOut, Menu, PanelLeftClose, ShieldCheck } from "lucide-react";
 import { gantiPeran } from "../services/sesiKwitansi";
-import { menuSpj, menuUntuk, namaPersetujuan } from "./menu";
+import { menuSpj, menuUntuk, namaPersetujuan, susunOperator } from "./menu";
 import { DASAR, jalur } from "./jalur";
 
 // Menu Dashboard (halaman awal) di atas daftar fitur.
@@ -158,7 +158,9 @@ export default function KerangkaAdministrasi({ operator, keluar, children }) {
       ]
     : operator.peran === "ppk"
       ? [MENU_DASBOR, { ...menuPersetujuan, pisah: false }, ...fitur.map((m, i) => (i === 0 ? { ...m, pisah: true } : m))]
-      : [MENU_DASBOR, ...fitur, menuPersetujuan];
+      : operator.peran === "operator" || operator.pemantau
+        ? [MENU_DASBOR, ...susunOperator([...fitur, { ...menuPersetujuan, slug: "persetujuan" }])]
+        : [MENU_DASBOR, ...fitur, menuPersetujuan];
   const daftarMenu = [...menuAtas, ...grup];
   const aktif =
     pathname.replace(/\/$/, "") === DASAR
@@ -242,7 +244,8 @@ export default function KerangkaAdministrasi({ operator, keluar, children }) {
           {!ciut && <p className="px-3.5 pb-2 text-[10px] font-bold uppercase tracking-wider">Menu</p>}
           {menuAtas.map((m, i) => (
             <div key={m.path}>
-              {(m.pisah || i === 1) && <div className={`border-t border-nav-line ${ciut ? "mx-2 my-2.5" : "my-2"}`} />}
+              {(m.pisah || m.judul || i === 1) && <div className={`border-t border-nav-line ${ciut ? "mx-2 my-2.5" : "my-2"}`} />}
+              {m.judul && !ciut && <p className="px-3.5 pt-1.5 pb-1.5 text-[11px] font-bold">{m.judul}</p>}
               {tautan(m)}
             </div>
           ))}

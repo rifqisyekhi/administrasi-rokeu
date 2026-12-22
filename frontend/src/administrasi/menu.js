@@ -161,3 +161,30 @@ export const menuUntuk = (operator) =>
       ((m.peran || PERAN_SPJ).includes(operator.peran) || (operator.pemantau && !m.peran)) &&
       (!m.khususBidang || operator.peran !== "operator" || operator.bidang === m.khususBidang),
   );
+
+// Sidebar operator (dan pemantau) mengikuti urutan kerja: uang muka dan
+// pengajuan, lalu SPJ, lalu laporan. SPJ baru yang belum ditulis di sini
+// tetap tampil di akhir kelompok "Buat SPJ".
+const KELOMPOK_OPERATOR = [
+  { judul: "Uang muka & pengajuan", isi: ["uang-muka", "persetujuan"] },
+  { judul: "Perjalanan dinas", isi: ["surat-tugas", "perjalanan-dinas"] },
+  {
+    judul: "Buat SPJ",
+    isi: [
+      "konsumsi", "fotokopi", "peralatan-kantor", "langganan-aplikasi", "honor-narasumber",
+      "pemeliharaan-komputer", "servis-kendaraan", "bbm-kepala-biro", "spby-manual",
+    ],
+    sisanya: true,
+  },
+  { judul: "Laporan", isi: ["rekap-sptb"] },
+];
+// `judul` hanya ada di menu pertama tiap kelompok.
+export const susunOperator = (daftar) => {
+  const tercantum = KELOMPOK_OPERATOR.flatMap((k) => k.isi);
+  return KELOMPOK_OPERATOR.flatMap(({ judul, isi, sisanya }) =>
+    [
+      ...isi.map((slug) => daftar.find((m) => m.slug === slug)).filter(Boolean),
+      ...(sisanya ? daftar.filter((m) => !tercantum.includes(m.slug)) : []),
+    ].map((m, i) => ({ ...m, pisah: false, judul: i === 0 ? judul : undefined })),
+  );
+};
