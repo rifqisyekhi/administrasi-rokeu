@@ -1,149 +1,535 @@
-import { Info } from "lucide-react";
-import { hariIni, rupiah, tgl } from "./bersama/alat";
-import PanelAnggaran from "./PanelAnggaran";
-import { PERJALANAN_CONTOH, PERSETUJUAN_CONTOH } from "./bendaharaContoh";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
+import { apiKwitansi } from "../services/sesiKwitansi";
+import { jalur } from "./jalur";
+import { hariIni, rupiah } from "./bersama/alat";
+import { PAGU_CONTOH, UANG_MUKA_CONTOH } from "./bendaharaContoh";
 
 // =========================================================
 // DASHBOARD BENDAHARA (HALAMAN AWAL /administrasi UNTUK PERAN BENDAHARA)
 // =========================================================
 //
-// Dipilih oleh Beranda.jsx saat yang login berperan bendahara. SEMENTARA
-// hanya tampilan: semua angka dari data contoh (bendaharaContoh.js), tanpa
-// tombol aksi. Gaya mengikuti Dashboard operator (Beranda.jsx).
+// Dipilih oleh Beranda.jsx saat yang login berperan bendahara. Hanya
+// tampilan, tanpa tombol aksi. Data dari server:
+//   GET api/kwitansi/uang-muka?tahun=  → kartu tindakan & posisi uang muka
+//   GET api/kwitansi/pagu?tahun=       → realisasi per bulan, per bidang, pagu
+// Kalau server tidak menjawab (pratinjau tanpa login) atau pagu belum diisi
+// admin, kartu itu memakai bendaharaContoh.js.
 
-// 3.920.500 → "Rp 3,92 jt" untuk kartu ringkasan yang sempit.
-function rupiahSingkat(n) {
+const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+const BULAN_PANJANG = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+
+// Urutan tahap uang muka. Draft dan dikembalikan tidak dihitung.
+// Warna biru bertingkat (muda → tua) sudah dicek aman untuk buta warna.
+const TAHAP = [
+  { status: "diajukan", label: "Menunggu PPK", warna: "bg-[#9db6da]", teks: "text-[#0b2a48]" },
+  { status: "disetujui", label: "Siap dicairkan", warna: "bg-[#7798cb]", teks: "text-[#0b2a48]" },
+  { status: "cair", label: "Cair, belum selesai", warna: "bg-brand", teks: "text-white" },
+  { status: "selesai", label: "Selesai", warna: "bg-navy", teks: "text-white" },
+];
+
+const kelasKartu = "bg-white rounded-lg border border-mist";
+const jumlahkan = (baris, ambil) => baris.reduce((a, x) => a + (Number(ambil(x)) || 0), 0);
+const persen = (a, b) => (b > 0 ? (a / b) * 100 : 0);
+const fmtPersen = (p) => `${p.toLocaleString("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+// Kurva gerak yang sama dengan animasi halaman-masuk di index.css.
+const MULUS = "cubic-bezier(0.22, 1, 0.36, 1)";
+
+// Animasi masuk grafik: kartu tampil dulu dalam keadaan awal (kosong), sesaat
+// kemudian berganti ke keadaan akhir sehingga transisi CSS berjalan. Pengguna
+// yang mematikan animasi di setelan sistem langsung melihat keadaan akhir.
+function useMuncul() {
+  const [muncul, setMuncul] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  useEffect(() => {
+    const t = setTimeout(() => setMuncul(true), 50);
+    return () => clearTimeout(t);
+  }, []);
+  return muncul;
+}
+
+// 140.400.000 → "140,4 jt" untuk sumbu dan label grafik.
+function singkat(n) {
   const v = Number(n) || 0;
-  const f = (x) => x.toLocaleString("id-ID", { maximumFractionDigits: 2 });
-  if (v >= 1e9) return `Rp ${f(v / 1e9)} M`;
-  if (v >= 1e6) return `Rp ${f(v / 1e6)} jt`;
-  return rupiah(v);
+  const f = (x) => x.toLocaleString("id-ID", { maximumFractionDigits: 1 });
+  if (v >= 1e9) return `${f(v / 1e9)} M`;
+  if (v >= 1e6) return `${f(v / 1e6)} jt`;
+  if (v >= 1e3) return `${f(v / 1e3)} rb`;
+  return f(v);
 }
 
-function sapaan() {
-  const jam = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", hour12: false }).format(new Date()));
-  return jam < 11 ? "Selamat pagi" : jam < 15 ? "Selamat siang" : jam < 18 ? "Selamat sore" : "Selamat malam";
+function JudulKartu({ judul, sub, kanan }) {
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div className="min-w-0">
+        <h4 className="text-sm font-extrabold">{judul}</h4>
+        <p className="text-xs text-slate-500 font-medium mt-0.5">{sub}</p>
+      </div>
+      {kanan}
+    </div>
+  );
 }
 
-// Antrean pencairan: perjalanan dinas luar kota yang aktif dan masih di tahap uang muka.
-const ANTREAN = PERJALANAN_CONTOH.filter((p) => p.jenis === "luar" && p.status === "aktif" && p.tahap === "uang_muka");
-
-// Selisih: tahap selesai, ada uang muka, dan SPJ-nya sudah disetujui PPK.
-// selisih > 0 kurang bayar (Bendahara membayar), < 0 lebih bayar (Operator menyetor).
-const BKU_DISETUJUI = new Map(PERSETUJUAN_CONTOH.filter((s) => s.status === "disetujui").map((s) => [s.id, s.nomor_bku]));
-const SELISIH = PERJALANAN_CONTOH.filter((p) => p.status === "aktif" && p.tahap === "selesai" && p.uang_muka > 0 && BKU_DISETUJUI.has(p.id)).map(
-  (p) => ({ ...p, selisih: p.total - p.uang_muka, nomor_bku: BKU_DISETUJUI.get(p.id) }),
-);
-
-const BELUM_CAIR = ANTREAN.reduce((a, p) => a + p.uang_muka, 0);
-const KURANG_BAYAR = SELISIH.reduce((a, p) => a + Math.max(p.selisih, 0), 0);
-
-function LabelSelisih({ selisih }) {
-  const [label, kelas] =
-    selisih > 0
-      ? ["Kurang bayar", "bg-amber-50 text-amber-700 border-amber-200"]
-      : selisih < 0
-        ? ["Lebih bayar", "bg-emerald-50 text-emerald-700 border-emerald-200"]
-        : ["Nihil", "bg-paper text-slate-500 border-mist"];
-  return <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border whitespace-nowrap ${kelas}`}>{label}</span>;
+function AngkaKanan({ label, nilai }) {
+  return (
+    <div className="text-right shrink-0">
+      <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">{label}</p>
+      <p className="text-[15px] font-extrabold">{nilai}</p>
+    </div>
+  );
 }
 
-export default function BerandaBendahara({ operator }) {
+function Tautan({ children }) {
+  return (
+    <Link to={jalur("uang-muka")} className="inline-flex items-center gap-1.5 pt-1.5 text-[13px] font-bold text-brand hover:underline">
+      {children} <ArrowRight className="w-4 h-4" />
+    </Link>
+  );
+}
+
+// ---------- Ringkasan dari daftar uang muka ----------
+function ringkasUangMuka(baris) {
+  const siap = baris.filter((u) => u.status === "disetujui");
+  const selisih = baris.filter((u) => u.status === "cair" && u.jumlah_spj > 0).map((u) => Number(u.total_spj) - Number(u.nominal));
+  const kurang = selisih.filter((s) => s > 0);
+  const lebih = selisih.filter((s) => s < 0);
+  return {
+    siap: { jumlah: siap.length, nilai: jumlahkan(siap, (u) => u.nominal) },
+    selisih: {
+      jumlah: selisih.length,
+      kurang: { jumlah: kurang.length, nilai: jumlahkan(kurang, (s) => s) },
+      lebih: { jumlah: lebih.length, nilai: -jumlahkan(lebih, (s) => s) },
+      nihil: selisih.length - kurang.length - lebih.length,
+    },
+    tahap: TAHAP.map((t) => {
+      const b = baris.filter((u) => u.status === t.status);
+      return { ...t, jumlah: b.length, nilai: jumlahkan(b, (u) => u.nominal) };
+    }),
+  };
+}
+
+function PerluTindakan({ ringkas }) {
+  const { siap, selisih } = ringkas;
+  const rincian = [
+    selisih.kurang.jumlah && `${selisih.kurang.jumlah} kurang bayar`,
+    selisih.lebih.jumlah && `${selisih.lebih.jumlah} lebih bayar ${rupiah(selisih.lebih.nilai)}`,
+    selisih.nihil && `${selisih.nihil} nihil`,
+  ].filter(Boolean);
+  const kolom = "px-6 py-5 flex flex-col gap-1.5 min-w-0";
+  const label = "text-[11px] font-bold text-slate-500 uppercase tracking-wide";
+  const catatan = "text-[12.5px] text-slate-500 font-medium";
+  return (
+    <section>
+      <h3 className="text-[15px] font-extrabold mb-2.5">Perlu tindakan Anda</h3>
+      <div className={`${kelasKartu} grid md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-mist`}>
+        <div className={kolom}>
+          <p className={label}>Siap dicairkan</p>
+          <p className="flex flex-wrap items-baseline gap-x-3">
+            <span className="text-[26px] font-extrabold">{siap.jumlah} uang muka</span>
+            {siap.jumlah > 0 && <span className="text-base font-bold">{rupiah(siap.nilai)}</span>}
+          </p>
+          <p className={catatan}>
+            {siap.jumlah > 0 ? "Sudah disetujui PPK. Serahkan dana ke operator bidang, lalu tandai cair." : "Tidak ada uang muka yang menunggu pencairan."}
+          </p>
+          <Tautan>Buka Uang Muka</Tautan>
+        </div>
+        <div className={kolom}>
+          <p className={label}>Selisih SPJ belum beres</p>
+          <p className="flex flex-wrap items-baseline gap-x-3">
+            <span className="text-[26px] font-extrabold">{selisih.jumlah} uang muka</span>
+            {selisih.kurang.nilai > 0 && <span className="text-base font-bold text-amber-700">kurang bayar {rupiah(selisih.kurang.nilai)}</span>}
+          </p>
+          <p className={catatan}>{selisih.jumlah > 0 ? `SPJ sudah terhubung. ${rincian.join(", ")}.` : "Tidak ada selisih yang perlu dibereskan."}</p>
+          <Tautan>Lihat di Uang Muka</Tautan>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// ---------- Grafik garis realisasi per bulan ----------
+// Batas atas sumbu dibulatkan supaya garis bantunya angka yang rapi.
+function batasAtas(maks) {
+  if (maks <= 0) return 4e6;
+  const kasar = maks / 4;
+  const p = 10 ** Math.floor(Math.log10(kasar));
+  return [1, 2, 2.5, 4, 5, 10].map((k) => k * p).find((s) => s >= kasar) * 4;
+}
+
+function GrafikBulanan({ bulanan, tahun }) {
+  const muncul = useMuncul();
+  const [aktif, setAktif] = useState(null);
+  const sekarang = hariIni();
+  const berjalan = String(tahun) === sekarang.slice(0, 4);
+  const n = berjalan ? Number(sekarang.slice(5, 7)) : 12;
+  const nilai = bulanan.slice(0, n).map((v) => Number(v) || 0);
+  const total = jumlahkan(bulanan, (v) => v);
+  const sampai = `${sekarang.slice(8, 10)}/${sekarang.slice(5, 7)}`;
+
+  const W = 632, H = 212, X0 = 44, ATAS = 10, BAWAH = 188;
+  const slot = (W - X0) / 12;
+  const maks = batasAtas(Math.max(0, ...nilai));
+  const x = (i) => X0 + slot * (i + 0.5);
+  const y = (v) => BAWAH - (v / maks) * (BAWAH - ATAS);
+  const titik = nilai.map((v, i) => [x(i), y(v)]);
+  // Bulan berjalan belum lengkap: ruas terakhir digambar lebih muda.
+  const muda = berjalan && n > 1;
+  const penuh = muda ? titik.slice(0, -1) : titik;
+  const garis = penuh.map(([a, b]) => `${a},${b}`).join(" ");
+  const iMaks = nilai.indexOf(Math.max(...nilai));
+  const iAkhir = n - 1;
+  const labelDiBawah = (i) => i === iAkhir && i > 0 && nilai[i] < nilai[i - 1];
+
+  // Animasi: garis tergambar dari kiri dengan kecepatan tetap, dan tiap titik
+  // muncul saat garis sampai di titik itu.
+  const jarakKe = [0];
+  for (let i = 1; i < titik.length; i++) {
+    jarakKe.push(jarakKe[i - 1] + Math.hypot(titik[i][0] - titik[i - 1][0], titik[i][1] - titik[i - 1][1]));
+  }
+  const JEDA = 200, LAMA = 900;
+  const waktu = (d) => (d / (jarakKe.at(-1) || 1)) * LAMA;
+  const gambar = (dari, ke) => {
+    const p = ke - dari + 1;
+    return {
+      strokeDasharray: p,
+      strokeDashoffset: muncul ? 0 : p + 1,
+      transition: `stroke-dashoffset ${waktu(ke - dari)}ms linear ${JEDA + waktu(dari)}ms`,
+    };
+  };
+  const tampak = (tunda, lama = 200) => ({ opacity: muncul ? 1 : 0, transition: `opacity ${lama}ms ease-out ${tunda}ms` });
+  // Kotak angka saat hover: bergeser dari rata kiri (Jan) ke rata kanan (Des)
+  // supaya tidak keluar kartu; pindah ke bawah titik kalau titiknya dekat atas.
+  const tip = aktif !== null && {
+    left: `${(x(aktif) / W) * 100}%`,
+    top: `${(titik[aktif][1] / H) * 100}%`,
+    transform: `translate(${-15 - (70 * aktif) / 11}%, ${titik[aktif][1] < 60 ? "12px" : "calc(-100% - 12px)"})`,
+  };
+
+  return (
+    <div className={`${kelasKartu} p-5 flex flex-col gap-4 min-w-0`}>
+      <JudulKartu
+        judul="Realisasi SPJ per bulan"
+        sub={`Bruto semua SPJ aktif, semua bidang.${muda ? ` Garis muda = ${BULAN_PANJANG[iAkhir]}, baru sampai ${sampai}.` : ""}`}
+        kanan={<AngkaKanan label={`Total ${tahun}`} nilai={rupiah(total)} />}
+      />
+      <div className="relative">
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          className="block w-full h-auto overflow-visible"
+          role="img"
+          aria-label={`Realisasi SPJ per bulan tahun ${tahun}, total ${rupiah(total)}`}
+          onPointerLeave={() => setAktif(null)}
+        >
+          {[0, 1, 2, 3, 4].map((k) => {
+            const v = (maks / 4) * k;
+            return (
+              <g key={k}>
+                <line x1={X0} x2={W} y1={y(v)} y2={y(v)} className={k === 0 ? "stroke-[#c9d3e1]" : "stroke-[#e9edf4]"} />
+                <text x={36} y={y(v) + 4} textAnchor="end" className="fill-slate-500 text-[11px] font-medium">
+                  {singkat(v)}
+                </text>
+              </g>
+            );
+          })}
+          {BULAN.map((b, i) => (
+            <text key={b} x={x(i)} y={206} textAnchor="middle" className={`text-[11px] ${i === aktif ? "fill-navy font-bold" : "fill-slate-500 font-medium"}`}>
+              {b}
+            </text>
+          ))}
+          {aktif !== null && <line x1={x(aktif)} x2={x(aktif)} y1={ATAS} y2={BAWAH} strokeDasharray="3 3" className="stroke-[#c9d3e1]" />}
+          {penuh.length > 1 && (
+            <polygon
+              points={`${penuh[0][0]},${BAWAH} ${garis} ${penuh.at(-1)[0]},${BAWAH}`}
+              className="fill-brand/10"
+              style={tampak(JEDA + LAMA / 2, 500)}
+            />
+          )}
+          <polyline
+            points={garis}
+            fill="none"
+            strokeWidth={2}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            className="stroke-brand"
+            style={gambar(0, jarakKe[penuh.length - 1])}
+          />
+          {muda && (
+            <line
+              x1={penuh.at(-1)[0]}
+              y1={penuh.at(-1)[1]}
+              x2={titik.at(-1)[0]}
+              y2={titik.at(-1)[1]}
+              strokeWidth={2}
+              strokeLinecap="round"
+              className="stroke-[#9db6da]"
+              style={gambar(jarakKe[n - 2], jarakKe[n - 1])}
+            />
+          )}
+          {titik.map(([a, b], i) => (
+            <g key={i} style={tampak(JEDA + waktu(jarakKe[i]))}>
+              <circle cx={a} cy={b} r={i === aktif ? 5.5 : 4} strokeWidth={2} className={`stroke-white ${muda && i === iAkhir ? "fill-[#9db6da]" : "fill-brand"}`} />
+              {(i === iMaks || i === iAkhir) && nilai[i] > 0 && i !== aktif && (
+                <text x={a} y={labelDiBawah(i) ? b + 20 : b - 11} textAnchor="middle" className="fill-slate-600 text-[11px] font-bold">
+                  {singkat(nilai[i])}
+                </text>
+              )}
+            </g>
+          ))}
+          {/* Bidang hover selebar satu bulan, di atas semua tanda. */}
+          {titik.map((_, i) => (
+            <rect key={i} x={X0 + slot * i} y={0} width={slot} height={BAWAH} fill="transparent" onPointerEnter={() => setAktif(i)} />
+          ))}
+        </svg>
+        {tip && (
+          <div className="absolute z-10 pointer-events-none bg-white border border-mist rounded-md shadow-md px-2.5 py-1.5 whitespace-nowrap" style={tip}>
+            <p className="text-[11px] font-bold text-slate-500">
+              {BULAN_PANJANG[aktif]} {tahun}
+              {muda && aktif === iAkhir && `, sampai ${sampai}`}
+            </p>
+            <p className="text-sm font-extrabold tabular-nums">{rupiah(nilai[aktif])}</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------- Batang bersegmen posisi uang muka ----------
+function PosisiUangMuka({ tahap, tahun }) {
+  const muncul = useMuncul();
+  const jumlah = jumlahkan(tahap, (t) => t.jumlah);
+  const nilai = jumlahkan(tahap, (t) => t.nilai);
+  const isi = tahap.filter((t) => t.nilai > 0);
+  // Persen dicetak di dalam segmen hanya kalau muat (≥ 10%); kalau tidak, di keterangan.
+  const muat = (t) => t.nilai / nilai >= 0.1;
+  const pct = (t) => `${Math.round((t.nilai / nilai) * 100)}%`;
+
+  return (
+    <div className={`${kelasKartu} p-5 flex flex-col gap-4 min-w-0`}>
+      <JudulKartu judul={`Posisi uang muka ${tahun}`} sub={`${jumlah} uang muka · ${rupiah(nilai)}, menurut tahapnya`} />
+      {nilai > 0 ? (
+        <>
+          <div
+            className="flex gap-0.5 h-7"
+            role="img"
+            aria-label={isi.map((t) => `${t.label} ${pct(t)}`).join(", ")}
+            style={{ clipPath: muncul ? "inset(0 0 0 0)" : "inset(0 100% 0 0)", transition: `clip-path 800ms ${MULUS} 200ms` }}
+          >
+            {isi.map((t) => (
+              <div
+                key={t.status}
+                className={`${t.warna} rounded flex items-center pl-2 overflow-hidden`}
+                style={{ flex: `${t.nilai} 1 0` }}
+                title={`${t.label}: ${rupiah(t.nilai)} (${pct(t)})`}
+              >
+                {muat(t) && <span className={`${t.teks} text-xs font-bold`}>{pct(t)}</span>}
+              </div>
+            ))}
+          </div>
+          <div className="divide-y divide-[#eef1f5]">
+            {tahap.map((t) => (
+              <div key={t.status} className="flex items-center gap-2.5 py-2">
+                <span className={`${t.warna} w-2.5 h-2.5 rounded-sm shrink-0`} />
+                <span className="text-[13px] font-semibold flex-1 min-w-0 truncate">
+                  {t.label}
+                  {t.nilai > 0 && !muat(t) && ` · ${pct(t)}`}
+                </span>
+                <span className="text-xs text-slate-500 font-medium w-24 text-right">{t.jumlah} uang muka</span>
+                <span className="text-[13px] font-bold w-28 text-right tabular-nums">{rupiah(t.nilai)}</span>
+              </div>
+            ))}
+          </div>
+        </>
+      ) : (
+        <p className="text-sm text-slate-400 font-semibold">Belum ada uang muka tahun ini.</p>
+      )}
+    </div>
+  );
+}
+
+// ---------- Daftar meter realisasi per bidang ----------
+function RealisasiBidang({ perBidang, sisa }) {
+  const muncul = useMuncul();
+  const urut = perBidang
+    .map((b) => ({ ...b, p: b.pagu > 0 ? persen(b.realisasi, b.pagu) : null }))
+    .sort((a, b) => (b.p ?? -1) - (a.p ?? -1));
+  const kolomKepala = "text-[11px] font-bold text-slate-500";
+
+  return (
+    <div className={`${kelasKartu} p-5 flex flex-col gap-4 min-w-0`}>
+      <JudulKartu
+        judul="Realisasi anggaran per bidang"
+        sub="Sisa = pagu − realisasi − uang muka yang masih berjalan"
+        kanan={<AngkaKanan label="Sisa pagu total" nilai={rupiah(sisa)} />}
+      />
+      <div className="divide-y divide-[#eef1f5]">
+        <div className="flex items-center gap-4 pb-1.5">
+          <span className={`${kolomKepala} w-16`}>Bidang</span>
+          <span className={`${kolomKepala} flex-1`}>Realisasi dari pagu</span>
+          <span className={`${kolomKepala} w-14 text-right`}>Terpakai</span>
+          <span className={`${kolomKepala} w-32 text-right`}>Sisa pagu</span>
+        </div>
+        {urut.map((b, i) => (
+          <div key={b.bidang} className="flex items-center gap-4 py-2.5">
+            <span className="w-16 text-[13px] font-bold">{b.bidang}</span>
+            <div className="flex-1 h-2.5 rounded-full bg-mist overflow-hidden" title={`Realisasi ${rupiah(b.realisasi)} dari pagu ${rupiah(b.pagu)}`}>
+              <div
+                className="h-full rounded-full bg-brand"
+                style={{ width: muncul ? `${Math.min(100, b.p ?? 0)}%` : 0, transition: `width 800ms ${MULUS} ${200 + i * 60}ms` }}
+              />
+            </div>
+            <span className="w-14 text-right text-[13px] font-bold tabular-nums">{b.p == null ? "—" : fmtPersen(b.p)}</span>
+            <span className="w-32 text-right text-[12.5px] font-medium text-slate-600 tabular-nums">{rupiah(b.sisa)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ---------- Donat pagu ----------
+function DonatPagu({ pagu, realisasi, uangMuka, tahun }) {
+  const muncul = useMuncul();
+  // Bagian yang sedang di-hover (di donat atau di keterangannya).
+  const [aktif, setAktif] = useState(null);
+  const sisa = Math.max(0, pagu - realisasi - uangMuka);
+  const bagian = [
+    { label: "Realisasi", nilai: realisasi, warna: "stroke-navy", kotak: "bg-navy" },
+    { label: "Uang muka berjalan", nilai: uangMuka, warna: "stroke-[#7798cb]", kotak: "bg-[#7798cb]" },
+    { label: "Sisa pagu", nilai: sisa, warna: "stroke-mist", kotak: "bg-mist" },
+  ];
+  const total = jumlahkan(bagian, (b) => b.nilai);
+  const R = 60, K = 2 * Math.PI * R;
+  const celah = bagian.filter((b) => b.nilai > 0).length > 1 ? 2 : 0;
+  const pilih = bagian.find((b) => b.label === aktif);
+  const redup = (b) => aktif !== null && aktif !== b.label;
+  const hover = (b) => ({ onPointerEnter: () => setAktif(b.label), onPointerLeave: () => setAktif(null) });
+  let mulai = 0;
+
+  return (
+    <div className={`${kelasKartu} p-5 flex flex-col gap-4 min-w-0`}>
+      <JudulKartu judul={`Pagu ${tahun}`} sub={`${rupiah(pagu)} · semua bidang`} />
+      <div className="flex items-center gap-6">
+        <div className="relative w-[140px] h-[140px] shrink-0">
+          <svg viewBox="0 0 140 140" className="w-full h-full -rotate-90" role="img" aria-label={bagian.map((b) => `${b.label} ${rupiah(b.nilai)}`).join(", ")}>
+            {total > 0 &&
+              bagian.map((b) => {
+                const panjang = (b.nilai / total) * K;
+                // Animasi: semua bagian melebar bersama dari arah jam 12.
+                const el = b.nilai > 0 && (
+                  <circle
+                    key={b.label}
+                    cx={70}
+                    cy={70}
+                    r={R}
+                    fill="none"
+                    strokeWidth={20}
+                    className={b.warna}
+                    {...hover(b)}
+                    style={{
+                      strokeDasharray: `${muncul ? Math.max(0, panjang - celah) : 0} ${K}`,
+                      strokeDashoffset: muncul ? -mulai : 0,
+                      opacity: redup(b) ? 0.35 : 1,
+                      transition: `stroke-dasharray 900ms ${MULUS} 200ms, stroke-dashoffset 900ms ${MULUS} 200ms, opacity 150ms`,
+                    }}
+                  />
+                );
+                mulai += panjang;
+                return el;
+              })}
+          </svg>
+          {/* Tengah donat: persen terpakai, atau persen bagian yang di-hover. */}
+          <div className="absolute inset-0 px-6 flex flex-col items-center justify-center text-center pointer-events-none">
+            <span className="text-[22px] font-extrabold leading-7">{fmtPersen(pilih ? persen(pilih.nilai, total) : persen(realisasi + uangMuka, pagu))}</span>
+            <span className="text-xs text-slate-500 font-medium leading-tight">{pilih ? pilih.label.toLowerCase() : "terpakai"}</span>
+          </div>
+        </div>
+        <div className="flex flex-col gap-3 min-w-0">
+          {bagian.map((b) => (
+            <div key={b.label} className={`min-w-0 cursor-default transition-opacity ${redup(b) ? "opacity-40" : ""}`} {...hover(b)}>
+              <p className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 uppercase tracking-wide">
+                <span className={`${b.kotak} w-2.5 h-2.5 rounded-sm shrink-0`} /> {b.label}
+              </p>
+              <p className="text-base font-extrabold tabular-nums">{rupiah(b.nilai)}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function BerandaBendahara() {
   const tahun = hariIni().slice(0, 4);
-  const namaDepan = String(operator.nama || "").split(/[ ,]/)[0];
+  const tanggalPanjang = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "long", year: "numeric" }).format(new Date());
+  // undefined = sedang dimuat; null = server tidak menjawab.
+  const [uangMuka, setUangMuka] = useState();
+  const [pagu, setPagu] = useState();
+
+  useEffect(() => {
+    let usang = false;
+    apiKwitansi({ url: `api/kwitansi/uang-muka?tahun=${tahun}` })
+      .then((r) => !usang && setUangMuka(Array.isArray(r) ? r : null))
+      .catch(() => !usang && setUangMuka(null));
+    apiKwitansi({ url: `api/kwitansi/pagu?tahun=${tahun}` })
+      .then((r) => !usang && setPagu(Array.isArray(r?.bulanan) ? r : null))
+      .catch(() => !usang && setPagu(null));
+    return () => {
+      usang = true;
+    };
+  }, [tahun]);
+
+  const dimuat = uangMuka === undefined || pagu === undefined;
+  const ringkas = ringkasUangMuka(uangMuka || UANG_MUKA_CONTOH);
+  // Realisasi bulanan selalu asli kalau server menjawab; pagu baru dipakai
+  // kalau admin sudah mengisinya (sama dengan PanelAnggaran.jsx).
+  const bulananContoh = !pagu;
+  const paguContoh = !(pagu?.pagu > 0);
+  const dataBulanan = bulananContoh ? PAGU_CONTOH : pagu;
+  const dataPagu = paguContoh ? PAGU_CONTOH : pagu;
 
   return (
     <div className="min-h-screen bg-paper font-sans text-navy pb-16">
       <header className="bg-white border-b border-mist">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center">
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="text-lg sm:text-xl font-extrabold tracking-tight truncate">Dashboard</h1>
-              <span
-                className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap"
-                title="Angka karangan untuk contoh tampilan, bukan data sebenarnya."
-              >
-                <Info className="w-3 h-3" /> Data contoh
-              </span>
-            </div>
-            <p className="text-xs text-slate-500 font-medium truncate">Administrasi Rokeu • Semua bidang • Tahun {tahun}</p>
+            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight truncate">Dashboard</h1>
+            <p className="text-xs text-slate-500 font-medium truncate">
+              Semua bidang · Tahun anggaran {tahun} · Keadaan per {tanggalPanjang}
+            </p>
           </div>
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 space-y-6">
-        {/* Sambutan */}
-        <section className="rounded-3xl bg-gradient-to-br from-navy via-nav-hover to-brand text-white p-6 sm:p-8 relative overflow-hidden">
-          <div className="absolute -top-16 -right-16 w-56 h-56 rounded-full bg-white/10 blur-2xl pointer-events-none" />
-          <p className="text-sm text-white/80 font-semibold">{sapaan()},</p>
-          <h2 className="text-2xl sm:text-3xl font-black tracking-tight mt-1">{namaDepan || "Pegawai"} 👋</h2>
-          <p className="text-sm text-white/80 mt-2 max-w-xl">Cairkan uang muka dan bereskan selisih SPJ seluruh bidang.</p>
-        </section>
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-7 space-y-7">
+        {dimuat ? (
+          <p className="text-sm text-slate-400 font-semibold">Memuat data…</p>
+        ) : (
+          <>
+            <PerluTindakan ringkas={ringkas} />
 
-        {/* Ringkasan */}
-        <section>
-          <h3 className="text-sm font-extrabold mb-3">Ringkasan bendahara</h3>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            {[
-              ["Antrean pencairan", ANTREAN.length],
-              ["Uang muka belum cair", rupiahSingkat(BELUM_CAIR), rupiah(BELUM_CAIR)],
-              ["Selisih belum beres", SELISIH.length],
-              ["Kurang bayar", rupiahSingkat(KURANG_BAYAR), rupiah(KURANG_BAYAR)],
-            ].map(([l, v, lengkap]) => (
-              <div key={l} className="bg-white rounded-2xl border border-mist shadow-2xs p-4 min-w-0">
-                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">{l}</p>
-                <p className="text-lg sm:text-2xl font-black tabular-nums mt-1 truncate" title={lengkap}>
-                  {v}
-                </p>
-                {lengkap && <p className="text-[11px] text-slate-500 tabular-nums truncate">{lengkap}</p>}
+            <section>
+              <h3 className="text-[15px] font-extrabold mb-2.5">Uang muka dan belanja {tahun}</h3>
+              <div className="grid lg:grid-cols-[minmax(0,1fr)_420px] gap-5">
+                <GrafikBulanan bulanan={dataBulanan.bulanan} tahun={dataBulanan.tahun} />
+                <PosisiUangMuka tahap={ringkas.tahap} tahun={tahun} />
               </div>
-            ))}
-          </div>
-        </section>
+            </section>
 
-        <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-2 gap-6">
-          {/* Antrean pencairan uang muka */}
-          <section className="min-w-0">
-            <h3 className="text-sm font-extrabold mb-3">Antrean pencairan uang muka</h3>
-            <div className="bg-white rounded-2xl border border-mist shadow-2xs divide-y divide-mist">
-              {ANTREAN.map((p) => (
-                <div key={p.id} className="px-4 py-3 flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold truncate">{p.maksud}</p>
-                    <p className="text-[11px] text-slate-500 truncate">
-                      {p.bidang} • {p.kota_tujuan} • {tgl(p.tanggal_berangkat)} • {p.jumlah_peserta} orang
-                    </p>
-                  </div>
-                  <p className="text-sm font-extrabold tabular-nums whitespace-nowrap">{rupiah(p.uang_muka)}</p>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* Selisih SPJ yang sudah disetujui PPK */}
-          <section className="min-w-0">
-            <h3 className="text-sm font-extrabold mb-3">Selisih SPJ</h3>
-            <div className="bg-white rounded-2xl border border-mist shadow-2xs divide-y divide-mist">
-              {SELISIH.map((p) => (
-                <div key={p.id} className="px-4 py-3 flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold truncate">{p.maksud}</p>
-                    <p className="text-[11px] text-slate-500 truncate">
-                      {p.bidang} • {p.kota_tujuan} • BKU {p.nomor_bku}
-                    </p>
-                  </div>
-                  <div className="flex flex-col items-end gap-1">
-                    <LabelSelisih selisih={p.selisih} />
-                    {p.selisih !== 0 && <p className="text-sm font-extrabold tabular-nums whitespace-nowrap">{rupiah(Math.abs(p.selisih))}</p>}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        </div>
-
-        {/* Pagu & realisasi anggaran (komponen yang sudah ada, data contoh) */}
-        <PanelAnggaran operator={operator} />
+            <section>
+              <h3 className="text-[15px] font-extrabold mb-2.5">Anggaran {tahun}</h3>
+              <div className="grid lg:grid-cols-[minmax(0,1fr)_420px] gap-5">
+                <RealisasiBidang perBidang={dataPagu.perBidang || []} sisa={Number(dataPagu.sisa) || 0} />
+                <DonatPagu
+                  pagu={Number(dataPagu.pagu) || 0}
+                  realisasi={Number(dataPagu.realisasi) || 0}
+                  uangMuka={Number(dataPagu.uangMuka) || 0}
+                  tahun={dataPagu.tahun}
+                />
+              </div>
+            </section>
+          </>
+        )}
       </main>
     </div>
   );
