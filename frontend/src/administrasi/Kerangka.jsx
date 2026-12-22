@@ -142,10 +142,9 @@ export default function KerangkaAdministrasi({ operator, keluar, children }) {
   const { pathname } = useLocation();
   const menuPersetujuan = { ...MENU_PERSETUJUAN, label: namaPersetujuan(operator) };
   const fitur = menuUntuk(operator);
-  // Admin jarang membuka SPJ satu per satu: menunya dilipat di bawah supaya
-  // tugas admin sendiri tetap terlihat.
+  // Grup Data SPJ disembunyikan di sidebar admin.
   const admin = operator.peran === "admin";
-  const grup = admin ? fitur.filter(menuSpj).map((m) => ({ ...m, pisah: false })) : [];
+  const grup = [];
   const ambil = (slug) => fitur.filter((m) => m.slug === slug).map((m) => ({ ...m, pisah: false }));
   // PPK membuka Persetujuan lebih dulu, jadi menunya di atas.
   const menuAtas = admin

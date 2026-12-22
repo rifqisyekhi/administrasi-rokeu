@@ -6,9 +6,6 @@ Panduan lengkap anak magang: `PANDUAN-MAGANG.md`.
 ## Wajib
 
 - Teks tampilan, komentar, dan jawaban dalam **bahasa Indonesia**.
-- Anak magang hanya boleh mengubah folder fiturnya sendiri:
-  `frontend/src/administrasi/fitur/<slug>/` (konsumsi, langganan-aplikasi,
-  fotokopi, dst.). Jangan menyentuh berkas di luar folder itu.
 - Tugas magang saat ini **hanya tampilan**: jangan mengubah nama field form,
   alamat API, hitungan, validasi, database, atau PDF.
 - **Jangan commit `public/`** (hasil build; dibangun pemilik repo setelah merge)
