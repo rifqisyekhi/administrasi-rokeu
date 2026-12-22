@@ -3,8 +3,9 @@
 // =========================================================
 //
 // Operator membuat dan mengajukan, PPK menyetujui atau mengembalikan,
-// Bendahara mencairkan, lalu operator menyelesaikan setelah SPJ-nya
-// dihubungkan. Admin hanya melihat.
+// Bendahara mencairkan, operator menghubungkan SPJ, lalu Bendahara
+// menyelesaikan setelah semua SPJ disetujui PPK (dan dapat membuka kembali
+// dengan alasan). Admin hanya melihat.
 
 const db = require("../../../db/uangMuka");
 const dbPagu = require("../../../db/paguAnggaran");
@@ -30,7 +31,7 @@ function pasang(app, alat) {
   // Akun pemantau lama juga berperan bendahara, tetapi hanya boleh melihat.
   const wajibBendahara = (req, res, next) => {
     if (req.operator.peran !== "bendahara" || req.operator.pemantau) {
-      return res.status(403).json({ error: "Hanya Bendahara yang bisa mencairkan uang muka." });
+      return res.status(403).json({ error: "Hanya Bendahara yang bisa memproses pencairan atau penyelesaian uang muka." });
     }
     next();
   };
@@ -157,11 +158,35 @@ function pasang(app, alat) {
     await balas(req, res, baris.id);
   }));
 
-  app.post(`${alamat}/:id/selesai`, auth.wajibLogin, auth.wajibOperator, rute("Gagal menyelesaikan uang muka", async (req, res) => {
+  app.post(`${alamat}/:id/selesai`, auth.wajibLogin, wajibBendahara, rute("Gagal menyelesaikan uang muka", async (req, res) => {
     const baris = await ambil(req, res);
     if (!baris) return;
-    if (baris.status === "cair" && !baris.jumlah_spj) throw new GalatKwitansi("Hubungkan SPJ-nya dulu.");
-    pastikan(await db.selesaikan(baris.id, req.operator.nama), "Uang muka harus dicairkan Bendahara dulu.");
+    if (baris.status !== "cair") throw new GalatKwitansi("Uang muka harus dicairkan Bendahara dulu.");
+    if (!baris.spj?.length) throw new GalatKwitansi("Hubungkan SPJ-nya dulu sebelum menyelesaikan uang muka.");
+    if (baris.spj.some((s) => s.status_ppk !== "disetujui")) {
+      throw new GalatKwitansi("Semua SPJ yang terhubung harus disetujui PPK dulu.");
+    }
+    const selisih = Number(baris.total_spj || 0) - Number(baris.nominal || 0);
+    const catatanSelisih =
+      selisih > 0
+        ? `Kurang bayar ${rupiah(selisih)} (Bendahara membayar kekurangan ke Operator)`
+        : selisih < 0
+          ? `Lebih bayar ${rupiah(-selisih)} (Operator menyetor kelebihan ke Bendahara)`
+          : "Nihil (total SPJ sama dengan uang muka)";
+    pastikan(
+      await db.selesaikan(baris.id, req.operator.nama, catatanSelisih),
+      "Uang muka harus berstatus cair dan semua SPJ-nya disetujui PPK.",
+    );
+    await balas(req, res, baris.id);
+  }));
+
+  app.post(`${alamat}/:id/buka-kembali`, auth.wajibLogin, wajibBendahara, rute("Gagal membuka kembali uang muka", async (req, res) => {
+    const baris = await ambil(req, res);
+    if (!baris) return;
+    if (baris.status !== "selesai") throw new GalatKwitansi("Hanya uang muka berstatus selesai yang bisa dibuka kembali.");
+    const alasan = teks(req.body?.alasan, 400);
+    if (!alasan) throw new GalatKwitansi("Alasan membuka kembali uang muka wajib diisi.");
+    pastikan(await db.bukaKembali(baris.id, { alasan, oleh: req.operator.nama }), "Gagal membuka kembali uang muka.");
     await balas(req, res, baris.id);
   }));
 
@@ -170,8 +195,13 @@ function pasang(app, alat) {
     if (!baris) return;
     const jenis = teks(req.body?.jenis, 60);
     const ref_id = Number(req.body?.ref_id);
-    const ada = (await db.spjTersedia(baris.bidang)).some((s) => s.jenis === jenis && s.ref_id === ref_id);
-    if (!ada) throw new GalatKwitansi("SPJ tidak ditemukan atau sudah terhubung ke uang muka lain.");
+    const spj = (await db.spjTersedia(baris.bidang)).find((s) => s.jenis === jenis && s.ref_id === ref_id);
+    if (!spj) throw new GalatKwitansi("SPJ tidak ditemukan atau sudah terhubung ke uang muka lain.");
+    const akunUm = String(baris.kode_akun || "").trim();
+    const akunSpj = String(spj.kode_akun || "").trim();
+    if (akunUm && akunSpj && akunUm !== akunSpj) {
+      throw new GalatKwitansi(`Kode akun SPJ (${akunSpj}) berbeda dengan kode akun uang muka (${akunUm}).`);
+    }
     pastikan(
       await db.tambahSpj(baris.id, { jenis, ref_id, oleh: req.operator.nama }),
       "SPJ hanya bisa dihubungkan ke uang muka yang sudah disetujui dan belum selesai.",

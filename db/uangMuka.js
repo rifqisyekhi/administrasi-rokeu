@@ -5,8 +5,8 @@
 // Lihat db/019-uang-muka.sql. Tidak ada cadangan: galat Postgres dilempar
 // ke pemanggil.
 //
-// Alur: draft → diajukan → disetujui (PPK) → cair (Bendahara) → selesai,
-// atau diajukan → dikembalikan (PPK) → diajukan lagi. Tiap perpindahan
+// Alur: draft → diajukan → disetujui (PPK) → cair (Bendahara) → selesai (Bendahara),
+// atau diajukan → dikembalikan (PPK) → diajukan lagi, atau selesai → cair (Bendahara buka kembali).
 // hanya berlaku dari status yang benar (dicek di WHERE), jadi dua orang
 // yang menekan tombol bersamaan tidak bisa saling menimpa.
 //
@@ -68,8 +68,13 @@ async function satu(id) {
   const um = await satuBaris(`SELECT ${KOLOM} ${DARI} WHERE u.id = $1`, [id]);
   if (!um) return null;
   const spj = await semuaBaris(
-    `SELECT l.id, s.jenis, s.id AS ref_id, s.uraian, s.tanggal, s.bruto AS nilai
-       FROM uang_muka_spj l JOIN (${SQL_SPJ}) s ON s.jenis = l.jenis AND s.id = l.ref_id
+    `SELECT l.id, s.jenis, s.id AS ref_id, s.uraian, s.tanggal, s.bruto AS nilai,
+            COALESCE(p.status, 'belum') AS status_ppk, p.catatan AS catatan_ppk,
+            (SELECT string_agg(lpad(b.nomor::text, 5, '0'), ', ' ORDER BY b.nomor)
+               FROM bku b WHERE b.pengajuan_id = p.id AND NOT b.batal) AS nomor_bku
+       FROM uang_muka_spj l
+       JOIN (${SQL_SPJ}) s ON s.jenis = l.jenis AND s.id = l.ref_id
+       LEFT JOIN pengajuan_spj p ON p.jenis = s.jenis AND p.ref_id = s.id
       WHERE l.uang_muka_id = $1 ORDER BY l.id DESC`,
     [id],
   );
@@ -122,11 +127,26 @@ async function cairkan(id, oleh) {
   );
 }
 
-async function selesaikan(id, oleh) {
+async function selesaikan(id, oleh, catatan = "") {
   return satuBaris(
     `UPDATE uang_muka SET status = 'selesai', riwayat = riwayat || $2::jsonb, diubah_pada = now()
-      WHERE id = $1 AND status = 'cair' RETURNING id`,
-    [id, jejak(oleh, "pertanggungjawaban selesai")],
+      WHERE id = $1 AND status = 'cair'
+        AND EXISTS (SELECT 1 FROM uang_muka_spj l WHERE l.uang_muka_id = uang_muka.id)
+        AND NOT EXISTS (
+          SELECT 1 FROM uang_muka_spj l
+          LEFT JOIN pengajuan_spj p ON p.jenis = l.jenis AND p.ref_id = l.ref_id
+          WHERE l.uang_muka_id = uang_muka.id AND COALESCE(p.status, 'belum') <> 'disetujui'
+        )
+      RETURNING id`,
+    [id, jejak(oleh, "pertanggungjawaban selesai", catatan)],
+  );
+}
+
+async function bukaKembali(id, { alasan, oleh }) {
+  return satuBaris(
+    `UPDATE uang_muka SET status = 'cair', riwayat = riwayat || $2::jsonb, diubah_pada = now()
+      WHERE id = $1 AND status = 'selesai' RETURNING id`,
+    [id, jejak(oleh, "dibuka kembali", alasan)],
   );
 }
 
@@ -137,7 +157,7 @@ async function hapus(id) {
 // SPJ bidang ini yang belum dihubungkan ke uang muka mana pun.
 async function spjTersedia(bidang) {
   const baris = await semuaBaris(
-    `SELECT s.jenis, s.id AS ref_id, s.tanggal, s.uraian, s.bruto AS nilai FROM (${SQL_SPJ}) s
+    `SELECT s.jenis, s.id AS ref_id, s.tanggal, s.uraian, s.kode_akun, s.bruto AS nilai FROM (${SQL_SPJ}) s
       WHERE s.bidang = $1
         AND NOT EXISTS (SELECT 1 FROM uang_muka_spj l WHERE l.jenis = s.jenis AND l.ref_id = s.id)
       ORDER BY s.tanggal DESC, s.jenis, s.id DESC`,
@@ -186,6 +206,7 @@ module.exports = {
   putus,
   cairkan,
   selesaikan,
+  bukaKembali,
   hapus,
   spjTersedia,
   tambahSpj,

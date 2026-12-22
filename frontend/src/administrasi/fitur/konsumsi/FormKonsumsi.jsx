@@ -15,6 +15,7 @@ import { apiKwitansi, bukaPdf } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
 import InputTanggal from "../../bersama/InputTanggal";
 import { AkunLengkap } from "../../bersama/PilihAkun";
+import PilihUangMuka from "../uang-muka/PilihUangMuka";
 
 // =========================================================
 // FORM KONSUMSI
@@ -188,6 +189,8 @@ export default function FormKonsumsi({ operator }) {
   const [pejabat, setPejabat] = useState(null);
   const [statusTersimpan, setStatusTersimpan] = useState("");
   const [memuat, setMemuat] = useState(!baru);
+  const [uangMukaId, setUangMukaId] = useState("");
+  const [tersimpanId, setTersimpanId] = useState(null);
   const [menyimpan, setMenyimpan] = useState(false);
   const [galat, setGalat] = useState("");
   const [toast, setToast] = useState(null);
@@ -262,7 +265,18 @@ export default function FormKonsumsi({ operator }) {
   // Kembalikan form ke isian default
   const kosongkanForm = () => {
     setForm(FORM_KOSONG(bidangTetap || (baru ? "" : form.bidang)));
+    setUangMukaId("");
+    setTersimpanId(null);
     kabari("Form dikosongkan ke isian default");
+  };
+
+  const pilihUangMuka = (val, item) => {
+    setUangMukaId(val);
+    if (item?.kode_akun) {
+      const bagian = String(form.akun || AKUN_BAWAAN).split(" — ")[0].trim().split(".");
+      const awalan = bagian.length === 9 ? bagian.slice(0, 8).join(".") : "026.01.WA.2158.EBA.994.002.A";
+      setField("akun", `${awalan}.${item.kode_akun}`);
+    }
   };
 
   // Isian yang dikirim ke server (tanpa angka hasil hitung — server menghitung sendiri)
@@ -317,10 +331,29 @@ export default function FormKonsumsi({ operator }) {
     setMenyimpan(true);
     try {
       const isian = siapkanIsian();
-      if (baru) {
-        await apiKwitansi({ url: "api/kwitansi/konsumsi", method: "POST", body: { isian } });
+      let idHasil = tersimpanId || id;
+      if (baru && !tersimpanId) {
+        const res = await apiKwitansi({ url: "api/kwitansi/konsumsi", method: "POST", body: { isian } });
+        idHasil = res?.id;
+        if (idHasil) setTersimpanId(idHasil);
       } else {
-        await apiKwitansi({ url: `api/kwitansi/konsumsi/${id}`, method: "PUT", body: { isian } });
+        await apiKwitansi({ url: `api/kwitansi/konsumsi/${idHasil}`, method: "PUT", body: { isian } });
+      }
+      if (baru && uangMukaId && idHasil) {
+        try {
+          await apiKwitansi({
+            url: `api/kwitansi/uang-muka/${uangMukaId}/spj`,
+            method: "POST",
+            body: { jenis: "konsumsi", ref_id: Number(idHasil) },
+          });
+        } catch (errUm) {
+          kabari(
+            `SPJ konsumsi sudah tersimpan, tetapi gagal dihubungkan ke uang muka: ${errUm?.message || "galat server"}`,
+            "error",
+          );
+          setMenyimpan(false);
+          return;
+        }
       }
       navigate(jalur("konsumsi"));
     } catch (err) {
@@ -426,10 +459,16 @@ export default function FormKonsumsi({ operator }) {
                 </div>
 
                 <div className="space-y-4 pt-1">
+                  {/* Uang Muka (khusus SPJ baru) */}
+                  {baru && !bendahara && (
+                    <PilihUangMuka value={uangMukaId} onChange={pilihUangMuka} />
+                  )}
+
                   {/* Akun */}
                   <AkunLengkap
                     value={form.akun}
                     bawaan={AKUN_BAWAAN}
+                    disabled={Boolean(baru && uangMukaId)}
                     onChange={(v) => setField("akun", v)}
                   />
 
