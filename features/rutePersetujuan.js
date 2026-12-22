@@ -16,6 +16,7 @@
 const auth = require("./kwitansiAuth");
 const db = require("../db/persetujuan");
 const dbUm = require("../db/uangMuka");
+const dbPeriksa = require("../db/pemeriksaanPpk");
 const { JENIS } = require("./persetujuanJenis");
 
 const teks = (v, max) => String(v ?? "").trim().replace(/\s+/g, " ").slice(0, max);
@@ -78,7 +79,15 @@ function pasangRutePersetujuan(app) {
       const op = req.operator;
       const bidang = auth.lihatSemua(op) ? teks(req.query.bidang, 20) || null : op.bidang;
       const tahun = idSah(req.query.tahun);
-      const [dokumen, uangMuka] = await Promise.all([db.daftarDokumen({ bidang, tahun }), dbUm.daftar({ bidang, tahun })]);
+      let [dokumen, uangMuka] = await Promise.all([db.daftarDokumen({ bidang, tahun }), dbUm.daftar({ bidang, tahun })]);
+      // Sisa pagu dan selisih kas untuk PPK. Kalau gagal, antreannya tetap tampil.
+      if (op.peran === "ppk") {
+        try {
+          ({ dokumen, uangMuka } = await dbPeriksa.lengkapi({ dokumen, uangMuka, bidang }));
+        } catch (err) {
+          console.error("[PERSETUJUAN] Gagal memuat bahan pemeriksaan PPK:", err?.message || err);
+        }
+      }
       res.json({
         // ajuan_sendiri: PPK ini juga yang mengajukan, jadi tidak bisa menyetujui.
         dokumen: dokumen.map((d) => ({ ...d, ajuan_sendiri: db.ajuanSendiri(d, op) })),

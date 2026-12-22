@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { BookOpenCheck, CheckCircle2, ExternalLink, Loader2, RotateCcw, Search, Send, Undo2, XCircle } from "lucide-react";
 import { apiKwitansi } from "../services/sesiKwitansi";
 import { Halaman, KartuRingkas, PesanGalat, Toast } from "./bersama/Komponen";
@@ -44,8 +44,41 @@ const barisUangMuka = (u) => ({
   status: STATUS_UANG_MUKA[u.status] || u.status,
   catatan: u.catatan_ppk,
   diajukan_oleh: u.diajukan_oleh,
+  diajukan_pada: u.diajukan_pada,
   ajuan_sendiri: u.ajuan_sendiri,
+  anggaran: u.anggaran,
 });
+
+const selisihKas = (um) => {
+  const n = Number(um.total_spj) - Number(um.nominal);
+  return n > 0 ? `kurang bayar ${rupiah(n)}` : n < 0 ? `lebih bayar ${rupiah(-n)}` : "nihil";
+};
+
+// Yang perlu dilihat PPK sebelum memutuskan (db/pemeriksaanPpk.js).
+function BahanPeriksa({ d }) {
+  const { anggaran: a, uang_muka: um } = d;
+  if (d.status !== "diajukan" || !a) return null;
+  return (
+    <div className="mt-1 text-xs text-slate-500 space-y-0.5">
+      {!d.isUangMuka &&
+        (um ? (
+          <p>
+            <Link to={jalur("uang-muka", um.id)} className="font-semibold text-brand hover:underline">Uang Muka #{um.id}</Link>{" "}
+            {rupiah(um.nominal)}, total {um.jumlah_spj} SPJ {rupiah(um.total_spj)}: <span className="font-bold text-navy">{selisihKas(um)}</span>
+          </p>
+        ) : (
+          <p>Tidak dihubungkan ke uang muka.</p>
+        ))}
+      {!a.pagu ? (
+        <p>Pagu akun {a.kode_akun} belum diisi.</p>
+      ) : a.sisa < 0 ? (
+        <p className="font-bold text-rose-700">Melebihi pagu akun {a.kode_akun} sebesar {rupiah(-a.sisa)}.</p>
+      ) : (
+        <p>Sisa pagu akun {a.kode_akun} setelah ini: <span className="font-bold text-emerald-700">{rupiah(a.sisa)}</span></p>
+      )}
+    </div>
+  );
+}
 
 export default function Persetujuan({ operator }) {
   const ppk = operator.peran === "ppk";
@@ -66,6 +99,14 @@ export default function Persetujuan({ operator }) {
         ["bku", "Buku BKU"],
         ["disetujui", "Sudah disetujui"],
       ]
+    : ppk
+    ? [
+        ["uang-muka", "Uang Muka"],
+        ["spj", "SPJ"],
+        ["disetujui", "Disetujui"],
+        ["dikembalikan", "Dikembalikan"],
+        ["bku", "Buku BKU"],
+      ]
     : [
         ["diajukan", "Menunggu persetujuan"],
         ["disetujui", "Disetujui"],
@@ -74,8 +115,11 @@ export default function Persetujuan({ operator }) {
       ];
 
   const tahunIni = Number(hariIni().slice(0, 4));
-  const [tab, setTab] = useState(TAB[0][0]);
-  const [tahun, setTahun] = useState(String(tahunIni));
+  // Dashboard PPK membuka langsung tab yang dituju (?tab=spj).
+  const [param] = useSearchParams();
+  const [tab, setTab] = useState(() => TAB.find(([k]) => k === param.get("tab"))?.[0] || TAB[0][0]);
+  // PPK mulai dari semua tahun supaya antrean akhir tahun tidak terlewat.
+  const [tahun, setTahun] = useState(ppk ? "" : String(tahunIni));
   const [bidang, setBidang] = useState("");
   const [cari, setCari] = useState("");
   const [data, setData] = useState(null);
@@ -116,10 +160,19 @@ export default function Persetujuan({ operator }) {
 
   const semua = useMemo(() => data || [], [data]);
   const hitung = (s) => semua.filter((d) => d.status === s).length;
+  const antrean = {
+    "uang-muka": semua.filter((d) => d.status === "diajukan" && d.isUangMuka).length,
+    spj: semua.filter((d) => d.status === "diajukan" && !d.isUangMuka).length,
+  };
 
   const tersaring = useMemo(() => {
     const c = cari.trim().toLowerCase();
-    const cocokTab = (d) => (tab === "perlu" ? d.status === "belum" || d.status === "dikembalikan" : d.status === tab);
+    const cocokTab = (d) =>
+      tab === "perlu"
+        ? d.status === "belum" || d.status === "dikembalikan"
+        : tab === "uang-muka" || tab === "spj"
+          ? d.status === "diajukan" && Boolean(d.isUangMuka) === (tab === "uang-muka")
+          : d.status === tab;
     return semua.filter(
       (d) => cocokTab(d) && (!c || [d.uraian, d.label, d.bidang, d.nomor_bku, d.diajukan_oleh].join(" ").toLowerCase().includes(c)),
     );
@@ -151,13 +204,14 @@ export default function Persetujuan({ operator }) {
     }
   };
   const setujui = (d) => {
+    const lebihPagu = d.anggaran?.pagu > 0 && d.anggaran.sisa < 0 ? `Perhatian: melebihi pagu akun ${d.anggaran.kode_akun} sebesar ${rupiah(-d.anggaran.sisa)}. ` : "";
     if (d.isUangMuka) {
-      if (window.confirm(`Setujui Uang Muka "${d.uraian}" sebesar ${rupiah(d.nilai)}?`)) {
+      if (window.confirm(`${lebihPagu}Setujui Uang Muka "${d.uraian}" sebesar ${rupiah(d.nilai)}?`)) {
         jalankan(d, "setujui", {}, "Uang muka disetujui");
       }
       return;
     }
-    if (window.confirm(`Setujui ${d.label} "${d.uraian}" sebesar ${rupiah(d.nilai)}? Nomor BKU akan terbit dan tidak bisa dipakai ulang.`)) {
+    if (window.confirm(`${lebihPagu}Setujui ${d.label} "${d.uraian}" sebesar ${rupiah(d.nilai)}? Nomor BKU akan terbit dan tidak bisa dipakai ulang.`)) {
       jalankan(d, "setujui", {}, (h) => `Disetujui. Nomor BKU ${h.nomor.join(", ")}`);
     }
   };
@@ -276,6 +330,7 @@ export default function Persetujuan({ operator }) {
                   }`}
                 >
                   {label}
+                  {antrean[kode] > 0 && ` (${antrean[kode]})`}
                 </button>
               ))}
             </div>
@@ -293,7 +348,7 @@ export default function Persetujuan({ operator }) {
                     ))}
                   </select>
                 )}
-                <select aria-label="Tahun" className={kelasSaring} value={tahun} onChange={(e) => setTahun(e.target.value)}>
+                <select aria-label="Tahun" className={kelasSaring} value={tab === "bku" ? tahun || tahunIni : tahun} onChange={(e) => setTahun(e.target.value)}>
                   {[tahunIni + 1, tahunIni, tahunIni - 1].map((t) => (
                     <option key={t} value={t}>{t}</option>
                   ))}
@@ -312,7 +367,7 @@ export default function Persetujuan({ operator }) {
             <BukuBku baris={bku || []} cari={cari} semuaBidang={semuaBidang} />
           ) : !tersaring.length ? (
             <p className="py-16 px-4 text-center text-sm font-semibold text-slate-400">
-              {cari ? "Tidak ada yang cocok dengan pencarian." : tab === "diajukan" && ppk ? "Tidak ada pengajuan yang menunggu." : "Belum ada dokumen di sini."}
+              {cari ? "Tidak ada yang cocok dengan pencarian." : tab in antrean ? "Tidak ada pengajuan yang menunggu." : "Belum ada dokumen di sini."}
             </p>
           ) : (
             <>
@@ -328,6 +383,7 @@ export default function Persetujuan({ operator }) {
                           {semuaBidang && `, ${d.bidang}`}
                         </p>
                         {catatan(d)}{ajuanSendiri(d)}
+                        <BahanPeriksa d={d} />
                         {d.belumSiap && op && <p className="text-xs text-amber-700 mt-1">{d.belumSiap}</p>}
                       </div>
                       {lencana(d)}
@@ -362,6 +418,7 @@ export default function Persetujuan({ operator }) {
                       <td className="col-nama py-3 px-3" title={d.uraian}>
                         <span className="line-clamp-2 font-semibold">{d.uraian}</span>
                         {catatan(d)}{ajuanSendiri(d)}
+                        <BahanPeriksa d={d} />
                         {d.status === "diajukan" && (
                           <p className="text-xs text-slate-500 mt-0.5">
                             Diajukan {d.diajukan_oleh} · {tglWaktu(d.diajukan_pada)}

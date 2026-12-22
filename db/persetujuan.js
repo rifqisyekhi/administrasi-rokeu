@@ -249,6 +249,15 @@ async function batalkanPersetujuan(id, alasan, op) {
   return dalamTransaksi(async (k) => {
     const p = await pengajuanTerkunci(k, id);
     if (p.status !== "disetujui") throw new GalatPersetujuan("Pengajuan ini belum disetujui.", 409);
+    // Selisih kasnya sudah dibereskan menurut nilai SPJ ini.
+    const { rows: um } = await k.query(
+      `SELECT u.id FROM uang_muka_spj l JOIN uang_muka u ON u.id = l.uang_muka_id
+        WHERE l.jenis = $1 AND l.ref_id = $2 AND u.status = 'selesai'`,
+      [p.jenis, p.ref_id],
+    );
+    if (um[0]) {
+      throw new GalatPersetujuan(`SPJ ini bagian dari Uang Muka #${um[0].id} yang sudah selesai, jadi persetujuannya tidak bisa dibatalkan.`, 409);
+    }
     const j = JENIS[p.jenis];
     const { rows: dibatalkan } = await k.query(
       `UPDATE bku SET batal = true, alasan_batal = $2, dibatalkan_oleh = $3, dibatalkan_pada = now()
