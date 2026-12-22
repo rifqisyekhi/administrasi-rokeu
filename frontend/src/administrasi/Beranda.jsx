@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, ChevronDown, ClipboardCheck, FolderOpen, Loader2, Plus } from "lucide-react";
+import { ArrowRight, ClipboardCheck, Loader2 } from "lucide-react";
 import { apiKwitansi } from "../services/sesiKwitansi";
-import { menuSpj, menuUntuk } from "./menu";
+import { menuUntuk } from "./menu";
 import { jalur } from "./jalur";
 import StatistikPerdin from "../StatistikPerdin";
 import PanelAnggaran from "./PanelAnggaran";
 import { tgl } from "./bersama/alat";
 import BerandaBendahara from "./BerandaBendahara";
+import BerandaOperator from "./BerandaOperator";
 
 // =========================================================
 // DASHBOARD (HALAMAN AWAL /administrasi)
@@ -42,6 +43,7 @@ function sapaan() {
 // tetap memakai Dashboard umum seperti sebelumnya.
 export default function Beranda({ operator }) {
   if (operator.peran === "bendahara" && !operator.pemantau) return <BerandaBendahara operator={operator} />;
+  if (operator.peran === "operator") return <BerandaOperator operator={operator} />;
   return <BerandaUmum operator={operator} />;
 }
 
@@ -73,11 +75,6 @@ function KartuFitur({ m }) {
 }
 
 function BerandaUmum({ operator }) {
-  // Sama dengan sidebar: kartu SPJ admin dilipat di bawah "Data SPJ".
-  const fitur = menuUntuk(operator);
-  const fiturSpj = operator.peran === "admin" ? fitur.filter(menuSpj) : [];
-  const fiturUtama = fitur.filter((m) => !fiturSpj.includes(m));
-  const [spjBuka, setSpjBuka] = useState(false);
   const bendahara = ["bendahara", "ppk"].includes(operator.peran);
   const semuaBidang = bendahara || operator.peran === "admin";
   const tahun = hariIni().slice(0, 4);
@@ -122,33 +119,27 @@ function BerandaUmum({ operator }) {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 space-y-6">
-        {/* Sambutan */}
-        <section className="rounded-3xl bg-gradient-to-br from-navy via-nav-hover to-brand text-white p-6 sm:p-8 relative overflow-hidden">
-          <div className="absolute -top-16 -right-16 w-56 h-56 rounded-full bg-white/10 blur-2xl pointer-events-none" />
-          <p className="text-sm text-white/80 font-semibold">{sapaan()},</p>
-          <h2 className="text-2xl sm:text-3xl font-black tracking-tight mt-1">{namaDepan || "Pegawai"} 👋</h2>
-          <p className="text-sm text-white/80 mt-2 max-w-xl">
-            {bendahara
-              ? "Pantau SPJ seluruh bidang: perjalanan dinas dan pengeluaran lain, lengkap dengan PDF-nya."
-              : "Susun SPBY, kwitansi, dan SPJ bidang Anda dari satu tempat, langsung jadi PDF."}
-          </p>
-          {operator.peran === "ppk" && (
-            <Link
-              to={jalur("persetujuan")}
-              className="mt-5 inline-flex items-center gap-2 bg-white text-navy hover:bg-paper px-4 py-2.5 rounded-xl font-bold text-sm shadow-md transition-all active:scale-95"
-            >
-              <ClipboardCheck className="w-4 h-4" /> Buka antrean persetujuan
-            </Link>
-          )}
-          {operator.peran === "operator" && (
-            <Link
-              to={jalur("surat-tugas", "baru")}
-              className="mt-5 inline-flex items-center gap-2 bg-white text-navy hover:bg-paper px-4 py-2.5 rounded-xl font-bold text-sm shadow-md transition-all active:scale-95"
-            >
-              <Plus className="w-4 h-4" /> Surat tugas baru
-            </Link>
-          )}
-        </section>
+        {/* Sambutan (tidak ditampilkan di dashboard admin) */}
+        {operator.peran !== "admin" && (
+          <section className="rounded-3xl bg-gradient-to-br from-navy via-nav-hover to-brand text-white p-6 sm:p-8 relative overflow-hidden">
+            <div className="absolute -top-16 -right-16 w-56 h-56 rounded-full bg-white/10 blur-2xl pointer-events-none" />
+            <p className="text-sm text-white/80 font-semibold">{sapaan()},</p>
+            <h2 className="text-2xl sm:text-3xl font-black tracking-tight mt-1">{namaDepan || "Pegawai"} 👋</h2>
+            <p className="text-sm text-white/80 mt-2 max-w-xl">
+              {bendahara
+                ? "Pantau SPJ seluruh bidang: perjalanan dinas dan pengeluaran lain, lengkap dengan PDF-nya."
+                : "Susun SPBY, kwitansi, dan SPJ bidang Anda dari satu tempat, langsung jadi PDF."}
+            </p>
+            {operator.peran === "ppk" && (
+              <Link
+                to={jalur("persetujuan")}
+                className="mt-5 inline-flex items-center gap-2 bg-white text-navy hover:bg-paper px-4 py-2.5 rounded-xl font-bold text-sm shadow-md transition-all active:scale-95"
+              >
+                <ClipboardCheck className="w-4 h-4" /> Buka antrean persetujuan
+              </Link>
+            )}
+          </section>
+        )}
 
         {/* Pagu & realisasi anggaran (sementara data contoh) */}
         <PanelAnggaran operator={operator} />
@@ -185,44 +176,26 @@ function BerandaUmum({ operator }) {
           )}
         </section>
 
-        {/* Grafik monitoring */}
-        {daftar && (
+        {/* Grafik monitoring (tidak ditampilkan di dashboard admin) */}
+        {operator.peran !== "admin" && daftar && (
           <section>
             <h3 className="text-sm font-extrabold mb-3">Grafik monitoring {tahun}</h3>
             <StatistikPerdin daftar={daftar} tahun={tahun} tampilBidang={semuaBidang} />
           </section>
         )}
 
-        <div className="grid lg:grid-cols-[1fr_380px] gap-6">
-          {/* Kartu fitur */}
-          <section>
-            <h3 className="text-sm font-extrabold mb-3">Fitur</h3>
-            <div className="grid sm:grid-cols-2 gap-3 sm:gap-4">
-              {fiturUtama.map((m) => (
-                <KartuFitur key={m.slug} m={m} />
-              ))}
-              {fiturSpj.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setSpjBuka(!spjBuka)}
-                  aria-expanded={spjBuka}
-                  className="bg-white !rounded-2xl border border-mist shadow-2xs p-4 flex items-start gap-3 text-left hover:border-brand/40 hover:shadow-md transition-all cursor-pointer"
-                >
-                  <span className="w-11 h-11 rounded-xl bg-brand/10 text-brand flex items-center justify-center shrink-0">
-                    <FolderOpen className="w-5 h-5" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-extrabold">Data SPJ</span>
-                      <ChevronDown className={`w-4 h-4 text-slate-500 shrink-0 transition-transform ${spjBuka ? "rotate-180" : ""}`} />
-                    </span>
-                    <span className="block text-xs text-slate-500 mt-1">{fiturSpj.length} jenis SPJ semua bidang, untuk dilihat atau dibetulkan.</span>
-                  </span>
-                </button>
-              )}
-              {spjBuka && fiturSpj.map((m) => <KartuFitur key={m.slug} m={m} />)}
-            </div>
-          </section>
+        <div className={`grid gap-6 ${operator.peran === "admin" ? "grid-cols-[minmax(0,1fr)]" : "lg:grid-cols-[1fr_380px]"}`}>
+          {/* Kartu fitur (tidak ditampilkan di dashboard admin) */}
+          {operator.peran !== "admin" && (
+            <section>
+              <h3 className="text-sm font-extrabold mb-3">Fitur</h3>
+              <div className="grid sm:grid-cols-2 gap-3 sm:gap-4">
+                {menuUntuk(operator).map((m) => (
+                  <KartuFitur key={m.slug} m={m} />
+                ))}
+              </div>
+            </section>
+          )}
 
           {/* Perjalanan terbaru */}
           <section>
