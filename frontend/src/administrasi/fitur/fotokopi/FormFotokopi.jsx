@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -10,13 +10,13 @@ import {
   CheckCircle2,
   AlertCircle,
   Loader2,
-  ChevronDown,
 } from "lucide-react";
 import { apiTU } from "../../../services/ApiTU";
 import { apiKwitansi, bukaPdf } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
 import { TtdOperator } from "../../bersama/Komponen";
 import InputTanggal from "../../bersama/InputTanggal";
+import { AkunLengkap } from "../../bersama/PilihAkun";
 
 // =========================================================
 // FORM JASA SEWA MESIN FOTOKOPI
@@ -38,27 +38,7 @@ const DAFTAR_BIDANG = [
   { kode: "PA", label: "PA — Bidang Perencanaan & Anggaran" },
 ];
 
-// Awalan dan 5 segmen kode anggaran (sesuai DIPA/POK Biro Keuangan & BMN).
-const AWALAN_AKUN = "026.01.WA.2158";
-const SEGMEN_AKUN = [
-  { kunci: "kro", pilihan: ["EBD", "EBA", "EBC"], bawaan: "EBD", petunjuk: "EBD / EBA / EBC" },
-  { kunci: "komponen", pilihan: ["955", "954", "994", "944"], bawaan: "955", petunjuk: "955 / 954 / 994 / 944" },
-  { kunci: "subkomponen", pilihan: ["051", "022", "002"], bawaan: "051", petunjuk: "051 / 022 / 002" },
-  { kunci: "sumber", pilihan: ["E", "A", "ZA", "ZB"], bawaan: "E", petunjuk: "E / A / ZA / ZB" },
-  {
-    kunci: "akun",
-    pilihan: ["522141", "521119", "521211", "521219"],
-    bawaan: "522141",
-    petunjuk: "522141 / 521119 / 521219",
-  },
-];
-const AKUN_BAWAAN = `${AWALAN_AKUN}.${SEGMEN_AKUN.map((s) => s.bawaan).join(".")}`;
-
-function pecahKodeAkun(raw) {
-  const kode = String(raw || AKUN_BAWAAN).split(" — ")[0].trim();
-  const bagian = kode.split(".");
-  return SEGMEN_AKUN.map((s, idx) => bagian[4 + idx] || s.bawaan);
-}
+const AKUN_BAWAAN = "026.01.WA.2158.EBD.955.051.E.522141";
 
 const DAFTAR_PROVINSI = [
   "D.K.I. Jakarta",
@@ -157,114 +137,6 @@ const isianKeForm = (isian = {}, bidang = "") => {
 
 const kelasInput =
   "w-full px-3.5 py-2.5 rounded-xl bg-white border border-mist focus:border-brand focus:ring-4 focus:ring-brand/10 outline-none text-sm font-medium transition-all disabled:bg-slate-50 disabled:text-slate-500";
-
-function InputSegmenAkun({ value, onChange, pilihan = [], petunjuk, disabled = false }) {
-  const [terbuka, setTerbuka] = useState(false);
-  const wadahRef = useRef(null);
-
-  useEffect(() => {
-    const tutupLuar = (e) => {
-      if (wadahRef.current && !wadahRef.current.contains(e.target)) setTerbuka(false);
-    };
-    document.addEventListener("mousedown", tutupLuar);
-    return () => document.removeEventListener("mousedown", tutupLuar);
-  }, []);
-
-  return (
-    <div ref={wadahRef} className="min-w-0">
-      <div className="relative">
-        <input
-          className={kelasInput + " pr-7 font-mono text-sm font-semibold"}
-          value={value}
-          disabled={disabled}
-          onFocus={() => setTerbuka(true)}
-          onChange={(e) => onChange(e.target.value.trim().toUpperCase())}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setTerbuka(false);
-          }}
-        />
-        <button
-          type="button"
-          tabIndex={-1}
-          disabled={disabled}
-          onClick={() => setTerbuka((v) => !v)}
-          className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-navy cursor-pointer disabled:cursor-not-allowed"
-        >
-          <ChevronDown className={`w-3.5 h-3.5 transition-transform ${terbuka ? "rotate-180" : ""}`} />
-        </button>
-
-        {terbuka && !disabled && pilihan.length > 0 && (
-          <ul className="absolute left-0 right-0 z-40 mt-1 max-h-48 overflow-y-auto rounded-xl bg-white border border-mist shadow-lg py-1 divide-y divide-mist/40">
-            {pilihan.map((opsi) => (
-              <li key={opsi}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onChange(opsi);
-                    setTerbuka(false);
-                  }}
-                  className={`w-full text-left px-3 py-1.5 text-xs font-mono font-bold transition-colors cursor-pointer ${
-                    value === opsi ? "bg-brand/10 text-brand" : "bg-white hover:bg-paper text-navy"
-                  }`}
-                >
-                  {opsi}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      <p className="text-[11px] text-slate-400 mt-1 text-center truncate">{petunjuk}</p>
-    </div>
-  );
-}
-
-function InputAkunAnggaran({ value, onChange, disabled = false }) {
-  const segmen = useMemo(() => pecahKodeAkun(value), [value]);
-  const kodeLengkap = `${AWALAN_AKUN}.${segmen.join(".")}`;
-
-  const ubahSegmen = (idx, nilaiBaru) => {
-    const salinan = [...segmen];
-    salinan[idx] = nilaiBaru || SEGMEN_AKUN[idx].bawaan;
-    onChange(`${AWALAN_AKUN}.${salinan.join(".")}`);
-  };
-
-  return (
-    <div className="rounded-2xl border border-mist bg-white p-4 space-y-3">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <div>
-          <label className="block text-xs font-bold text-slate-700">Akun</label>
-          <p className="text-[11px] text-slate-400 mt-0.5">
-            Pilih dari daftar atau ketik langsung sesuai kode anggaran
-          </p>
-        </div>
-        <span className="inline-flex items-center px-3 py-1 rounded-xl bg-slate-50 border border-mist text-xs font-mono font-bold text-slate-600 shrink-0 self-start sm:self-auto">
-          Awalan: {AWALAN_AKUN}
-        </span>
-      </div>
-
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-        {SEGMEN_AKUN.map((s, idx) => (
-          <InputSegmenAkun
-            key={s.kunci}
-            value={segmen[idx]}
-            pilihan={s.pilihan}
-            petunjuk={s.petunjuk}
-            disabled={disabled}
-            onChange={(v) => ubahSegmen(idx, v)}
-          />
-        ))}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 pt-1">
-        <span className="text-xs font-medium text-slate-500">Kode lengkap:</span>
-        <span className="px-2.5 py-1 rounded-lg bg-slate-50 border border-mist font-mono text-xs font-bold text-navy">
-          {kodeLengkap}
-        </span>
-      </div>
-    </div>
-  );
-}
 
 export default function FormFotokopi({ operator }) {
   const { id } = useParams();
@@ -563,8 +435,9 @@ export default function FormFotokopi({ operator }) {
                   </div>
 
                   {/* Akun */}
-                  <InputAkunAnggaran
+                  <AkunLengkap
                     value={form.akun}
+                    bawaan={AKUN_BAWAAN}
                     disabled={terkunci}
                     onChange={(v) => setField("akun", v)}
                   />

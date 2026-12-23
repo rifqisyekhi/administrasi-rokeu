@@ -8,6 +8,7 @@ import { jalur } from "../../jalur";
 import { angka, hariIni, kelasInput, kelasSaring, rupiah, tgl } from "../../bersama/alat";
 import { AksiBaris, Halaman, InputRupiah, KartuRingkas, KartuSimpan, Medan, PesanGalat, Toast, TtdOperator } from "../../bersama/Komponen";
 import InputTanggal from "../../bersama/InputTanggal";
+import { AkunKegiatan } from "../../bersama/PilihAkun";
 
 const ALAMAT = "api/kwitansi/honor-narasumber";
 const PENERIMA_KOSONG = { nama: "", nip: "", golongan: "", peran: "Narasumber", satuan: "OJ", jumlah_jam: 1, tarif: "", persen_pph: 0 };
@@ -215,12 +216,14 @@ function Form({ operator }) {
             <Medan label="Dalam rangka / Nama Kegiatan" className="sm:col-span-2">
               <textarea rows={2} className={kelasInput} value={form.dalam_rangka} onChange={(e) => setForm((f) => ({ ...f, dalam_rangka: e.target.value }))} />
             </Medan>
-            <Medan label="Kegiatan, Output, MAK">
-              <input className={kelasInput} value={form.kegiatan} onChange={(e) => setForm((f) => ({ ...f, kegiatan: e.target.value }))} />
-            </Medan>
-            <Medan label="Kode Akun">
-              <input className={kelasInput} value={form.kode_akun} onChange={(e) => setForm((f) => ({ ...f, kode_akun: e.target.value }))} />
-            </Medan>
+            <AkunKegiatan
+              className="sm:col-span-2"
+              kegiatan={form.kegiatan}
+              kode={form.kode_akun}
+              disabled={hanyaLihat}
+              ubahKegiatan={(v) => setForm((f) => ({ ...f, kegiatan: v }))}
+              ubahKode={(v) => setForm((f) => ({ ...f, kode_akun: v }))}
+            />
             <Medan label="Nomor SPBY" petunjuk="Boleh dikosongkan">
               <input className={kelasInput} value={form.nomor_spby} onChange={(e) => setForm((f) => ({ ...f, nomor_spby: e.target.value }))} />
             </Medan>

@@ -501,12 +501,12 @@ export default function KwitansiPerdin({ operator }) {
               </p>
 
               <div className="grid sm:grid-cols-2 gap-4">
-                <Medan label="Akun" className="sm:col-span-2">
+                <Medan label="Kode akun" petunjuk={form.akun && `Dicetak di kwitansi: ${form.akun}`} className="sm:col-span-2">
                   <select className={kelasInput} value={form.akun} disabled={kunciST} onChange={(e) => ubah("akun", e.target.value)}>
                     <option value="">— Pilih akun —</option>
                     {akunTersedia.map((a) => (
                       <option key={a.kode} value={a.kode}>
-                        {a.kode} — {a.uraian}
+                        {a.kode.split(".").pop()} — {a.uraian}
                       </option>
                     ))}
                   </select>

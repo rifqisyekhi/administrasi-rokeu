@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
-import { CheckCircle2, Link2, Loader2, Plus, Send, Trash2, Unlink, Wallet, XCircle } from "lucide-react";
+import { CheckCircle2, Link2, Loader2, Plus, RotateCcw, Send, Trash2, Unlink, Wallet, XCircle } from "lucide-react";
 import { apiKwitansi } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
 import { angka, hariIni, kelasInput, kelasSaring, rupiah, tgl } from "../../bersama/alat";
@@ -10,6 +10,12 @@ import { Halaman, InputRupiah, KartuRingkas, Medan, PesanGalat, Toast } from "..
 import InputTanggal from "../../bersama/InputTanggal";
 
 const ALAMAT = "api/kwitansi/uang-muka";
+const STATUS_PPK = {
+  belum: ["Belum diajukan", "bg-slate-100 text-slate-600"],
+  diajukan: ["Menunggu PPK", "bg-amber-50 text-amber-700 border border-amber-200"],
+  disetujui: ["Disetujui PPK", "bg-emerald-50 text-emerald-700 border border-emerald-200"],
+  dikembalikan: ["Dikembalikan PPK", "bg-rose-50 text-rose-700 border border-rose-200"],
+};
 const LABEL_STATUS = {
   draft: ["Draf", "bg-slate-100 text-slate-700"],
   diajukan: ["Menunggu PPK", "bg-amber-50 text-amber-700 border border-amber-200"],
@@ -18,6 +24,23 @@ const LABEL_STATUS = {
   dikembalikan: ["Dikembalikan", "bg-rose-50 text-rose-700 border border-rose-200"],
   selesai: ["Selesai", "bg-slate-100 text-slate-600 border border-mist"],
 };
+
+function infoMenunggu(d) {
+  if (!d) return "";
+  if (d.status === "draft") return "Menunggu Operator mengajukan ke PPK";
+  if (d.status === "dikembalikan") return "Menunggu Operator merevisi dan mengajukan ulang";
+  if (d.status === "diajukan") return "Sedang menunggu pemeriksaan PPK";
+  if (d.status === "disetujui") return "Sedang menunggu pencairan oleh Bendahara";
+  if (d.status === "cair") {
+    if (!d.jumlah_spj) return "Siap dipakai — menunggu Operator menghubungkan SPJ";
+    const belumSetuju = d.spj?.some((s) => s.status_ppk !== "disetujui");
+    return belumSetuju
+      ? "Sedang menunggu PPK menyetujui seluruh SPJ terhubung"
+      : "Sedang menunggu Bendahara menyelesaikan pertanggungjawaban";
+  }
+  if (d.status === "selesai") return "Selesai — seluruh pertanggungjawaban beres";
+  return "";
+}
 
 export default function UangMuka(sesi) {
   return (
@@ -43,7 +66,15 @@ function Daftar({ operator }) {
     };
   }, [tahun]);
 
-  const semua = daftar || [];
+  const semua = useMemo(
+    () =>
+      (daftar || []).slice().sort((a, b) => {
+        const aCair = a.status === "cair" ? 0 : 1;
+        const bCair = b.status === "cair" ? 0 : 1;
+        return aCair - bCair;
+      }),
+    [daftar],
+  );
   const totalNominal = semua.reduce((a, d) => a + Number(d.nominal || 0), 0);
   const totalSpj = semua.reduce((a, d) => a + Number(d.total_spj || 0), 0);
 
@@ -103,16 +134,39 @@ function Daftar({ operator }) {
                 <tbody className="divide-y divide-mist/60">
                   {semua.map((d) => {
                     const [lbl, cls] = LABEL_STATUS[d.status] || LABEL_STATUS.draft;
+                    const siapDipakai = d.status === "cair" && Number(d.jumlah_spj || 0) === 0;
+                    const selisih = Number(d.total_spj || 0) - Number(d.nominal || 0);
                     return (
-                      <tr key={d.id} className="hover:bg-paper/40">
+                      <tr key={d.id} className={siapDipakai ? "bg-emerald-50/40 hover:bg-emerald-50/70" : "hover:bg-paper/40"}>
                         <td className="py-3 px-4 whitespace-nowrap">{tgl(d.tanggal)}</td>
                         <td className="py-3 px-4 font-bold">{d.bidang}</td>
                         <td className="py-3 px-4 min-w-48 col-nama font-semibold">{d.keperluan}</td>
                         <td className="py-3 px-4 font-mono text-xs">{d.kode_akun}</td>
                         <td className="py-3 px-4 whitespace-nowrap text-right font-bold tabular-nums">{rupiah(d.nominal)}</td>
                         <td className="py-3 px-4 whitespace-nowrap text-right tabular-nums">
-                          <span className="font-bold">{rupiah(d.total_spj)}</span>
-                          <span className="block text-[11px] text-slate-400">{d.jumlah_spj} SPJ</span>
+                          {siapDipakai ? (
+                            <span className="inline-block px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              Siap dipakai
+                            </span>
+                          ) : (
+                            <>
+                              <span className="font-bold">{rupiah(d.total_spj)}</span>
+                              <span className="block text-[11px] text-slate-400">{d.jumlah_spj} SPJ</span>
+                              {Number(d.jumlah_spj || 0) > 0 && (
+                                <span
+                                  className={`block text-[11px] font-bold ${
+                                    selisih > 0 ? "text-amber-700" : selisih < 0 ? "text-emerald-700" : "text-slate-500"
+                                  }`}
+                                >
+                                  {selisih > 0
+                                    ? `Kurang bayar ${rupiah(selisih)}`
+                                    : selisih < 0
+                                      ? `Sisa ${rupiah(-selisih)}`
+                                      : "Nihil (pas)"}
+                                </span>
+                              )}
+                            </>
+                          )}
                         </td>
                         <td className="py-3 px-4">
                           <span className={`inline-block px-2.5 py-1 rounded-lg text-[11px] font-bold ${cls}`}>{lbl}</span>
@@ -157,6 +211,8 @@ function FormDetail({ operator }) {
   const [galat, setGalat] = useState("");
   const [proses, setProses] = useState("");
   const [toast, setToast] = useState(null);
+  const [modalBuka, setModalBuka] = useState(false);
+  const [alasanBuka, setAlasanBuka] = useState("");
 
   const kabari = (text, type = "success") => {
     setToast({ text, type });
@@ -254,8 +310,26 @@ function FormDetail({ operator }) {
         ? `Lebih bayar ${rupiah(-selisihSpj)} (Operator menyetor)`
         : "Nihil";
 
+  const [statusLabel, statusKelas] = detail ? LABEL_STATUS[detail.status] || LABEL_STATUS.draft : ["", ""];
+  const teksMenunggu = infoMenunggu(detail);
+
   return (
-    <Halaman judul={baru ? "Ajukan Uang Muka" : `Uang Muka #${id}`} keterangan="Cek sisa pagu dan pertanggungjawaban SPJ" kembali={jalur("uang-muka")}>
+    <Halaman
+      judul={baru ? "Ajukan Uang Muka" : `Uang Muka #${id}`}
+      keterangan={baru ? "Cek sisa pagu dan pertanggungjawaban SPJ" : teksMenunggu || "Cek sisa pagu dan pertanggungjawaban SPJ"}
+      kembali={jalur("uang-muka")}
+    >
+      {!baru && detail && (
+        <div className="mb-5 bg-white rounded-2xl border border-mist shadow-2xs px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+            <span className={`inline-block px-2.5 py-1 rounded-lg text-xs font-bold whitespace-nowrap ${statusKelas}`}>
+              {statusLabel}
+            </span>
+            <span className="text-xs sm:text-sm font-semibold text-navy">{teksMenunggu}</span>
+          </div>
+          <span className="text-xs font-bold text-slate-500">Bidang {detail.bidang}</span>
+        </div>
+      )}
       <PesanGalat className="mb-6">{galat}</PesanGalat>
       {detail?.status === "dikembalikan" && detail.catatan_ppk && (
         <p className="mb-6 text-sm font-semibold text-rose-700">Catatan PPK: {detail.catatan_ppk}</p>
@@ -340,31 +414,65 @@ function FormDetail({ operator }) {
 
               {detail.spj?.length ? (
                 <ul className="divide-y divide-mist/60 border border-mist rounded-2xl overflow-hidden">
-                  {detail.spj.map((s) => (
-                    <li key={s.id} className="p-3.5 flex items-center justify-between gap-3 text-xs">
-                      <div className="min-w-0">
-                        <p className="font-bold text-navy truncate">{s.uraian}</p>
-                        <p className="text-slate-400 font-semibold">{s.label_jenis} • {tgl(s.tanggal)}</p>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-black tabular-nums">{rupiah(s.nilai)}</span>
-                        {operator.peran === "operator" && ["disetujui", "cair"].includes(detail.status) && (
-                          <button
-                            type="button"
-                            onClick={() => lepasSpj(s.id)}
-                            title="Lepas tautan"
-                            className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
-                          >
-                            <Unlink className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </li>
-                  ))}
+                  {detail.spj.map((s) => {
+                    const [ppkLabel, ppkKelas] = STATUS_PPK[s.status_ppk || "belum"] || STATUS_PPK.belum;
+                    return (
+                      <li key={s.id} className="p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-bold text-navy truncate">{s.uraian}</p>
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg whitespace-nowrap ${ppkKelas}`}>
+                              {ppkLabel}
+                              {s.nomor_bku ? ` • BKU ${s.nomor_bku}` : ""}
+                            </span>
+                          </div>
+                          <p className="text-slate-400 font-semibold mt-0.5">
+                            {s.label_jenis} • {tgl(s.tanggal)}
+                          </p>
+                          {s.status_ppk === "dikembalikan" && s.catatan_ppk && (
+                            <p className="text-rose-600 font-semibold mt-1">Catatan PPK: {s.catatan_ppk}</p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-black tabular-nums">{rupiah(s.nilai)}</span>
+                          {operator.peran === "operator" && ["disetujui", "cair"].includes(detail.status) && (
+                            <button
+                              type="button"
+                              onClick={() => lepasSpj(s.id)}
+                              title="Lepas tautan"
+                              className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
+                            >
+                              <Unlink className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               ) : (
                 <p className="text-xs text-slate-400">Belum ada SPJ yang dihubungkan ke uang muka ini.</p>
               )}
+            </section>
+          )}
+
+          {!baru && detail?.riwayat?.length > 0 && (
+            <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6 space-y-3">
+              <h2 className="text-sm font-extrabold">Riwayat</h2>
+              <ul className="divide-y divide-mist/60 border border-mist rounded-2xl overflow-hidden text-xs">
+                {[...detail.riwayat].reverse().map((r, idx) => (
+                  <li key={`${r.waktu}-${idx}`} className="p-3 flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold text-navy capitalize">{r.aksi}</p>
+                      {r.catatan && <p className="text-slate-600 mt-0.5">{r.catatan}</p>}
+                    </div>
+                    <div className="text-right text-[11px] text-slate-400 shrink-0">
+                      <p className="font-semibold text-slate-600">{r.oleh}</p>
+                      {r.waktu && <p>{tgl(r.waktu.slice(0, 10))}</p>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
         </div>
@@ -463,21 +571,47 @@ function FormDetail({ operator }) {
             </button>
           )}
 
-          {!baru && detail?.status === "cair" && operator.peran === "operator" && (
+          {!baru && detail?.status === "cair" && operator.peran === "bendahara" && !operator.pemantau && (() => {
+            const semuaSpjDisetujui = detail.jumlah_spj > 0 && detail.spj?.every((s) => s.status_ppk === "disetujui");
+            const alasanBelum = !detail.jumlah_spj
+              ? "Hubungkan SPJ-nya dulu."
+              : !semuaSpjDisetujui
+                ? "Semua SPJ terhubung harus disetujui PPK dulu."
+                : "";
+            return (
+              <div className="space-y-2">
+                {alasanBelum && <p className="text-xs font-semibold text-amber-700">{alasanBelum}</p>}
+                <button
+                  type="button"
+                  disabled={!semuaSpjDisetujui || !!proses}
+                  title={alasanBelum || "Selesaikan uang muka dan catat selisih"}
+                  onClick={() =>
+                    window.confirm(`Selesaikan uang muka ini? (${labelSelisih})`) &&
+                    jalankan("selesai", async () => {
+                      await apiKwitansi({ url: `${ALAMAT}/${id}/selesai`, method: "POST", body: {} });
+                      kabari("Pertanggungjawaban uang muka selesai");
+                      muat();
+                    })
+                  }
+                  className="w-full py-2.5 px-4 rounded-xl bg-navy disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-bold cursor-pointer"
+                >
+                  Selesaikan Pertanggungjawaban
+                </button>
+              </div>
+            );
+          })()}
+
+          {!baru && detail?.status === "selesai" && operator.peran === "bendahara" && !operator.pemantau && (
             <button
               type="button"
-              disabled={!detail.jumlah_spj}
-              title={detail.jumlah_spj ? undefined : "Hubungkan SPJ-nya dulu"}
-              onClick={() =>
-                jalankan("selesai", async () => {
-                  await apiKwitansi({ url: `${ALAMAT}/${id}/selesai`, method: "POST", body: {} });
-                  kabari("Pertanggungjawaban uang muka selesai");
-                  muat();
-                })
-              }
-              className="w-full py-2.5 px-4 rounded-xl bg-navy disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-bold cursor-pointer"
+              disabled={!!proses}
+              onClick={() => {
+                setAlasanBuka("");
+                setModalBuka(true);
+              }}
+              className="w-full py-2.5 px-4 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
             >
-              Selesaikan Pertanggungjawaban
+              <RotateCcw className="w-3.5 h-3.5" /> Buka Kembali
             </button>
           )}
 
@@ -498,6 +632,58 @@ function FormDetail({ operator }) {
           )}
         </aside>
       </div>
+      {modalBuka && (
+        <div className="fixed inset-0 z-50 bg-navy/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl border border-mist shadow-xl w-full max-w-md p-6 space-y-4">
+            <h3 className="text-base font-extrabold text-navy">Buka Kembali Uang Muka</h3>
+            <p className="text-xs text-slate-600">
+              Status uang muka akan kembali ke <strong>Cair</strong> agar dapat dilakukan perbaikan atau penyesuaian SPJ.
+            </p>
+            <div>
+              <label htmlFor="alasan-buka-kembali" className="block text-xs font-bold text-slate-600 mb-1.5">
+                Alasan membuka kembali *
+              </label>
+              <textarea
+                id="alasan-buka-kembali"
+                rows={3}
+                className={kelasInput}
+                placeholder="Contoh: Ada koreksi nilai SPJ atau pembatalan persetujuan PPK"
+                value={alasanBuka}
+                onChange={(e) => setAlasanBuka(e.target.value)}
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={proses === "buka-kembali"}
+                onClick={() => setModalBuka(false)}
+                className="px-4 py-2 rounded-xl border border-mist bg-white hover:bg-paper text-xs font-bold text-slate-700 cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={!alasanBuka.trim() || proses === "buka-kembali"}
+                onClick={() =>
+                  jalankan("buka-kembali", async () => {
+                    await apiKwitansi({
+                      url: `${ALAMAT}/${id}/buka-kembali`,
+                      method: "POST",
+                      body: { alasan: alasanBuka.trim() },
+                    });
+                    setModalBuka(false);
+                    kabari("Uang muka dibuka kembali ke status Cair");
+                    muat();
+                  })
+                }
+                className="px-4 py-2 rounded-xl bg-brand hover:bg-navy disabled:bg-slate-300 text-white text-xs font-bold cursor-pointer"
+              >
+                {proses === "buka-kembali" ? "Memproses..." : "Buka Kembali"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <Toast toast={toast} />
     </Halaman>
   );

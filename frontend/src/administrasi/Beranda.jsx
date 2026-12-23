@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, ClipboardCheck, Loader2 } from "lucide-react";
+import { ArrowRight, Loader2 } from "lucide-react";
 import { apiKwitansi } from "../services/sesiKwitansi";
 import { menuUntuk } from "./menu";
 import { jalur } from "./jalur";
@@ -9,6 +9,7 @@ import PanelAnggaran from "./PanelAnggaran";
 import { tgl } from "./bersama/alat";
 import BerandaBendahara from "./BerandaBendahara";
 import BerandaOperator from "./BerandaOperator";
+import BerandaPpk from "./BerandaPpk";
 
 // =========================================================
 // DASHBOARD (HALAMAN AWAL /administrasi)
@@ -44,6 +45,7 @@ function sapaan() {
 export default function Beranda({ operator }) {
   if (operator.peran === "bendahara" && !operator.pemantau) return <BerandaBendahara operator={operator} />;
   if (operator.peran === "operator") return <BerandaOperator operator={operator} />;
+  if (operator.peran === "ppk") return <BerandaPpk operator={operator} />;
   return <BerandaUmum operator={operator} />;
 }
 
@@ -75,7 +77,7 @@ function KartuFitur({ m }) {
 }
 
 function BerandaUmum({ operator }) {
-  const bendahara = ["bendahara", "ppk"].includes(operator.peran);
+  const bendahara = operator.peran === "bendahara";
   const semuaBidang = bendahara || operator.peran === "admin";
   const tahun = hariIni().slice(0, 4);
   const [daftar, setDaftar] = useState(null);
@@ -130,14 +132,6 @@ function BerandaUmum({ operator }) {
                 ? "Pantau SPJ seluruh bidang: perjalanan dinas dan pengeluaran lain, lengkap dengan PDF-nya."
                 : "Susun SPBY, kwitansi, dan SPJ bidang Anda dari satu tempat, langsung jadi PDF."}
             </p>
-            {operator.peran === "ppk" && (
-              <Link
-                to={jalur("persetujuan")}
-                className="mt-5 inline-flex items-center gap-2 bg-white text-navy hover:bg-paper px-4 py-2.5 rounded-xl font-bold text-sm shadow-md transition-all active:scale-95"
-              >
-                <ClipboardCheck className="w-4 h-4" /> Buka antrean persetujuan
-              </Link>
-            )}
           </section>
         )}
 
@@ -148,11 +142,9 @@ function BerandaUmum({ operator }) {
         <section>
           <div className="flex items-end justify-between gap-3 mb-3">
             <h3 className="text-sm font-extrabold">Ringkasan perjalanan dinas {tahun}</h3>
-            {operator.peran !== "ppk" && (
-              <Link to={jalur("perjalanan-dinas")} className="text-xs font-bold text-brand hover:underline inline-flex items-center gap-1">
-                Lihat semua <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            )}
+            <Link to={jalur("perjalanan-dinas")} className="text-xs font-bold text-brand hover:underline inline-flex items-center gap-1">
+              Lihat semua <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
           </div>
           {galat ? (
             <p className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-semibold">{galat}</p>

@@ -351,11 +351,11 @@ export default function FormSuratTugas({ operator }) {
                     onChange={(e) => ubah("tanggal_selesai", e.target.value)}
                   />
                 </Medan>
-                <Medan label="Akun" className="sm:col-span-2">
+                <Medan label="Kode akun" petunjuk={form.akun && `Dicetak di kwitansi: ${form.akun}`} className="sm:col-span-2">
                   <select className={kelasInput} value={form.akun} onChange={(e) => ubah("akun", e.target.value)}>
                     <option value="">— Pilih akun —</option>
                     {akunTersedia.map((a) => (
-                      <option key={a.kode} value={a.kode}>{a.kode} — {a.uraian}</option>
+                      <option key={a.kode} value={a.kode}>{a.kode.split(".").pop()} — {a.uraian}</option>
                     ))}
                   </select>
                 </Medan>

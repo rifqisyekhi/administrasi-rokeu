@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -9,12 +9,13 @@ import {
   AlertCircle,
   Loader2,
   ReceiptText,
-  ChevronDown,
 } from "lucide-react";
 import { apiTU } from "../../../services/ApiTU";
 import { apiKwitansi, bukaPdf } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
 import InputTanggal from "../../bersama/InputTanggal";
+import { AkunLengkap } from "../../bersama/PilihAkun";
+import PilihUangMuka from "../uang-muka/PilihUangMuka";
 
 // =========================================================
 // FORM KONSUMSI
@@ -74,27 +75,7 @@ const SBM_KONSUMSI = {
 };
 
 
-// Awalan dan 5 segmen kode anggaran (sesuai DIPA/POK Biro Keuangan & BMN).
-const AWALAN_AKUN = "026.01.WA.2158";
-const SEGMEN_AKUN = [
-  { kunci: "kro", pilihan: ["EBA", "EBC", "EBD"], bawaan: "EBA", petunjuk: "EBA / EBC / EBD" },
-  { kunci: "komponen", pilihan: ["994", "954", "955", "944"], bawaan: "994", petunjuk: "994 / 954 / 955 / 944" },
-  { kunci: "subkomponen", pilihan: ["002", "051", "022"], bawaan: "002", petunjuk: "002 / 051 / 022" },
-  { kunci: "sumber", pilihan: ["A", "ZA", "ZB"], bawaan: "A", petunjuk: "A / ZA / ZB" },
-  {
-    kunci: "akun",
-    pilihan: ["521119", "521211", "521219", "524111"],
-    bawaan: "521119",
-    petunjuk: "521119 / 521211 / 521219",
-  },
-];
-const AKUN_BAWAAN = `${AWALAN_AKUN}.${SEGMEN_AKUN.map((s) => s.bawaan).join(".")}`;
-
-function pecahKodeAkun(raw) {
-  const kode = String(raw || AKUN_BAWAAN).split(" — ")[0].trim();
-  const bagian = kode.split(".");
-  return SEGMEN_AKUN.map((s, idx) => bagian[4 + idx] || s.bawaan);
-}
+const AKUN_BAWAAN = "026.01.WA.2158.EBA.994.002.A.521119";
 
 const DAFTAR_PROVINSI = Object.keys(SBM_KONSUMSI);
 
@@ -184,111 +165,6 @@ const isianKeForm = (isian = {}, bidang = "") => {
 const kelasInput =
   "w-full px-3.5 py-2.5 rounded-xl bg-white border border-mist focus:border-brand focus:ring-4 focus:ring-brand/10 outline-none text-sm font-medium transition-all disabled:bg-slate-50 disabled:text-slate-500";
 
-function InputSegmenAkun({ value, onChange, pilihan = [], petunjuk }) {
-  const [terbuka, setTerbuka] = useState(false);
-  const wadahRef = useRef(null);
-
-  useEffect(() => {
-    const tutupLuar = (e) => {
-      if (wadahRef.current && !wadahRef.current.contains(e.target)) setTerbuka(false);
-    };
-    document.addEventListener("mousedown", tutupLuar);
-    return () => document.removeEventListener("mousedown", tutupLuar);
-  }, []);
-
-  return (
-    <div ref={wadahRef} className="min-w-0">
-      <div className="relative">
-        <input
-          className={kelasInput + " pr-7 font-mono text-sm font-semibold"}
-          value={value}
-          onFocus={() => setTerbuka(true)}
-          onChange={(e) => onChange(e.target.value.trim().toUpperCase())}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setTerbuka(false);
-          }}
-        />
-        <button
-          type="button"
-          tabIndex={-1}
-          onClick={() => setTerbuka((v) => !v)}
-          className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-navy cursor-pointer"
-        >
-          <ChevronDown className={`w-3.5 h-3.5 transition-transform ${terbuka ? "rotate-180" : ""}`} />
-        </button>
-
-        {terbuka && pilihan.length > 0 && (
-          <ul className="absolute left-0 right-0 z-40 mt-1 max-h-48 overflow-y-auto rounded-xl bg-white border border-mist shadow-lg py-1 divide-y divide-mist/40">
-            {pilihan.map((opsi) => (
-              <li key={opsi}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onChange(opsi);
-                    setTerbuka(false);
-                  }}
-                  className={`w-full text-left px-3 py-1.5 text-xs font-mono font-bold transition-colors cursor-pointer ${
-                    value === opsi ? "bg-brand/10 text-brand" : "bg-white hover:bg-paper text-navy"
-                  }`}
-                >
-                  {opsi}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      <p className="text-[11px] text-slate-400 mt-1 text-center truncate">{petunjuk}</p>
-    </div>
-  );
-}
-
-function InputAkunAnggaran({ value, onChange }) {
-  const segmen = useMemo(() => pecahKodeAkun(value), [value]);
-  const kodeLengkap = `${AWALAN_AKUN}.${segmen.join(".")}`;
-
-  const ubahSegmen = (idx, nilaiBaru) => {
-    const salinan = [...segmen];
-    salinan[idx] = nilaiBaru || SEGMEN_AKUN[idx].bawaan;
-    onChange(`${AWALAN_AKUN}.${salinan.join(".")}`);
-  };
-
-  return (
-    <div className="rounded-2xl border border-mist bg-white p-4 space-y-3">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <div>
-          <label className="block text-xs font-bold text-slate-700">Akun</label>
-          <p className="text-[11px] text-slate-400 mt-0.5">
-            Pilih dari daftar atau ketik langsung sesuai kode anggaran
-          </p>
-        </div>
-        <span className="inline-flex items-center px-3 py-1 rounded-xl bg-slate-50 border border-mist text-xs font-mono font-bold text-slate-600 shrink-0 self-start sm:self-auto">
-          Awalan: {AWALAN_AKUN}
-        </span>
-      </div>
-
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-        {SEGMEN_AKUN.map((s, idx) => (
-          <InputSegmenAkun
-            key={s.kunci}
-            value={segmen[idx]}
-            pilihan={s.pilihan}
-            petunjuk={s.petunjuk}
-            onChange={(v) => ubahSegmen(idx, v)}
-          />
-        ))}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 pt-1">
-        <span className="text-xs font-medium text-slate-500">Kode lengkap:</span>
-        <span className="px-2.5 py-1 rounded-lg bg-slate-50 border border-mist font-mono text-xs font-bold text-navy">
-          {kodeLengkap}
-        </span>
-      </div>
-    </div>
-  );
-}
-
 // Nama & NIP penanda tangan kolom ke-3 kwitansi: dari akun operator,
 // hanya ditampilkan (server yang mengisinya saat disimpan).
 function TtdDariAkun({ ttd }) {
@@ -313,6 +189,8 @@ export default function FormKonsumsi({ operator }) {
   const [pejabat, setPejabat] = useState(null);
   const [statusTersimpan, setStatusTersimpan] = useState("");
   const [memuat, setMemuat] = useState(!baru);
+  const [uangMukaId, setUangMukaId] = useState("");
+  const [tersimpanId, setTersimpanId] = useState(null);
   const [menyimpan, setMenyimpan] = useState(false);
   const [galat, setGalat] = useState("");
   const [toast, setToast] = useState(null);
@@ -387,7 +265,18 @@ export default function FormKonsumsi({ operator }) {
   // Kembalikan form ke isian default
   const kosongkanForm = () => {
     setForm(FORM_KOSONG(bidangTetap || (baru ? "" : form.bidang)));
+    setUangMukaId("");
+    setTersimpanId(null);
     kabari("Form dikosongkan ke isian default");
+  };
+
+  const pilihUangMuka = (val, item) => {
+    setUangMukaId(val);
+    if (item?.kode_akun) {
+      const bagian = String(form.akun || AKUN_BAWAAN).split(" — ")[0].trim().split(".");
+      const awalan = bagian.length === 9 ? bagian.slice(0, 8).join(".") : "026.01.WA.2158.EBA.994.002.A";
+      setField("akun", `${awalan}.${item.kode_akun}`);
+    }
   };
 
   // Isian yang dikirim ke server (tanpa angka hasil hitung — server menghitung sendiri)
@@ -442,10 +331,29 @@ export default function FormKonsumsi({ operator }) {
     setMenyimpan(true);
     try {
       const isian = siapkanIsian();
-      if (baru) {
-        await apiKwitansi({ url: "api/kwitansi/konsumsi", method: "POST", body: { isian } });
+      let idHasil = tersimpanId || id;
+      if (baru && !tersimpanId) {
+        const res = await apiKwitansi({ url: "api/kwitansi/konsumsi", method: "POST", body: { isian } });
+        idHasil = res?.id;
+        if (idHasil) setTersimpanId(idHasil);
       } else {
-        await apiKwitansi({ url: `api/kwitansi/konsumsi/${id}`, method: "PUT", body: { isian } });
+        await apiKwitansi({ url: `api/kwitansi/konsumsi/${idHasil}`, method: "PUT", body: { isian } });
+      }
+      if (baru && uangMukaId && idHasil) {
+        try {
+          await apiKwitansi({
+            url: `api/kwitansi/uang-muka/${uangMukaId}/spj`,
+            method: "POST",
+            body: { jenis: "konsumsi", ref_id: Number(idHasil) },
+          });
+        } catch (errUm) {
+          kabari(
+            `SPJ konsumsi sudah tersimpan, tetapi gagal dihubungkan ke uang muka: ${errUm?.message || "galat server"}`,
+            "error",
+          );
+          setMenyimpan(false);
+          return;
+        }
       }
       navigate(jalur("konsumsi"));
     } catch (err) {
@@ -551,9 +459,16 @@ export default function FormKonsumsi({ operator }) {
                 </div>
 
                 <div className="space-y-4 pt-1">
+                  {/* Uang Muka (khusus SPJ baru) */}
+                  {baru && !bendahara && (
+                    <PilihUangMuka value={uangMukaId} onChange={pilihUangMuka} />
+                  )}
+
                   {/* Akun */}
-                  <InputAkunAnggaran
+                  <AkunLengkap
                     value={form.akun}
+                    bawaan={AKUN_BAWAAN}
+                    disabled={Boolean(baru && uangMukaId)}
                     onChange={(v) => setField("akun", v)}
                   />
 
