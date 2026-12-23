@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import logoKemnaker from "../assets/logo-kemnaker.png";
-import { Check, ChevronDown, ChevronsUpDown, ClipboardCheck, FolderOpen, LayoutDashboard, Loader2, LogOut, Menu, PanelLeftClose, ShieldCheck } from "lucide-react";
+import { Check, ChevronDown, ChevronsUpDown, ClipboardCheck, FileSpreadsheet, FileUp, FolderOpen, LayoutDashboard, Loader2, LogOut, Menu, PanelLeftClose, ShieldCheck, SlidersHorizontal, Split, Store } from "lucide-react";
 import { gantiPeran } from "../services/sesiKwitansi";
 import { menuSpj, menuUntuk, namaPersetujuan } from "./menu";
 import { DASAR, jalur } from "./jalur";
@@ -12,6 +12,13 @@ const MENU_DASBOR = { path: DASAR, label: "Dashboard", Ikon: LayoutDashboard, ak
 const MENU_PERSETUJUAN = { path: jalur("persetujuan"), Ikon: ClipboardCheck, pisah: true };
 // Khusus admin, di bawah daftar fitur.
 const MENU_AKSES = { path: jalur("kelola-akses"), label: "Kelola Akses", Ikon: ShieldCheck, pisah: true };
+// Sub-menu lipat di bawah Unggah POK (khusus admin).
+const SUB_MENU_POK = [
+  { path: jalur("unggah-pok"), label: "Unggah POK", Ikon: FileSpreadsheet, akhir: true },
+  { path: jalur("unggah-pok", "batas-rm"), label: "Batas RM", Ikon: Split },
+  { path: jalur("unggah-pok", "batas-gup"), label: "Atur Batas GUP", Ikon: SlidersHorizontal },
+  { path: jalur("unggah-pok", "rekanan"), label: "Data Rekanan", Ikon: Store },
+];
 
 // =========================================================
 // KERANGKA ADMINISTRASI ROKEU (SIDEBAR ALA GAJIHUB)
@@ -146,30 +153,41 @@ export default function KerangkaAdministrasi({ operator, keluar, children }) {
   // tugas admin sendiri tetap terlihat.
   const admin = operator.peran === "admin";
   const grup = admin ? fitur.filter(menuSpj).map((m) => ({ ...m, pisah: false })) : [];
-  const ambil = (slug) => fitur.filter((m) => m.slug === slug).map((m) => ({ ...m, pisah: false }));
+  const punyaPok = admin && fitur.some((m) => m.slug === "unggah-pok");
+  const subPok = punyaPok ? SUB_MENU_POK : [];
+  const menuPok = punyaPok
+    ? [{ path: jalur("unggah-pok"), label: "POK & FA", Ikon: FileUp, anak: subPok }]
+    : [];
   // PPK membuka Persetujuan lebih dulu, jadi menunya di atas.
   const menuAtas = admin
     ? [
         MENU_DASBOR,
         MENU_AKSES,
-        ...ambil("unggah-pok"),
+        ...menuPok,
         { ...menuPersetujuan, pisah: true },
         ...fitur.filter((m) => !menuSpj(m) && m.slug !== "unggah-pok").map((m) => ({ ...m, pisah: false })),
       ]
     : operator.peran === "ppk"
       ? [MENU_DASBOR, { ...menuPersetujuan, pisah: false }, ...fitur.map((m, i) => (i === 0 ? { ...m, pisah: true } : m))]
       : [MENU_DASBOR, ...fitur, menuPersetujuan];
-  const daftarMenu = [...menuAtas, ...grup];
+  const daftarMenu = [...menuAtas.flatMap((m) => (m.anak ? m.anak : [m])), ...grup];
+  const jalurBersih = pathname.replace(/\/$/, "");
+  const cocokMenu = (m) =>
+    m.akhir ? jalurBersih === m.path : jalurBersih === m.path || jalurBersih.startsWith(`${m.path}/`);
   const aktif =
-    pathname.replace(/\/$/, "") === DASAR
+    jalurBersih === DASAR
       ? MENU_DASBOR
-      : daftarMenu.find((m) => m !== MENU_DASBOR && (pathname === m.path || pathname.startsWith(`${m.path}/`))) ||
+      : daftarMenu.find((m) => m !== MENU_DASBOR && cocokMenu(m)) ||
+        (punyaPok && jalurBersih.startsWith(`${jalur("unggah-pok")}/`) ? subPok[0] : null) ||
         // Dokumen SPJ yang dibuka PPK/Bendahara dari Persetujuan.
         daftarMenu.find((m) => m.path === MENU_PERSETUJUAN.path);
   // Grup terbuka sendiri saat halaman di dalamnya dibuka, kecuali sudah diatur pengguna.
   const [pilihanGrup, setPilihanGrup] = useState(null);
   const diGrup = grup.includes(aktif);
   const grupBuka = pilihanGrup ?? diGrup;
+  const [pilihanPok, setPilihanPok] = useState(null);
+  const diPok = subPok.includes(aktif);
+  const pokBuka = pilihanPok ?? diPok;
 
   const tautan = (m, dalam = false) => (
     <NavLink
@@ -243,7 +261,36 @@ export default function KerangkaAdministrasi({ operator, keluar, children }) {
           {menuAtas.map((m, i) => (
             <div key={m.path}>
               {(m.pisah || i === 1) && <div className={`border-t border-nav-line ${ciut ? "mx-2 my-2.5" : "my-2"}`} />}
-              {tautan(m)}
+              {m.anak ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setPilihanPok(!pokBuka)}
+                    aria-expanded={pokBuka}
+                    aria-controls="grup-pok"
+                    title={ciut ? m.label : undefined}
+                    aria-label={ciut ? m.label : undefined}
+                    className={`mb-1 w-full flex items-center rounded-xl font-bold transition cursor-pointer hover:bg-nav-hover hover:text-white ${
+                      ciut ? "h-11 justify-center" : "gap-3 px-3.5 py-2.5 text-[13.5px]"
+                    } ${diPok ? "text-white" : ""}`}
+                  >
+                    <m.Ikon className="w-[19px] h-[19px] shrink-0" />
+                    {!ciut && (
+                      <>
+                        <span className="flex-1 text-left text-[13.5px] font-bold">{m.label}</span>
+                        <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${pokBuka ? "rotate-180" : ""}`} />
+                      </>
+                    )}
+                  </button>
+                  <div id="grup-pok" hidden={!pokBuka}>
+                    {m.anak.map((sub) => (
+                      <div key={sub.path}>{tautan(sub, true)}</div>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                tautan(m)
+              )}
             </div>
           ))}
           {grup.length > 0 && (

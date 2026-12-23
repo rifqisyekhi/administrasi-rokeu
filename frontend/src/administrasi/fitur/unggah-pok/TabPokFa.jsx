@@ -196,18 +196,18 @@ export default function TabPokFa({ tahun, operator, daftarAkun, riwayat, setRiwa
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {[
-            ["Total Pagu (POK)", ringkas.pagu, `${daftarAkun.length} akun terdaftar`, "text-navy"],
-            ["Realisasi (FA Detail)", ringkas.realisasi, `${fmtPersen(pReal)} terserap`, "text-brand"],
-            ["Blokir / Komitmen", ringkas.blokir, `${fmtPersen(pBlokir)} dari pagu`, "text-amber-700"],
-            ["Sisa Pagu (FA)", ringkas.sisa, `${fmtPersen(pSisa)} tersedia`, "text-emerald-700"],
-          ].map(([label, nilai, ket, warna]) => (
+            ["Total Pagu (POK)", ringkas.pagu, `${daftarAkun.length} akun terdaftar`],
+            ["Realisasi (FA Detail)", ringkas.realisasi, `${fmtPersen(pReal)} terserap`],
+            ["Blokir / Komitmen", ringkas.blokir, `${fmtPersen(pBlokir)} dari pagu`],
+            ["Sisa Pagu (FA)", ringkas.sisa, `${fmtPersen(pSisa)} tersedia`],
+          ].map(([label, nilai, ket]) => (
             <div key={label} className="bg-white rounded-2xl border border-mist shadow-2xs p-4 min-w-0">
               <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide truncate">{label}</p>
-              <p className={`text-base sm:text-xl font-black tabular-nums mt-1 truncate ${warna}`} title={rupiah(nilai)}>
+              <p className="text-base sm:text-xl font-black text-navy tabular-nums mt-1 truncate" title={rupiah(nilai)}>
                 Rp {singkat(nilai)}
               </p>
               <p className="text-[11px] text-slate-500 tabular-nums mt-0.5 truncate">{rupiah(nilai)}</p>
-              <p className="text-[11px] text-slate-400 truncate">{ket}</p>
+              <p className="text-[11px] text-slate-500 truncate">{ket}</p>
             </div>
           ))}
         </div>

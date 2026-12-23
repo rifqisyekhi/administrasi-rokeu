@@ -78,15 +78,15 @@ export default function TabRekanan({ rekanan, setRekanan, tampilKabar }) {
       {/* Ringkasan rekanan */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {[
-          ["Total Rekanan", ringkas.total, "Terdaftar di sistem", "text-navy"],
-          ["Aktif", ringkas.aktif, "Bisa dipilih di SPBY", "text-emerald-700"],
-          ["Nonaktif", ringkas.nonaktif, "Disembunyikan di form", "text-slate-500"],
-          ["Memiliki NPWP", ringkas.punyaNpwp, "Siap potong pajak", "text-brand"],
-        ].map(([label, nilai, ket, warna]) => (
+          ["Total Rekanan", ringkas.total, "Terdaftar di sistem"],
+          ["Aktif", ringkas.aktif, "Bisa dipilih di SPBY"],
+          ["Nonaktif", ringkas.nonaktif, "Disembunyikan di form"],
+          ["Memiliki NPWP", ringkas.punyaNpwp, "Siap potong pajak"],
+        ].map(([label, nilai, ket]) => (
           <div key={label} className="bg-white rounded-2xl border border-mist shadow-2xs p-4 min-w-0">
             <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide truncate">{label}</p>
-            <p className={`text-lg sm:text-2xl font-black tabular-nums mt-1 ${warna}`}>{nilai}</p>
-            <p className="text-[11px] text-slate-400 truncate mt-0.5">{ket}</p>
+            <p className="text-base sm:text-xl font-black text-navy tabular-nums mt-1">{nilai}</p>
+            <p className="text-[11px] text-slate-500 truncate mt-0.5">{ket}</p>
           </div>
         ))}
       </section>
