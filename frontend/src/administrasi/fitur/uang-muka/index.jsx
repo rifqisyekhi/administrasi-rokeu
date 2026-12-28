@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
-import { CheckCircle2, Link2, Loader2, Plus, RotateCcw, Send, Trash2, Unlink, Wallet, XCircle } from "lucide-react";
+import { CheckCircle2, Link2, Loader2, Lock, Plus, RotateCcw, Send, Trash2, Unlink, Wallet, XCircle } from "lucide-react";
 import { apiKwitansi } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
 import { angka, hariIni, kelasInput, kelasSaring, rupiah, tgl } from "../../bersama/alat";
@@ -43,6 +43,42 @@ function infoMenunggu(d) {
   return "";
 }
 
+// Alasan langkah berikutnya belum bisa dikerjakan; kosong = sudah gilirannya.
+function belumBisa(d) {
+  const { status } = d;
+  const awal = {
+    draft: "Operator belum mengajukan uang muka ini ke PPK.",
+    dikembalikan: "Dikembalikan PPK, tunggu Operator memperbaiki dan mengajukan ulang.",
+  }[status];
+  const cair = awal || (status === "diajukan" ? "Tunggu PPK menyetujui uang muka ini dulu." : "");
+  const spj = d.spj || [];
+  return {
+    setujui: awal || (d.ajuan_sendiri ? "Anda yang mengajukan, jadi harus disetujui PPK lain." : ""),
+    cair,
+    hubungkan: cair || (status === "disetujui" ? "Tunggu Bendahara mencairkan uang muka ini dulu." : ""),
+    selesai: !spj.length
+      ? "Operator belum membuat SPJ untuk uang muka ini."
+      : spj.some((s) => s.status_ppk === "dikembalikan")
+        ? "Ada SPJ yang dikembalikan PPK, tunggu Operator memperbaikinya."
+        : spj.some((s) => s.status_ppk === "diajukan")
+          ? "Tunggu PPK menyetujui SPJ-nya dulu."
+          : spj.some((s) => s.status_ppk !== "disetujui")
+            ? "Operator belum mengajukan SPJ-nya ke PPK."
+            : "",
+  };
+}
+
+function CatatanTunggu({ id, children }) {
+  if (!children) return null;
+  return (
+    <p id={id} className="flex items-start gap-1.5 text-xs font-semibold text-amber-700">
+      <Lock className="w-3.5 h-3.5 mt-px shrink-0" /> {children}
+    </p>
+  );
+}
+
+const TERKUNCI = "disabled:bg-slate-300 disabled:hover:bg-slate-300 disabled:cursor-not-allowed";
+
 export default function UangMuka(sesi) {
   return (
     <Routes>
@@ -67,15 +103,7 @@ function Daftar({ operator }) {
     };
   }, [tahun]);
 
-  const semua = useMemo(
-    () =>
-      (daftar || []).slice().sort((a, b) => {
-        const aCair = a.status === "cair" ? 0 : 1;
-        const bCair = b.status === "cair" ? 0 : 1;
-        return aCair - bCair;
-      }),
-    [daftar],
-  );
+  const semua = daftar || [];
   const totalNominal = semua.reduce((a, d) => a + Number(d.nominal || 0), 0);
   const totalSpj = semua.reduce((a, d) => a + Number(d.total_spj || 0), 0);
 
@@ -313,6 +341,8 @@ function FormDetail({ operator }) {
 
   const [statusLabel, statusKelas] = detail ? LABEL_STATUS[detail.status] || LABEL_STATUS.draft : ["", ""];
   const teksMenunggu = infoMenunggu(detail);
+  const tunggu = detail ? belumBisa(detail) : {};
+  const bendahara = operator.peran === "bendahara" && !operator.pemantau;
 
   return (
     <Halaman
@@ -381,7 +411,7 @@ function FormDetail({ operator }) {
             </div>
           </section>
 
-          {!baru && detail && ["disetujui", "cair", "selesai"].includes(detail.status) && (
+          {!baru && detail && (operator.peran === "operator" ? ["diajukan", "disetujui", "cair", "selesai"] : ["disetujui", "cair", "selesai"]).includes(detail.status) && (
             <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-extrabold flex items-center gap-2">
@@ -392,9 +422,16 @@ function FormDetail({ operator }) {
                 </span>
               </div>
 
-              {operator.peran === "operator" && ["disetujui", "cair"].includes(detail.status) && (
+              {operator.peran === "operator" && <CatatanTunggu id="tunggu-hubungkan">{tunggu.hubungkan}</CatatanTunggu>}
+              {operator.peran === "operator" && detail.status !== "selesai" && (
                 <div className="flex flex-col sm:flex-row gap-2">
-                  <select className={kelasInput + " flex-1"} value={pilihanSpj} onChange={(e) => setPilihanSpj(e.target.value)}>
+                  <select
+                    aria-label="SPJ yang ingin dihubungkan"
+                    className={kelasInput + " flex-1"}
+                    disabled={!!tunggu.hubungkan}
+                    value={pilihanSpj}
+                    onChange={(e) => setPilihanSpj(e.target.value)}
+                  >
                     <option value="">— Pilih SPJ yang ingin dihubungkan —</option>
                     {spjTersedia.map((s) => (
                       <option key={`${s.jenis}:${s.ref_id}`} value={`${s.jenis}:${s.ref_id}`}>
@@ -404,9 +441,10 @@ function FormDetail({ operator }) {
                   </select>
                   <button
                     type="button"
-                    disabled={!pilihanSpj || !!proses}
+                    disabled={!!tunggu.hubungkan || !pilihanSpj || !!proses}
+                    aria-describedby={tunggu.hubungkan ? "tunggu-hubungkan" : undefined}
                     onClick={hubungkanSpj}
-                    className="px-4 py-2.5 rounded-xl bg-brand hover:bg-navy disabled:bg-slate-300 text-white text-xs font-bold cursor-pointer shrink-0"
+                    className="px-4 py-2.5 rounded-xl bg-brand hover:bg-navy disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-bold cursor-pointer shrink-0"
                   >
                     Hubungkan SPJ
                   </button>
@@ -520,12 +558,13 @@ function FormDetail({ operator }) {
             </div>
           )}
 
-          {!baru && detail?.status === "diajukan" && operator.peran === "ppk" && (
+          {!baru && ["draft", "dikembalikan", "diajukan"].includes(detail?.status) && operator.peran === "ppk" && (
             <div className="space-y-2">
-              {detail.ajuan_sendiri ? (
-                <p className="text-xs font-semibold text-amber-700">Anda yang mengajukan, jadi harus disetujui PPK lain.</p>
-              ) : <button
+              <CatatanTunggu id="tunggu-setujui">{tunggu.setujui}</CatatanTunggu>
+              <button
                 type="button"
+                disabled={!!tunggu.setujui || !!proses}
+                aria-describedby={tunggu.setujui ? "tunggu-setujui" : undefined}
                 onClick={() =>
                   jalankan("putus", async () => {
                     await apiKwitansi({ url: `${ALAMAT}/${id}/putus`, method: "POST", body: { status: "disetujui" } });
@@ -533,11 +572,11 @@ function FormDetail({ operator }) {
                     muat();
                   })
                 }
-                className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+                className={`w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer ${TERKUNCI}`}
               >
                 <CheckCircle2 className="w-4 h-4" /> Setujui Uang Muka
-              </button>}
-              <button
+              </button>
+              {detail.status === "diajukan" && <button
                 type="button"
                 onClick={async () => {
                   const catatan = await mintaIsian({
@@ -559,47 +598,45 @@ function FormDetail({ operator }) {
                 className="w-full py-2.5 px-4 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
               >
                 <XCircle className="w-4 h-4" /> Kembalikan
+              </button>}
+            </div>
+          )}
+
+          {!baru && ["draft", "dikembalikan", "diajukan", "disetujui"].includes(detail?.status) && bendahara && (
+            <div className="space-y-2">
+              <CatatanTunggu id="tunggu-cair">{tunggu.cair}</CatatanTunggu>
+              <button
+                type="button"
+                disabled={!!tunggu.cair || !!proses}
+                aria-describedby={tunggu.cair ? "tunggu-cair" : undefined}
+                onClick={async () => {
+                  const ok = await konfirmasi({
+                    judul: "Cairkan Uang Muka?",
+                    pesan: `Cairkan uang muka sebesar ${rupiah(detail.nominal)}?`,
+                    labelYa: "Ya, Cairkan",
+                    nada: "utama",
+                  });
+                  if (!ok) return;
+                  jalankan("cair", async () => {
+                    await apiKwitansi({ url: `${ALAMAT}/${id}/cair`, method: "POST", body: {} });
+                    kabari("Uang muka dicairkan");
+                    muat();
+                  });
+                }}
+                className={`w-full py-2.5 px-4 rounded-xl bg-brand hover:bg-navy text-white text-xs font-bold cursor-pointer ${TERKUNCI}`}
+              >
+                Cairkan Uang Muka
               </button>
             </div>
           )}
 
-          {!baru && detail?.status === "disetujui" && operator.peran === "bendahara" && !operator.pemantau && (
-            <button
-              type="button"
-              onClick={async () => {
-                const ok = await konfirmasi({
-                  judul: "Cairkan Uang Muka?",
-                  pesan: `Cairkan uang muka sebesar ${rupiah(detail.nominal)}?`,
-                  labelYa: "Ya, Cairkan",
-                  nada: "utama",
-                });
-                if (!ok) return;
-                jalankan("cair", async () => {
-                  await apiKwitansi({ url: `${ALAMAT}/${id}/cair`, method: "POST", body: {} });
-                  kabari("Uang muka dicairkan");
-                  muat();
-                });
-              }}
-              className="w-full py-2.5 px-4 rounded-xl bg-brand hover:bg-navy text-white text-xs font-bold cursor-pointer"
-            >
-              Cairkan Uang Muka
-            </button>
-          )}
-
-          {!baru && detail?.status === "cair" && operator.peran === "bendahara" && !operator.pemantau && (() => {
-            const semuaSpjDisetujui = detail.jumlah_spj > 0 && detail.spj?.every((s) => s.status_ppk === "disetujui");
-            const alasanBelum = !detail.jumlah_spj
-              ? "Hubungkan SPJ-nya dulu."
-              : !semuaSpjDisetujui
-                ? "Semua SPJ terhubung harus disetujui PPK dulu."
-                : "";
-            return (
+          {!baru && detail?.status === "cair" && bendahara && (
               <div className="space-y-2">
-                {alasanBelum && <p className="text-xs font-semibold text-amber-700">{alasanBelum}</p>}
+                <CatatanTunggu id="tunggu-selesai">{tunggu.selesai}</CatatanTunggu>
                 <button
                   type="button"
-                  disabled={!semuaSpjDisetujui || !!proses}
-                  title={alasanBelum || "Selesaikan uang muka dan catat selisih"}
+                  disabled={!!tunggu.selesai || !!proses}
+                  aria-describedby={tunggu.selesai ? "tunggu-selesai" : undefined}
                   onClick={async () => {
                     const ok = await konfirmasi({
                       judul: "Selesaikan Uang Muka?",
@@ -619,10 +656,9 @@ function FormDetail({ operator }) {
                   Selesaikan Pertanggungjawaban
                 </button>
               </div>
-            );
-          })()}
+          )}
 
-          {!baru && detail?.status === "selesai" && operator.peran === "bendahara" && !operator.pemantau && (
+          {!baru && detail?.status === "selesai" && bendahara && (
             <button
               type="button"
               disabled={!!proses}

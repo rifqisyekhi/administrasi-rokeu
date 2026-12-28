@@ -46,6 +46,7 @@ const barisUangMuka = (u) => ({
   catatan: u.catatan_ppk,
   diajukan_oleh: u.diajukan_oleh,
   diajukan_pada: u.diajukan_pada,
+  waktu: u.diajukan_pada || u.dibuat_pada,
   ajuan_sendiri: u.ajuan_sendiri,
   anggaran: u.anggaran,
 });
@@ -144,7 +145,7 @@ export default function Persetujuan({ operator }) {
     ])
       .then(([d, b]) => {
         if (usang) return;
-        setData([...d.dokumen, ...d.uangMuka.map(barisUangMuka)].sort((x, y) => String(y.tanggal).localeCompare(String(x.tanggal))));
+        setData([...d.dokumen, ...d.uangMuka.map(barisUangMuka)].sort((x, y) => String(y.waktu || "").localeCompare(String(x.waktu || ""))));
         setBku(b.baris);
         setGalat("");
       })
@@ -277,8 +278,8 @@ export default function Persetujuan({ operator }) {
     }
     if (ppk && d.status === "diajukan") {
       // Pengaju dan penyetuju harus orang berbeda; server juga menolaknya.
-      if (!d.ajuan_sendiri) tombol.push(
-        <button key="s" type="button" onClick={() => setujui(d)} disabled={proses} className={`${kelasTombol} bg-emerald-600 text-white hover:bg-emerald-700`}>
+      tombol.push(
+        <button key="s" type="button" onClick={() => setujui(d)} disabled={proses || d.ajuan_sendiri} title={d.ajuan_sendiri ? "Harus disetujui PPK lain" : "Setujui"} className={`${kelasTombol} bg-emerald-600 text-white hover:bg-emerald-700`}>
           {proses ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />} Setujui
         </button>,
       );

@@ -212,6 +212,13 @@ function pasang(app, alat) {
   app.post(`${alamat}/:id/spj`, auth.wajibLogin, auth.wajibOperator, rute("Gagal menghubungkan SPJ", async (req, res) => {
     const baris = await ambil(req, res);
     if (!baris) return;
+    if (baris.status !== "cair") {
+      throw new GalatKwitansi(
+        baris.status === "selesai"
+          ? "Uang muka ini sudah selesai."
+          : "SPJ belum bisa dihubungkan. Uang muka ini belum dicairkan Bendahara.",
+      );
+    }
     const jenis = teks(req.body?.jenis, 60);
     const ref_id = Number(req.body?.ref_id);
     const spj = (await db.spjTersedia(baris.bidang)).find((s) => s.jenis === jenis && s.ref_id === ref_id);
@@ -223,7 +230,7 @@ function pasang(app, alat) {
     }
     pastikan(
       await db.tambahSpj(baris.id, { jenis, ref_id, oleh: req.operator.nama }),
-      "SPJ hanya bisa dihubungkan ke uang muka yang sudah disetujui dan belum selesai.",
+      "SPJ hanya bisa dihubungkan ke uang muka yang sudah cair dan belum selesai.",
     );
     await balas(req, res, baris.id, 201);
   }));

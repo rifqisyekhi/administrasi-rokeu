@@ -59,7 +59,7 @@ async function daftar({ bidang = null, tahun = null } = {}) {
   return semuaBaris(
     `SELECT ${KOLOM} ${DARI}
       WHERE ($1::text IS NULL OR u.bidang = $1) AND ($2::int IS NULL OR u.tahun = $2)
-      ORDER BY u.tanggal DESC, u.id DESC`,
+      ORDER BY u.id DESC`,
     [bidang, tahun ? Number(tahun) : null],
   );
 }
@@ -165,7 +165,7 @@ async function spjTersedia(bidang) {
     `SELECT s.jenis, s.id AS ref_id, s.tanggal, s.uraian, s.kode_akun, s.bruto AS nilai FROM (${SQL_SPJ}) s
       WHERE s.bidang = $1
         AND NOT EXISTS (SELECT 1 FROM uang_muka_spj l WHERE l.jenis = s.jenis AND l.ref_id = s.id)
-      ORDER BY s.tanggal DESC, s.jenis, s.id DESC`,
+      ORDER BY s.dibuat_pada DESC NULLS LAST, s.id DESC`,
     [bidang],
   );
   return baris.map(denganLabel);
@@ -185,7 +185,7 @@ async function tautanSpj(jenis, refId) {
 async function tambahSpj(id, { jenis, ref_id, oleh }) {
   return satuBaris(
     `INSERT INTO uang_muka_spj (uang_muka_id, jenis, ref_id, dibuat_oleh)
-     SELECT u.id, $2, $3, $4 FROM uang_muka u WHERE u.id = $1 AND u.status IN ('disetujui', 'cair')
+     SELECT u.id, $2, $3, $4 FROM uang_muka u WHERE u.id = $1 AND u.status = 'cair'
      ON CONFLICT (jenis, ref_id) DO NOTHING RETURNING id`,
     [id, jenis, ref_id, oleh],
   );

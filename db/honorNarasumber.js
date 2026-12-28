@@ -41,7 +41,7 @@ async function daftar({ bidang = null, tahun = null } = {}) {
     `SELECT ${KOLOM} FROM honor_narasumber
       WHERE status = 'aktif' AND ($1::text IS NULL OR bidang = $1)
         AND ($2::int IS NULL OR EXTRACT(YEAR FROM tanggal_kegiatan) = $2)
-      ORDER BY tanggal_kegiatan DESC, id DESC`,
+      ORDER BY id DESC`,
     [bidang, tahun ? Number(tahun) : null],
   );
 }

@@ -46,7 +46,7 @@ async function daftar(jenis, { bidang = null, tahun = null } = {}) {
       WHERE jenis = $1
         AND ($2::text IS NULL OR bidang = $2)
         AND ($3::int IS NULL OR EXTRACT(YEAR FROM tanggal) = $3)
-      ORDER BY tanggal DESC, id DESC`,
+      ORDER BY id DESC`,
     [jenis, bidang, tahun ? Number(tahun) : null],
   );
 }

@@ -76,7 +76,7 @@ async function daftar({ bidang = null, tahun = null } = {}) {
   return semuaBaris(
     `SELECT ${KOLOM_RINGKAS} FROM bbm_kepala_biro
       ${syarat.length ? "WHERE " + syarat.join(" AND ") : ""}
-      ORDER BY tanggal_bayar DESC, id DESC`,
+      ORDER BY id DESC`,
     nilai,
   );
 }
