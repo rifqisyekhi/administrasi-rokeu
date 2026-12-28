@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { apiKwitansi } from "../../services/sesiKwitansi";
 import { kelasInput } from "./alat";
 
@@ -17,9 +18,11 @@ const POLA_KEGIATAN = /^[A-Z0-9]{2,5}\.[A-Z0-9]{2,5}\.[A-Z0-9]{2,5}\.[A-Z0-9]{1,
 
 function Pilihan({ kode, ubahKode, kegiatan, ubahKegiatan, contoh, salah, cetak, disabled, className = "" }) {
   const nomor = useId();
+  const { pathname } = useLocation();
   const [daftar, setDaftar] = useState([]);
   const [gagal, setGagal] = useState(false);
   const [buka, setBuka] = useState(false);
+  const [tautanUm, setTautanUm] = useState(null);
 
   useEffect(() => {
     let usang = false;
@@ -31,6 +34,21 @@ function Pilihan({ kode, ubahKode, kegiatan, ubahKegiatan, contoh, salah, cetak,
     };
   }, []);
 
+  useEffect(() => {
+    const m = /\/administrasi\/([a-z0-9-]+)\/(\d+)\/?$/.exec(pathname);
+    if (!m) return;
+    let usang = false;
+    const q = new URLSearchParams({ jenis: m[1], ref_id: m[2] });
+    apiKwitansi({ url: `api/kwitansi/uang-muka/tautan?${q}` })
+      .then((r) => !usang && setTautanUm(r?.terhubung ? r : null))
+      .catch(() => !usang && setTautanUm(null));
+    return () => {
+      usang = true;
+    };
+  }, [pathname]);
+
+  const terkunci = Boolean(disabled || tautanUm);
+
   // Akun tersimpan yang tidak ada di daftar tetap tampil apa adanya.
   const pilihan = !kode || daftar.some((a) => a.kode === kode) ? daftar : [{ kode, uraian: "" }, ...daftar];
 
@@ -39,7 +57,7 @@ function Pilihan({ kode, ubahKode, kegiatan, ubahKegiatan, contoh, salah, cetak,
       <label htmlFor={`${nomor}-akun`} className="block text-xs font-bold text-slate-600 mb-1.5">
         Kode akun
       </label>
-      <select id={`${nomor}-akun`} className={kelasInput} value={kode} disabled={disabled} onChange={(e) => ubahKode(e.target.value)}>
+      <select id={`${nomor}-akun`} className={kelasInput} value={kode} disabled={terkunci} onChange={(e) => ubahKode(e.target.value)}>
         {!kode && <option value="">— Pilih akun —</option>}
         {pilihan.map((a) => (
           <option key={a.kode} value={a.kode}>
@@ -47,18 +65,23 @@ function Pilihan({ kode, ubahKode, kegiatan, ubahKegiatan, contoh, salah, cetak,
           </option>
         ))}
       </select>
+      {tautanUm && (
+        <p className="text-xs font-semibold text-amber-700 mt-1">
+          Kode akun terkunci karena SPJ ini sudah terhubung ke Uang Muka #{tautanUm.uang_muka_id} ({tautanUm.kode_akun}).
+        </p>
+      )}
       {gagal && <p className="text-xs font-semibold text-rose-600 mt-1">Daftar akun gagal dimuat. Muat ulang halaman untuk memilih akun lain.</p>}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-xs text-slate-500">
         <span className="min-w-0 break-all">
           Kode lengkap: <span className="font-semibold tabular-nums">{cetak}</span>
         </span>
-        {!disabled && (
+        {!terkunci && (
           <button type="button" onClick={() => setBuka(!buka)} aria-expanded={buka} className="font-bold text-brand hover:underline cursor-pointer">
             {buka ? "Tutup" : "Ubah kegiatan"}
           </button>
         )}
       </div>
-      {buka && !disabled && (
+      {buka && !terkunci && (
         <div className="mt-2">
           <label htmlFor={`${nomor}-kegiatan`} className="block text-xs font-bold text-slate-600 mb-1.5">
             Kode kegiatan

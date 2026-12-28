@@ -49,6 +49,24 @@ function penjagaKunci(req, res, next) {
   auth.wajibLogin(req, res, () => kunciPersetujuan(ALAMAT_JENIS[m[1]] || m[1], Number(m[2]))(req, res, next));
 }
 
+function ambilKodeAkunBody(body) {
+  if (!body || typeof body !== "object") return "";
+  const isian = body.isian && typeof body.isian === "object" ? body.isian : {};
+  const kandidat = [
+    isian.akun_kode,
+    isian.kode_akun,
+    isian.akun,
+    body.akun_kode,
+    body.kode_akun,
+    body.akun,
+  ];
+  for (const val of kandidat) {
+    const cocok = String(val || "").match(/\b5\d{5}\b/);
+    if (cocok) return cocok[0];
+  }
+  return "";
+}
+
 function kunciPersetujuan(jenis, id) {
   return async (req, res, next) => {
     try {
@@ -58,6 +76,15 @@ function kunciPersetujuan(jenis, id) {
       }
       if (status === "disetujui") {
         return res.status(409).json({ error: "Dokumen ini sudah disetujui PPK dan punya Nomor BKU. Minta PPK membatalkan persetujuannya dulu." });
+      }
+      if (req.method === "PUT") {
+        const tautan = await dbUm.tautanSpj(jenis, id).catch(() => null);
+        const akunBaru = ambilKodeAkunBody(req.body);
+        if (tautan && akunBaru && akunBaru !== String(tautan.kode_akun || "").trim()) {
+          return res.status(409).json({
+            error: `Kode akun (${akunBaru}) tidak dapat diubah karena SPJ ini sudah terhubung ke Uang Muka #${tautan.uang_muka_id} (${tautan.kode_akun}).`,
+          });
+        }
       }
       next();
     } catch (err) {
