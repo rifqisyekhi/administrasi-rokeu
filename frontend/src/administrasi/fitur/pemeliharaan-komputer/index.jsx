@@ -303,16 +303,16 @@ function Form({ operator }) {
       <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
         <div className="space-y-6 min-w-0">
           <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6 grid grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-4">
-            <Medan label={ATUR.keperluan.label} petunjuk={ATUR.keperluan.petunjuk} className="sm:col-span-2">
+            <Medan wajib label={ATUR.keperluan.label} petunjuk={ATUR.keperluan.petunjuk} className="sm:col-span-2">
               <textarea rows={3} maxLength={ATUR.keperluan.maks} className={kelasInput} value={form.keperluan} onChange={(e) => ubah("keperluan", e.target.value)} />
             </Medan>
-            <Medan label={ATUR.kepada.label} petunjuk={ATUR.kepada.petunjuk} className="sm:col-span-2">
+            <Medan wajib label={ATUR.kepada.label} petunjuk={ATUR.kepada.petunjuk} className="sm:col-span-2">
               {teks("kepada", 200)}
             </Medan>
-            <Medan label="Nominal (Rp)">
+            <Medan wajib label="Nominal (Rp)">
               <InputRupiah value={form.nominal} onChange={(v) => ubah("nominal", angka(v))} />
             </Medan>
-            <Medan label="Tanggal SPBY & Kwitansi">
+            <Medan wajib label="Tanggal SPBY & Kwitansi">
               <InputTanggal className={kelasInput} value={form.tanggal} onChange={(e) => ubah("tanggal", e.target.value)} />
             </Medan>
             <AkunKegiatan
@@ -323,8 +323,8 @@ function Form({ operator }) {
               ubahKegiatan={(v) => ubah("kegiatan", v)}
               ubahKode={(v) => ubah("kode_akun", v)}
             />
-            <Medan label="Nomor SPBY" petunjuk="Boleh dikosongkan">{teks("nomor_spby", 100)}</Medan>
-            <Medan label="No. BKU (Kwitansi)" petunjuk="Boleh dikosongkan">{teks("no_bku", 50)}</Medan>
+            <Medan label="Nomor SPBY">{teks("nomor_spby", 100)}</Medan>
+            <Medan label="No. BKU (Kwitansi)">{teks("no_bku", 50)}</Medan>
           </section>
 
           <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6">
@@ -334,7 +334,6 @@ function Form({ operator }) {
 
           <BagianFoto
             judul="Foto bukti"
-            petunjuk="Opsional, menjadi lampiran PDF"
             jenis="nota"
             foto={form.foto}
             batas={batas}
@@ -352,7 +351,7 @@ function Form({ operator }) {
           ]}
           total={form.nominal}
           kurang={kurang}
-          catatan={baru && operator.peran !== "operator" && "Data baru dibuat dari akun operator bidang."}
+          catatan={baru && operator.peran !== "operator" && "Hanya akun Operator yang bisa membuat data baru."}
           proses={proses}
           lihatPdf={bendahara && baru ? undefined : lihatPdf}
           pdfAktif={kurang.length === 0}

@@ -181,10 +181,10 @@ const rupiah = (n) => "Rp " + Math.floor(Number(n) || 0).toLocaleString("id-ID")
 const kelasInput =
   "w-full px-3.5 py-2.5 rounded-xl bg-paper/60 hover:bg-paper focus:bg-white border border-mist focus:border-brand focus:ring-4 focus:ring-brand/10 outline-none text-sm font-medium transition-all";
 
-function Medan({ label, children, petunjuk, className = "" }) {
+function Medan({ label, wajib, children, petunjuk, className = "" }) {
   return (
     <div className={`block ${className}`}>
-      <span className="block text-xs font-bold text-slate-600 mb-1.5">{label}</span>
+      <span className="block text-xs font-bold text-slate-600 mb-1.5">{label}{wajib && <span className="text-rose-500"> *</span>}</span>
       {children}
       {petunjuk && <span className="block text-[11px] text-slate-400 mt-1">{petunjuk}</span>}
     </div>
@@ -325,8 +325,8 @@ function InputMobilMotor({ value, onChange, onSelect }) {
   };
 
   return (
-    <div ref={wadahRef} className="block">
-      <div className="flex items-center justify-between gap-2 mb-1.5">
+    <div ref={wadahRef} className="block min-w-0 self-end">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-1.5">
         <span className="block text-xs font-bold text-slate-600">Jenis Kendaraan</span>
         <div className="inline-flex items-center rounded-lg bg-paper border border-mist p-0.5">
           <button
@@ -700,13 +700,13 @@ export default function FormBbm({ operator }) {
         )}
 
         <div className="grid lg:grid-cols-[minmax(0,1fr)_380px] gap-6 items-start">
-          <div className="space-y-6 min-w-0">
+          <div className="@container space-y-6 min-w-0">
             {/* ---------- Data BBM & Pembebanan ---------- */}
             <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6">
-              <div className="grid sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-[minmax(0,1fr)] @lg:grid-cols-2 gap-4">
                 {/* Kode terpisah dari data lama dikosongkan supaya SPBY mengikuti akun baru. */}
                 <AkunLengkap
-                  className="sm:col-span-2"
+                  className="@lg:col-span-2"
                   value={form.akun}
                   bawaan={AKUN_BAWAAN[0].kode}
                   disabled={bendahara}
@@ -714,6 +714,7 @@ export default function FormBbm({ operator }) {
                 />
 
                 <Medan
+                  wajib
                   label="Jenis BBM"
                   petunjuk="Ketik bebas atau pilih dari daftar jenis BBM"
                 >
@@ -727,7 +728,7 @@ export default function FormBbm({ operator }) {
 
                 <Medan
                   label="Penyedia / SPBU"
-                  petunjuk='Nama SPBU, mis. "SPBU 31.123.45" (opsional)'
+                  petunjuk='Nama SPBU, mis. "SPBU 31.123.45"'
                 >
                   <InputSaranPutih
                     value={form.penyedia}
@@ -743,7 +744,7 @@ export default function FormBbm({ operator }) {
                   onSelect={(v) => ubah("kendaraan", v)}
                 />
 
-                <Medan label="Nomor Polisi">
+                <Medan label="Nomor Polisi" className="min-w-0 self-end">
                   <input
                     className={kelasInput}
                     value={form.nomor_polisi || ""}
@@ -753,8 +754,7 @@ export default function FormBbm({ operator }) {
 
                 <Medan
                   label="Untuk pembayaran"
-                  className="sm:col-span-2"
-                  petunjuk='Opsional. Kosong = otomatis "Biaya pembelian BBM … kendaraan dinas Kepala Biro Keuangan dan BMN … bulan …, sesuai bukti/faktur terlampir"'
+                  className="@lg:col-span-2"
                 >
                   <textarea
                     rows={2}
@@ -787,7 +787,7 @@ export default function FormBbm({ operator }) {
                   />
                 </Medan>
 
-                <Medan label="Nomor SPBY" petunjuk="Boleh dikosongkan">
+                <Medan label="Nomor SPBY">
                   <input
                     className={kelasInput}
                     value={form.nomor_spby}
@@ -801,8 +801,8 @@ export default function FormBbm({ operator }) {
             <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6">
               <h2 className="text-base font-extrabold mb-4">Penerima Uang</h2>
 
-              <div className="grid sm:grid-cols-2 gap-4">
-                <Medan label="Nama pegawai" petunjuk='Menjadi "Kepada" di SPBY'>
+              <div className="grid grid-cols-[minmax(0,1fr)] @lg:grid-cols-2 gap-4">
+                <Medan wajib label="Nama pegawai" petunjuk='Menjadi "Kepada" di SPBY'>
                   <InputSaranPutih
                     value={form.penerima_nama}
                     onChange={(v) => ubah("penerima_nama", v)}
@@ -817,7 +817,7 @@ export default function FormBbm({ operator }) {
                     onChange={(e) => ubah("penerima_nip", e.target.value.replace(/\s+/g, ""))}
                   />
                 </Medan>
-                <Medan label="Jabatan" className="sm:col-span-2">
+                <Medan label="Jabatan" className="@lg:col-span-2">
                   <input
                     className={kelasInput}
                     value={form.penerima_jabatan}
@@ -864,7 +864,7 @@ export default function FormBbm({ operator }) {
                       </div>
                     )}
 
-                    <div className="grid sm:grid-cols-2 gap-3">
+                    <div className="grid grid-cols-[minmax(0,1fr)] @lg:grid-cols-2 gap-3">
                       <div className="grid grid-cols-2 gap-3">
                         <Medan label="Jumlah / volume">
                           <input
@@ -889,21 +889,21 @@ export default function FormBbm({ operator }) {
                         </Medan>
                       </div>
 
-                      <Medan label="Harga satuan (Rp)">
+                      <Medan wajib label="Harga satuan (Rp)">
                         <InputRupiah
                           value={r.harga_satuan}
                           onChange={(v) => ubahRincian(i, "harga_satuan", v)}
                         />
                       </Medan>
 
-                      <Medan label="PPN / biaya admin (Rp)" petunjuk="Opsional (kosong = 0)">
+                      <Medan label="PPN / biaya admin (Rp)">
                         <InputRupiah
                           value={r.pajak}
                           onChange={(v) => ubahRincian(i, "pajak", v)}
                         />
                       </Medan>
 
-                      <Medan label="Keterangan" petunjuk="Opsional">
+                      <Medan label="Keterangan">
                         <input
                           className={kelasInput}
                           value={r.keterangan}
@@ -1051,7 +1051,7 @@ export default function FormBbm({ operator }) {
               </button>
               {baru && !bolehBuat && (
                 <p className="mt-3 text-[11px] font-semibold text-amber-700 text-center">
-                  Data baru dibuat dari akun operator bidang (bidang otomatis dari login).
+                  Hanya akun Operator yang bisa membuat data baru.
                 </p>
               )}
               {!bendahara && (
@@ -1071,9 +1071,6 @@ export default function FormBbm({ operator }) {
                 {baru ? "Simpan ke daftar" : "Simpan perubahan"}
               </button>
               )}
-              <p className="text-[11px] text-slate-400 mt-2 text-center">
-                Surat Perintah Bayar (SPBY) + lampiran bukti pembelian
-              </p>
             </section>
           </aside>
         </div>

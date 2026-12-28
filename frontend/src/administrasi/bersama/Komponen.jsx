@@ -86,10 +86,10 @@ export function AksiBaris({ bisaPdf = true, bisaUbah, keUbah, bukaPdf, hapus }) 
   );
 }
 
-export function Medan({ label, petunjuk, className = "", children }) {
+export function Medan({ label, wajib, petunjuk, className = "", children }) {
   return (
     <label className={`block min-w-0 ${className}`}>
-      <span className="block text-xs font-bold text-slate-600 mb-1.5">{label}</span>
+      <span className="block text-xs font-bold text-slate-600 mb-1.5">{label}{wajib && <span className="text-rose-500"> *</span>}</span>
       {children}
       {petunjuk && <span className="block text-xs text-slate-500 mt-1">{petunjuk}</span>}
     </label>
@@ -105,7 +105,6 @@ export function TtdOperator({ operator, nama, nip }) {
     <div className="rounded-xl border border-mist bg-paper/60 px-3.5 py-2.5">
       <p className="text-sm font-bold text-navy break-words">{tampil.nama || "-"}</p>
       <p className="text-xs text-slate-500 tabular-nums">NIP {tampil.nip || "-"}</p>
-      <p className="text-xs text-slate-500 mt-1">Otomatis dari akun operator yang membuat data ini</p>
     </div>
   );
 }
@@ -122,7 +121,7 @@ export function InputRupiah({ value, onChange }) {
 }
 
 // `ubah(fungsi)` seperti setState untuk daftar foto [{jenis, nama, dataUrl}].
-export function BagianFoto({ judul, petunjuk, jenis, foto, batas, ubah, galat }) {
+export function BagianFoto({ judul, wajib, jenis, foto, batas, ubah, galat }) {
   const [proses, setProses] = useState(false);
   const milik = foto.filter((f) => f.jenis === jenis);
   const penuh = milik.length >= batas;
@@ -150,9 +149,9 @@ export function BagianFoto({ judul, petunjuk, jenis, foto, batas, ubah, galat })
     <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-sm font-extrabold">{judul}</h2>
+          <h2 className="text-sm font-extrabold">{judul}{wajib && <span className="text-rose-500"> *</span>}</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            {petunjuk} ({milik.length}/{batas})
+            {milik.length}/{batas} foto
           </p>
         </div>
         <label

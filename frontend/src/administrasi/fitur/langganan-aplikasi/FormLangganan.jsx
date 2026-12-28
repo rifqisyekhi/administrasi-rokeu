@@ -183,15 +183,14 @@ function TtdDariAkun({ ttd }) {
     <div className="rounded-xl border border-mist bg-slate-50 px-3.5 py-2.5">
       <p className="text-sm font-bold text-navy break-words">{ttd.nama || "-"}</p>
       <p className="text-xs text-slate-500 tabular-nums">NIP {ttd.nip || "-"}</p>
-      <p className="text-[11px] text-slate-400 mt-1">Otomatis dari akun operator yang membuat data ini</p>
     </div>
   );
 }
 
-function Medan({ label, children, petunjuk, className = "" }) {
+function Medan({ label, wajib, children, petunjuk, className = "" }) {
   return (
     <div className={`block ${className}`}>
-      <span className="block text-xs font-bold text-slate-600 mb-1.5">{label}</span>
+      <span className="block text-xs font-bold text-slate-600 mb-1.5">{label}{wajib && <span className="text-rose-500"> *</span>}</span>
       {children}
       {petunjuk && <span className="block text-[11px] text-slate-400 mt-1">{petunjuk}</span>}
     </div>
@@ -593,6 +592,7 @@ export default function FormLangganan({ operator }) {
                 />
 
                 <Medan
+                  wajib
                   label="Nama aplikasi / layanan daring"
                   petunjuk="Ketik bebas atau pilih dari daftar aplikasi"
                 >
@@ -612,7 +612,7 @@ export default function FormLangganan({ operator }) {
                   />
                 </Medan>
 
-                <Medan label="Penyedia (Kepada di SPBY)" className="sm:col-span-2" petunjuk='Mis. "ADOBE", "OpenAI OpCo,LLC". Kosong = nama aplikasi'>
+                <Medan label="Penyedia (Kepada di SPBY)" className="sm:col-span-2" petunjuk='Mis. "ADOBE", "OpenAI OpCo,LLC"'>
                   <input
                     className={kelasInput}
                     value={form.penyedia}
@@ -623,7 +623,6 @@ export default function FormLangganan({ operator }) {
                 <Medan
                   label="Dalam rangka / untuk pembayaran"
                   className="sm:col-span-2"
-                  petunjuk='Kosong = otomatis "Biaya Langganan … untuk kebutuhan operasional perkantoran Biro Keuangan dan BMN bulan …, sesuai bukti/faktur terlampir"'
                 >
                   <textarea
                     rows={2}
@@ -656,7 +655,7 @@ export default function FormLangganan({ operator }) {
                   />
                 </Medan>
 
-                <Medan label="Nomor SPBY" className="sm:col-span-2" petunjuk="Boleh dikosongkan">
+                <Medan label="Nomor SPBY" className="sm:col-span-2">
                   <input
                     className={kelasInput}
                     value={form.nomor_spby}
@@ -730,14 +729,14 @@ export default function FormLangganan({ operator }) {
                         </Medan>
                       </div>
 
-                      <Medan label="Harga satuan (Rp)">
+                      <Medan wajib label="Harga satuan (Rp)">
                         <InputRupiah
                           value={r.harga_satuan}
                           onChange={(v) => ubahRincian(i, "harga_satuan", v)}
                         />
                       </Medan>
 
-                      <Medan label="Keterangan" className="sm:col-span-2" petunjuk="Opsional">
+                      <Medan label="Keterangan" className="sm:col-span-2">
                         <input
                           className={kelasInput}
                           value={r.keterangan}
@@ -831,9 +830,6 @@ export default function FormLangganan({ operator }) {
                 {baru ? "Simpan ke daftar" : "Simpan perubahan"}
               </button>
               )}
-              <p className="text-[11px] text-slate-400 mt-2 text-center">
-                Surat Perintah Bayar (SPBY) + Kwitansi
-              </p>
             </section>
           </aside>
         </div>

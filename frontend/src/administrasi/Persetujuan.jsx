@@ -310,7 +310,7 @@ export default function Persetujuan({ operator }) {
   return (
     <Halaman
       judul={namaPersetujuan(operator)}
-      keterangan={ppk ? "Setujui SPBY dari semua bidang; Nomor BKU terbit otomatis" : semuaBidang ? "Semua bidang" : `Bidang ${operator.bidang}`}
+      keterangan={ppk ? "Setujui SPBY dari semua bidang" : semuaBidang ? "Semua bidang" : `Bidang ${operator.bidang}`}
     >
       <div className="space-y-6">
         <KartuRingkas isi={ringkas} />

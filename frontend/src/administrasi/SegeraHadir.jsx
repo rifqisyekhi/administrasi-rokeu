@@ -17,7 +17,6 @@ export default function SegeraHadir({ judul, keterangan, Ikon }) {
           {Ikon && <Ikon className="w-10 h-10 mx-auto text-brand" />}
           <h2 className="mt-4 text-lg font-extrabold">Segera hadir</h2>
           <p className="mt-2 text-sm text-slate-500">{keterangan}</p>
-          <p className="mt-1 text-sm text-slate-500">Fitur ini sedang disiapkan mengikuti format dokumen yang dipakai Biro.</p>
         </div>
       </main>
     </div>

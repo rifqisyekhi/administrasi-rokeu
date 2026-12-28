@@ -172,7 +172,6 @@ function TtdDariAkun({ ttd }) {
     <div className="rounded-xl border border-mist bg-slate-50 px-3.5 py-2.5">
       <p className="text-sm font-bold text-navy break-words">{ttd.nama || "-"}</p>
       <p className="text-xs text-slate-500 tabular-nums">NIP {ttd.nip || "-"}</p>
-      <p className="text-[11px] text-slate-400 mt-1">Otomatis dari akun operator yang membuat data ini</p>
     </div>
   );
 }
@@ -301,7 +300,7 @@ export default function FormKonsumsi({ operator }) {
     if (bendahara) return;
     // Bidang tidak dipilih: server memakai bidang operator yang login.
     if (baru && !bidangTetap) {
-      kabari("Data baru dibuat dari akun operator bidang", "error");
+      kabari("Hanya akun Operator yang bisa membuat data baru", "error");
       return;
     }
     if (!form.dalam_rangka.trim()) {
@@ -453,9 +452,6 @@ export default function FormKonsumsi({ operator }) {
               <div className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6 space-y-4">
                 <div className="flex items-center justify-between border-b border-mist pb-3">
                   <h2 className="text-sm font-bold text-navy">Data Kegiatan & Konsumsi</h2>
-                  <span className="text-[11px] font-medium text-slate-500 bg-slate-100 border border-slate-200/80 px-2.5 py-1 rounded-lg">
-                    Lampiran I Butir 38 PMK 32/2025
-                  </span>
                 </div>
 
                 <div className="space-y-4 pt-1">
@@ -528,7 +524,7 @@ export default function FormKonsumsi({ operator }) {
                         </span>
                       </p>
                       <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                        Aktifkan jika pengadaan konsumsi memesan dari 2 vendor berbeda (misal: Makan Siang dan Snack Box dari resto/toko terpisah). File PDF otomatis diekspor menjadi 2 SPBY dan 2 Kwitansi (4 halaman).
+                        Aktifkan jika memesan dari 2 vendor berbeda. Hasilnya 2 SPBY dan 2 kwitansi.
                       </p>
                     </div>
                     <button
@@ -568,7 +564,6 @@ export default function FormKonsumsi({ operator }) {
                             value={form.nomor_spby}
                             onChange={(e) => setField("nomor_spby", e.target.value)}
                           />
-                          <p className="text-[11px] text-slate-400 mt-1">Boleh dikosongkan</p>
                         </div>
                         <div>
                           <label className="block text-xs font-bold text-slate-700 mb-1.5">No. BKU</label>
@@ -578,7 +573,6 @@ export default function FormKonsumsi({ operator }) {
                             value={form.no_bku}
                             onChange={(e) => setField("no_bku", e.target.value)}
                           />
-                          <p className="text-[11px] text-slate-400 mt-1">Boleh dikosongkan</p>
                         </div>
                       </div>
 
@@ -706,7 +700,7 @@ export default function FormKonsumsi({ operator }) {
                   {/* Tanggal kegiatan & Tanggal SPBY/Kwitansi */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1.5">Tanggal kegiatan</label>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">Tanggal kegiatan <span className="text-rose-500">*</span></label>
                       <InputTanggal
                         className={kelasInput}
                         value={form.tanggal_kegiatan}
@@ -735,9 +729,6 @@ export default function FormKonsumsi({ operator }) {
                       <p className="text-sm font-semibold text-navy mt-1">{pejabat?.bendahara?.nama || "—"}</p>
                       <p className="text-[11px] text-slate-500">NIP. {pejabat?.bendahara?.nip || "—"}</p>
                     </div>
-                    <p className="sm:col-span-2 text-[11px] text-slate-400">
-                      Otomatis dari pegawai berperan PPK dan Bendahara di Kelola Akses.
-                    </p>
                   </div>
                 </div>
               </div>
@@ -806,9 +797,6 @@ export default function FormKonsumsi({ operator }) {
                         required
                       />
                     </div>
-                    <p className="text-[11px] text-slate-400 mt-1.5">
-                      Masukkan langsung total nominal sesuai kuitansi/faktur penyedia.
-                    </p>
                   </div>
                 )}
               </div>
@@ -825,7 +813,7 @@ export default function FormKonsumsi({ operator }) {
                 {/* Banner Peringatan Bidang */}
                 {!form.bidang ? (
                   <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200/80 text-amber-900 text-xs font-medium leading-relaxed">
-                    Data baru dibuat dari akun operator bidang (bidang otomatis dari login).
+                    Hanya akun Operator yang bisa membuat data baru.
                   </div>
                 ) : (
                   <div className="p-2.5 rounded-xl bg-sky-50/70 border border-sky-200/70 text-sky-900 text-xs font-semibold">
@@ -870,10 +858,6 @@ export default function FormKonsumsi({ operator }) {
                           <span className="truncate">2. {form.penyedia_2 || "Restoran 2"}</span>
                           <span className="tabular-nums">{rupiah(hitungan.resto2.subtotal)}</span>
                         </div>
-                      </div>
-
-                      <div className="text-[11px] text-blue-700 font-semibold bg-blue-50 p-2.5 rounded-xl border border-blue-200 leading-relaxed">
-                        📄 Dokumen akan otomatis diekspor menjadi <b>2 SPBY & 2 Kwitansi</b> (Total 4 halaman).
                       </div>
                     </div>
                   </>
@@ -930,10 +914,6 @@ export default function FormKonsumsi({ operator }) {
                   )}
                 </div>
 
-                {/* Catatan SBM di Bawah */}
-                <p className="text-[11px] text-slate-400 text-center leading-relaxed pt-1">
-                  SPBY, kwitansi, rincian konsumsi sesuai PMK No. 32 Tahun 2025 (SBM TA 2026).
-                </p>
               </div>
             </div>
           </div>

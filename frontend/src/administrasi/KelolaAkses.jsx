@@ -15,7 +15,7 @@ import { tglWaktu } from "./bersama/alat";
 
 const PERAN = [
   { kode: "operator", label: "Operator", ket: "Membuat dan mengubah SPBY bidangnya sendiri" },
-  { kode: "ppk", label: "PPK", ket: "Menyetujui atau mengembalikan SPBY semua bidang; Nomor BKU terbit saat disetujui" },
+  { kode: "ppk", label: "PPK", ket: "Menyetujui atau mengembalikan SPBY semua bidang" },
   { kode: "bendahara", label: "Bendahara", ket: "Memantau semua bidang, tidak bisa mengubah" },
   { kode: "admin", label: "Admin", ket: "Semua bidang, bisa mengubah, dan mengelola akses" },
 ];
@@ -173,13 +173,10 @@ export default function KelolaAkses({ operator, segarkanSesi }) {
 
       {/* Beri / ubah akses */}
       <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5">
-        <div className="flex items-center gap-2 mb-1">
+        <div className="flex items-center gap-2 mb-4">
           <UserPlus className="w-4 h-4 text-brand" />
           <h2 className="text-sm font-extrabold">{form?.ubah ? "Ubah akses" : "Beri akses"}</h2>
         </div>
-        <p className="text-[11px] text-slate-500 mb-4">
-          Pegawai diambil dari Master Data. Login tetap dengan nomor WA masing-masing; perubahan berlaku paling lambat 30 detik.
-        </p>
 
         {!form ? (
           <div className="relative max-w-xl">
@@ -284,7 +281,7 @@ export default function KelolaAkses({ operator, segarkanSesi }) {
               <div className="rounded-2xl bg-paper border border-mist px-4 py-3 text-xs text-slate-600">
                 {penandaBaru.map(({ kode, lama }) => (
                   <p key={kode}>
-                    Nama dan NIP pegawai ini otomatis dicetak sebagai {PENANDA[kode]} di semua PDF
+                    Menjadi penanda tangan {PENANDA[kode]} di semua PDF
                     {lama ? `, menggantikan ${lama.nama}` : ""}.
                   </p>
                 ))}
@@ -315,9 +312,6 @@ export default function KelolaAkses({ operator, segarkanSesi }) {
       <section className="bg-white rounded-3xl border border-mist shadow-2xs">
         <div className="px-5 pt-5 pb-3">
           <h2 className="text-sm font-extrabold">Pegawai yang punya akses</h2>
-          <p className="text-[11px] text-slate-500">
-            Admin awal dari .env server (KWITANSI_ADMIN) dan akun Developer baru tercantum setelah diberi peran di sini.
-          </p>
         </div>
         {!data ? (
           <div className="p-6 flex justify-center">

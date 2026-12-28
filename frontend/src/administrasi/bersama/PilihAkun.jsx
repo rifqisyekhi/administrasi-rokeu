@@ -50,7 +50,7 @@ function Pilihan({ kode, ubahKode, kegiatan, ubahKegiatan, contoh, salah, cetak,
       {gagal && <p className="text-xs font-semibold text-rose-600 mt-1">Daftar akun gagal dimuat. Muat ulang halaman untuk memilih akun lain.</p>}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-xs text-slate-500">
         <span className="min-w-0 break-all">
-          Dicetak di kwitansi: <span className="font-semibold tabular-nums">{cetak}</span>
+          Kode lengkap: <span className="font-semibold tabular-nums">{cetak}</span>
         </span>
         {!disabled && (
           <button type="button" onClick={() => setBuka(!buka)} aria-expanded={buka} className="font-bold text-brand hover:underline cursor-pointer">

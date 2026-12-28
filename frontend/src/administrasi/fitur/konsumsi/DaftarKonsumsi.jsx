@@ -10,7 +10,6 @@ import {
   Loader2,
   AlertCircle,
   Eye,
-  BookOpen,
   Coffee,
   X,
   CheckCircle2,
@@ -249,17 +248,13 @@ export default function DaftarKonsumsi({ operator }) {
           </div>
         </div>
 
-        {/* BANNER INFORMASI & ATURAN SBM PMK */}
+        {/* RINGKASAN REALISASI */}
         <div className="bg-white rounded-2xl border border-mist/80 shadow-2xs px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <p className="text-xs sm:text-sm font-medium text-slate-600">
             Menampilkan ringkasan realisasi{" "}
             <span className="font-bold text-navy">{aktifList.length} kegiatan konsumsi aktif</span> (
             <span className="font-bold text-navy">{totalPorsiAktif} porsi</span>) pada tahun anggaran {tahun}.
           </p>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50/80 border border-sky-200/80 text-sky-800 text-xs font-bold shrink-0 self-start sm:self-auto">
-            <BookOpen className="w-3.5 h-3.5 text-sky-600" />
-            <span>PMK 32 Tahun 2025 (Lampiran I Butir 38)</span>
-          </div>
         </div>
 
         {/* SECTION TABEL DAFTAR KONSUMSI */}

@@ -210,10 +210,10 @@ function Form({ operator }) {
                 <option value="tim">Honorarium Tim Pelaksana Kegiatan</option>
               </select>
             </Medan>
-            <Medan label="Tanggal Kegiatan">
+            <Medan wajib label="Tanggal Kegiatan">
               <InputTanggal className={kelasInput} value={form.tanggal_kegiatan} onChange={(e) => setForm((f) => ({ ...f, tanggal_kegiatan: e.target.value }))} />
             </Medan>
-            <Medan label="Dalam rangka / Nama Kegiatan" className="sm:col-span-2">
+            <Medan wajib label="Dalam rangka / Nama Kegiatan" className="sm:col-span-2">
               <textarea rows={2} className={kelasInput} value={form.dalam_rangka} onChange={(e) => setForm((f) => ({ ...f, dalam_rangka: e.target.value }))} />
             </Medan>
             <AkunKegiatan
@@ -224,14 +224,14 @@ function Form({ operator }) {
               ubahKegiatan={(v) => setForm((f) => ({ ...f, kegiatan: v }))}
               ubahKode={(v) => setForm((f) => ({ ...f, kode_akun: v }))}
             />
-            <Medan label="Nomor SPBY" petunjuk="Boleh dikosongkan">
+            <Medan label="Nomor SPBY">
               <input className={kelasInput} value={form.nomor_spby} onChange={(e) => setForm((f) => ({ ...f, nomor_spby: e.target.value }))} />
             </Medan>
-            <Medan label="No. BKU" petunjuk="Boleh dikosongkan">
+            <Medan label="No. BKU">
               <input className={kelasInput} value={form.no_bku} onChange={(e) => setForm((f) => ({ ...f, no_bku: e.target.value }))} />
             </Medan>
             <div className="sm:col-span-2 min-w-0">
-              <p className="text-xs font-bold text-slate-600 mb-1.5">Penanda tangan kwitansi (otomatis)</p>
+              <p className="text-xs font-bold text-slate-600 mb-1.5">Penanda tangan kwitansi</p>
               <TtdOperator operator={operator} nama={form.ttd_penerima_nama} nip={form.ttd_penerima_nip} />
             </div>
           </section>
@@ -265,7 +265,7 @@ function Form({ operator }) {
                   )}
                 </div>
                 <div className="grid sm:grid-cols-2 gap-3">
-                  <Medan label="Nama penerima">
+                  <Medan wajib label="Nama penerima">
                     <input
                       list="daftar-pegawai-honor"
                       className={kelasInput}
@@ -284,7 +284,7 @@ function Form({ operator }) {
                   <Medan label="Jumlah (OJ/OK)">
                     <input type="number" min="1" className={kelasInput} value={p.jumlah_jam} onChange={(e) => ubahPenerima(i, "jumlah_jam", Math.max(1, Number(e.target.value) || 1))} />
                   </Medan>
-                  <Medan label="Tarif Satuan (Rp)">
+                  <Medan wajib label="Tarif Satuan (Rp)">
                     <InputRupiah value={p.tarif} onChange={(v) => ubahPenerima(i, "tarif", angka(v))} />
                   </Medan>
                   <Medan label="PPh Pasal 21">
@@ -295,7 +295,7 @@ function Form({ operator }) {
                       <option value={15}>15% (Gol IV / Eselon)</option>
                     </select>
                   </Medan>
-                  <Medan label="NIP (Opsional)">
+                  <Medan label="NIP">
                     <input className={kelasInput} value={p.nip} onChange={(e) => ubahPenerima(i, "nip", e.target.value)} />
                   </Medan>
                 </div>

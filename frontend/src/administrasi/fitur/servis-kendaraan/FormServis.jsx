@@ -137,7 +137,7 @@ export default function FormServis({ operator }) {
       <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
         <div className="space-y-6 min-w-0">
           <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6 grid grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-4">
-            <Medan label="Kendaraan dinas" className="sm:col-span-2">
+            <Medan wajib label="Kendaraan dinas" className="sm:col-span-2">
               <select className={kelasInput} value={form.kendaraan_id} onChange={(e) => ubah("kendaraan_id", e.target.value)}>
                 {pilihanLama && (
                   <option value={idLama}>
@@ -158,26 +158,26 @@ export default function FormServis({ operator }) {
                 ))}
               </select>
             </Medan>
-            <Medan label="Tanggal servis" petunjuk={dariWeb && "Dipakai juga sebagai tanggal SPBY"}>
+            <Medan wajib label="Tanggal servis" petunjuk={dariWeb && "Dipakai juga sebagai tanggal SPBY"}>
               <InputTanggal className={kelasInput} value={form.tanggal_servis} onChange={(e) => ubah("tanggal_servis", e.target.value)} />
             </Medan>
-            <Medan label="Biaya (Rp)">
+            <Medan wajib label="Biaya (Rp)">
               <InputRupiah value={form.biaya} onChange={(v) => ubah("biaya", angka(v))} />
             </Medan>
-            <Medan label="Nama bengkel" petunjuk={dariWeb && "Menjadi “Kepada” di SPBY"} className={dariWeb ? "" : "sm:col-span-2"}>
+            <Medan wajib label="Nama bengkel" petunjuk={dariWeb && "Menjadi “Kepada” di SPBY"} className={dariWeb ? "" : "sm:col-span-2"}>
               <input maxLength={200} className={kelasInput} value={form.bengkel} onChange={(e) => ubah("bengkel", e.target.value)} />
             </Medan>
             {dariWeb && (
               <>
-                <Medan label="Nomor SPBY" petunjuk="Boleh dikosongkan">
+                <Medan label="Nomor SPBY">
                   <input maxLength={100} className={kelasInput} value={form.nomor_spby} onChange={(e) => ubah("nomor_spby", e.target.value)} />
                 </Medan>
-                <Medan label="No. BKU (Kwitansi)" petunjuk="Boleh dikosongkan">
+                <Medan label="No. BKU (Kwitansi)">
                   <input maxLength={50} className={kelasInput} value={form.no_bku} onChange={(e) => ubah("no_bku", e.target.value)} />
                 </Medan>
               </>
             )}
-            <Medan label="Catatan" petunjuk="Opsional, tidak dicetak di PDF" className="sm:col-span-2">
+            <Medan label="Catatan" className="sm:col-span-2">
               <textarea rows={2} maxLength={500} className={kelasInput} value={form.keterangan} onChange={(e) => ubah("keterangan", e.target.value)} />
             </Medan>
           </section>
@@ -191,8 +191,8 @@ export default function FormServis({ operator }) {
 
           {dariWeb && (
             <>
-              <BagianFoto judul="Foto nota / kuitansi" petunjuk="Wajib minimal satu" jenis="nota" foto={form.foto} batas={ref.batas.nota} ubah={ubahFoto} galat={setGalat} />
-              <BagianFoto judul="Foto dokumentasi kendaraan" petunjuk="Opsional" jenis="dokumentasi" foto={form.foto} batas={ref.batas.dokumentasi} ubah={ubahFoto} galat={setGalat} />
+              <BagianFoto judul="Foto nota / kuitansi" wajib jenis="nota" foto={form.foto} batas={ref.batas.nota} ubah={ubahFoto} galat={setGalat} />
+              <BagianFoto judul="Foto dokumentasi kendaraan" jenis="dokumentasi" foto={form.foto} batas={ref.batas.dokumentasi} ubah={ubahFoto} galat={setGalat} />
             </>
           )}
         </div>
@@ -207,7 +207,7 @@ export default function FormServis({ operator }) {
           ]}
           total={form.biaya}
           kurang={kurang}
-          catatan={baru && operator.peran !== "operator" && "Data baru dibuat dari akun operator TU."}
+          catatan={baru && operator.peran !== "operator" && "Hanya akun Operator TU yang bisa membuat data baru."}
           proses={proses}
           lihatPdf={dariWeb || tersimpan?.berkas_pdf ? lihatPdf : undefined}
           pdfAktif={!dariWeb || kurang.length === 0}

@@ -536,7 +536,7 @@ export default function FormFotokopi({ operator }) {
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                        Tanggal mulai sewa
+                        Tanggal mulai sewa <span className="text-rose-500">*</span>
                       </label>
                       <InputTanggal
                         className={kelasInput}
@@ -585,9 +585,6 @@ export default function FormFotokopi({ operator }) {
                       <p className="text-sm font-semibold text-navy mt-1">{pejabat?.bendahara?.nama || "—"}</p>
                       <p className="text-[11px] text-slate-500">NIP. {pejabat?.bendahara?.nip || "—"}</p>
                     </div>
-                    <p className="sm:col-span-2 text-[11px] text-slate-400">
-                      Otomatis dari pegawai berperan PPK dan Bendahara di Kelola Akses.
-                    </p>
                   </div>
                 </div>
               </div>
@@ -811,13 +808,6 @@ export default function FormFotokopi({ operator }) {
                   )}
                 </div>
 
-                <p className="text-[11px] text-slate-400 text-center leading-relaxed">
-                  Angka di atas hanya pratinjau; jumlah resmi dihitung ulang server saat simpan & PDF.
-                </p>
-
-                <p className="text-[11px] text-slate-400 text-center leading-relaxed">
-                  SPBY, kwitansi, dan rincian fotokopi & penjilidan sesuai format Biro Keuangan Kemnaker.
-                </p>
               </div>
             </div>
           </div>

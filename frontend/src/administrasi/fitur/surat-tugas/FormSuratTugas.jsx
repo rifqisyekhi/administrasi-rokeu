@@ -57,10 +57,10 @@ const kelasInput =
   "w-full px-3.5 py-2.5 rounded-xl bg-paper/60 hover:bg-paper focus:bg-white border border-mist focus:border-brand focus:ring-4 focus:ring-brand/10 outline-none text-sm font-medium transition-all";
 const kelasKartu = "bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6";
 
-function Medan({ label, children, petunjuk, className = "" }) {
+function Medan({ label, wajib, children, petunjuk, className = "" }) {
   return (
     <label className={`block min-w-0 ${className}`}>
-      <span className="block text-xs font-bold text-slate-600 mb-1.5">{label}</span>
+      <span className="block text-xs font-bold text-slate-600 mb-1.5">{label}{wajib && <span className="text-rose-500"> *</span>}</span>
       {children}
       {petunjuk && <span className="block text-[11px] text-slate-400 mt-1">{petunjuk}</span>}
     </label>
@@ -257,7 +257,7 @@ export default function FormSuratTugas({ operator }) {
                     )}
                   </div>
                 </Medan>
-                <Medan label="Tanggal surat (ditetapkan)">
+                <Medan wajib label="Tanggal surat (ditetapkan)">
                   <InputTanggal className={kelasInput} value={form.tanggal} onChange={(e) => ubah("tanggal", e.target.value)} />
                 </Medan>
               </div>
@@ -284,13 +284,12 @@ export default function FormSuratTugas({ operator }) {
                 ))}
               </div>
               <div className="grid sm:grid-cols-2 gap-4">
-                <Medan label="Dalam rangka" className="sm:col-span-2" petunjuk='Nama kegiatan, tanpa awalan "dalam rangka". Dipakai di Menimbang dan Untuk.'>
+                <Medan wajib label="Dalam rangka" className="sm:col-span-2" petunjuk='Nama kegiatan, tanpa awalan "dalam rangka". Dipakai di Menimbang dan Untuk.'>
                   <textarea rows={2} className={kelasInput} value={form.maksud} onChange={(e) => ubah("maksud", e.target.value)} />
                 </Medan>
                 <Medan
                   label="Undangan / nota dinas (Dasar)"
                   className="sm:col-span-2"
-                  petunjuk="Butir terakhir Dasar. Butir lain (Permenaker, DIPA, POK) diisi otomatis."
                 >
                   <input
                     className={kelasInput}
@@ -304,7 +303,7 @@ export default function FormSuratTugas({ operator }) {
                 </Medan>
                 {luar && (
                   <>
-                    <Medan label="Provinsi tujuan" petunjuk="Menentukan tarif PMK di perjalanan dinas">
+                    <Medan wajib label="Provinsi tujuan">
                       <select
                         className={kelasInput}
                         value={form.provinsi}
@@ -333,7 +332,7 @@ export default function FormSuratTugas({ operator }) {
                     </Medan>
                   </>
                 )}
-                <Medan label="Tanggal mulai">
+                <Medan wajib label="Tanggal mulai">
                   <InputTanggal
                     className={kelasInput}
                     value={form.tanggal_mulai}
@@ -351,7 +350,7 @@ export default function FormSuratTugas({ operator }) {
                     onChange={(e) => ubah("tanggal_selesai", e.target.value)}
                   />
                 </Medan>
-                <Medan label="Kode akun" petunjuk={form.akun && `Dicetak di kwitansi: ${form.akun}`} className="sm:col-span-2">
+                <Medan wajib label="Kode akun" petunjuk={form.akun && `Kode lengkap: ${form.akun}`} className="sm:col-span-2">
                   <select className={kelasInput} value={form.akun} onChange={(e) => ubah("akun", e.target.value)}>
                     <option value="">— Pilih akun —</option>
                     {akunTersedia.map((a) => (
@@ -364,7 +363,7 @@ export default function FormSuratTugas({ operator }) {
 
             {/* ---------- Pegawai ---------- */}
             <section className={kelasKartu}>
-              <div className="flex flex-wrap items-center justify-between gap-3 mb-1">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <h2 className="text-base font-extrabold">Pegawai yang ditugaskan ({form.peserta.length})</h2>
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -384,11 +383,6 @@ export default function FormSuratTugas({ operator }) {
                   </button>
                 </div>
               </div>
-              <p className="text-[11px] text-slate-500 mb-4">
-                {banyak
-                  ? "Lebih dari 2 orang: surat menulis \"Nama-nama terlampir\" dan nama-nama dicetak di lampiran."
-                  : "1–2 orang: nama, NIP, pangkat, dan jabatan dicetak di badan surat."}
-              </p>
 
               <datalist id="st-daftar-pegawai">
                 {pegawai.map((p) => (
@@ -420,11 +414,11 @@ export default function FormSuratTugas({ operator }) {
                     </div>
                     <div className="grid sm:grid-cols-2 gap-3">
                       {p.luar_biro ? (
-                        <Medan label="Nama lengkap">
+                        <Medan wajib label="Nama lengkap">
                           <input className={kelasInput} value={p.nama} onChange={(e) => ubahPegawai(i, "nama", e.target.value)} />
                         </Medan>
                       ) : (
-                        <Medan label="Nama" petunjuk="Ketik untuk mencari dari data pegawai">
+                        <Medan wajib label="Nama" petunjuk="Ketik untuk mencari dari data pegawai">
                           <input list="st-daftar-pegawai" className={kelasInput} value={p.nama} onChange={(e) => pilihNama(i, e.target.value)} />
                         </Medan>
                       )}
@@ -491,7 +485,7 @@ export default function FormSuratTugas({ operator }) {
               )}
               {baru && !bolehBuat && (
                 <p className="mt-3 text-[11px] font-semibold text-amber-700 text-center">
-                  Data baru dibuat dari akun operator bidang (bidang otomatis dari login).
+                  Hanya akun Operator yang bisa membuat data baru.
                 </p>
               )}
               <p className="text-[11px] text-slate-400 mt-2 text-center">

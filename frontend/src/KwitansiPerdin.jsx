@@ -100,10 +100,10 @@ const rupiah = (n) => "Rp " + Math.floor(Number(n) || 0).toLocaleString("id-ID")
 const kelasInput =
   "w-full px-3.5 py-2.5 rounded-xl bg-paper/60 hover:bg-paper focus:bg-white border border-mist focus:border-brand focus:ring-4 focus:ring-brand/10 outline-none text-sm font-medium transition-all disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed";
 
-function Medan({ label, children, petunjuk, className = "" }) {
+function Medan({ label, wajib, children, petunjuk, className = "" }) {
   return (
     <label className={`block ${className}`}>
-      <span className="block text-xs font-bold text-slate-600 mb-1.5">{label}</span>
+      <span className="block text-xs font-bold text-slate-600 mb-1.5">{label}{wajib && <span className="text-rose-500"> *</span>}</span>
       {children}
       {petunjuk && <span className="block text-[11px] text-slate-400 mt-1">{petunjuk}</span>}
     </label>
@@ -386,7 +386,7 @@ export default function KwitansiPerdin({ operator }) {
         )}
 
         <div className="mb-6 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
-          Tahap uji coba: daftar akun masih contoh (menunggu POK/DIPA).
+          Daftar akun masih contoh.
         </div>
 
         {baru && !stId ? (
@@ -426,7 +426,7 @@ export default function KwitansiPerdin({ operator }) {
               {/* Cara bayar: isian pertama, wajib dipilih sebelum simpan/PDF. */}
               <fieldset className="mb-5 @container">
                 <legend className="block text-xs font-bold text-slate-600 mb-1.5">
-                  Cara pembayaran {!form.cara_bayar && <span className="text-rose-600">— pilih dulu</span>}
+                  Cara pembayaran <span className="text-rose-500">*</span>
                 </legend>
                 {/* Berdampingan hanya kalau kartunya cukup lebar (bukan layarnya). */}
                 <div className="grid grid-cols-[minmax(0,1fr)] @md:grid-cols-2 gap-2">
@@ -501,7 +501,7 @@ export default function KwitansiPerdin({ operator }) {
               </p>
 
               <div className="grid sm:grid-cols-2 gap-4">
-                <Medan label="Kode akun" petunjuk={form.akun && `Dicetak di kwitansi: ${form.akun}`} className="sm:col-span-2">
+                <Medan wajib={!kunciST} label="Kode akun" petunjuk={form.akun && `Kode lengkap: ${form.akun}`} className="sm:col-span-2">
                   <select className={kelasInput} value={form.akun} disabled={kunciST} onChange={(e) => ubah("akun", e.target.value)}>
                     <option value="">— Pilih akun —</option>
                     {akunTersedia.map((a) => (
@@ -528,7 +528,7 @@ export default function KwitansiPerdin({ operator }) {
 
                 {luar ? (
                   <>
-                    <Medan label="Provinsi tujuan" petunjuk="Menentukan tarif uang harian, hotel, dan transport bandara/stasiun">
+                    <Medan wajib={!kunciST} label="Provinsi tujuan">
                       <select
                         className={kelasInput}
                         value={form.provinsi}
@@ -587,7 +587,7 @@ export default function KwitansiPerdin({ operator }) {
                     </Medan>
                     <Medan
                       label="Transportasi"
-                      petunjuk={form.alat_angkut === "dinas" ? "Kendaraan dinas: transpor dalam kota tidak dibayar (PMK II.3)" : undefined}
+                      petunjuk={form.alat_angkut === "dinas" ? "Kendaraan dinas: transpor dalam kota tidak dibayar" : undefined}
                     >
                       <select
                         className={kelasInput}
@@ -601,7 +601,7 @@ export default function KwitansiPerdin({ operator }) {
                   </>
                 )}
 
-                <Medan label="Tanggal berangkat">
+                <Medan wajib={!kunciST} label="Tanggal berangkat">
                   <InputTanggal
                     className={kelasInput}
                     value={form.tanggal_berangkat}
@@ -628,10 +628,10 @@ export default function KwitansiPerdin({ operator }) {
                 <Medan label="Tanggal SPD">
                   <InputTanggal className={kelasInput} value={form.tanggal_spd} onChange={(e) => ubah("tanggal_spd", e.target.value)} />
                 </Medan>
-                <Medan label="Nomor SPD" petunjuk="Boleh dikosongkan">
+                <Medan label="Nomor SPD">
                   <input className={kelasInput} value={form.nomor_spd} onChange={(e) => ubah("nomor_spd", e.target.value)} />
                 </Medan>
-                <Medan label="No. BKU" petunjuk="Boleh dikosongkan">
+                <Medan label="No. BKU">
                   <input className={kelasInput} value={form.no_bku} onChange={(e) => ubah("no_bku", e.target.value)} />
                 </Medan>
               </div>
@@ -700,11 +700,11 @@ export default function KwitansiPerdin({ operator }) {
 
                       <div className="grid sm:grid-cols-2 gap-3">
                         {p.luar_biro ? (
-                          <Medan label="Nama lengkap">
+                          <Medan wajib={!kunciST} label="Nama lengkap">
                             <input className={kelasInput} value={p.nama} disabled={kunciST} onChange={(e) => ubahPeserta(i, "nama", e.target.value)} />
                           </Medan>
                         ) : (
-                          <Medan label="Nama" petunjuk="Ketik untuk mencari dari data pegawai">
+                          <Medan wajib={!kunciST} label="Nama" petunjuk="Ketik untuk mencari dari data pegawai">
                             <input
                               list="daftar-pegawai"
                               className={kelasInput}
@@ -958,11 +958,6 @@ export default function KwitansiPerdin({ operator }) {
                   Perjalanan selesai — lengkapi biaya
                 </button>
               )}
-              <p className="text-[11px] text-slate-400 mt-2 text-center">
-                {tahap === "uang_muka"
-                  ? "Tahap uang muka: SPD per peserta + Daftar Nominatif Uang Muka"
-                  : "SPBY, kwitansi, rincian, SPD, pengeluaran riil per peserta + nominatif"}
-              </p>
             </section>
           </aside>
         </div>

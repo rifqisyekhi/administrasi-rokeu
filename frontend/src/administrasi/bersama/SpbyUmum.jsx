@@ -290,21 +290,21 @@ function Form({ atur, operator }) {
       <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
         <div className="space-y-6 min-w-0">
           <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6 grid grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-4">
-            <Medan label={atur.keperluan.label} petunjuk={atur.keperluan.petunjuk} className="sm:col-span-2">
+            <Medan wajib label={atur.keperluan.label} petunjuk={atur.keperluan.petunjuk} className="sm:col-span-2">
               <textarea rows={3} maxLength={atur.keperluan.maks} className={kelasInput} value={form.keperluan} onChange={(e) => ubah("keperluan", e.target.value)} />
             </Medan>
-            <Medan label={atur.kepada.label} petunjuk={atur.kepada.petunjuk} className="sm:col-span-2">
+            <Medan wajib label={atur.kepada.label} petunjuk={atur.kepada.petunjuk} className="sm:col-span-2">
               {teks("kepada", 200)}
             </Medan>
-            <Medan label="Nominal (Rp)">
+            <Medan wajib label="Nominal (Rp)">
               <InputRupiah value={form.nominal} onChange={(v) => ubah("nominal", angka(v))} />
             </Medan>
-            <Medan label="Tanggal SPBY">
+            <Medan wajib label="Tanggal SPBY">
               <InputTanggal className={kelasInput} value={form.tanggal} onChange={(e) => ubah("tanggal", e.target.value)} />
             </Medan>
             <Medan label="Kegiatan, Output, MAK">{teks("kegiatan", 100)}</Medan>
             <Medan label="Kode akun">{teks("kode_akun", 50)}</Medan>
-            <Medan label="Nomor SPBY" petunjuk="Boleh dikosongkan">{teks("nomor_spby", 100)}</Medan>
+            <Medan label="Nomor SPBY">{teks("nomor_spby", 100)}</Medan>
           </section>
 
           {atur.manual && (
@@ -321,7 +321,6 @@ function Form({ atur, operator }) {
 
           <BagianFoto
             judul="Foto bukti"
-            petunjuk="Opsional, menjadi lampiran PDF"
             jenis="nota"
             foto={form.foto}
             batas={batas}
@@ -339,7 +338,7 @@ function Form({ atur, operator }) {
           ]}
           total={form.nominal}
           kurang={kurang}
-          catatan={baru && operator.peran !== "operator" && "Data baru dibuat dari akun operator bidang."}
+          catatan={baru && operator.peran !== "operator" && "Hanya akun Operator yang bisa membuat data baru."}
           proses={proses}
           lihatPdf={bendahara && baru ? undefined : lihatPdf}
           pdfAktif={kurang.length === 0}
