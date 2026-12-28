@@ -59,6 +59,7 @@ export default function BerandaOperator({ operator }) {
 
   const [dataPagu, setDataPagu] = useState(null);
   const [daftarPerdin, setDaftarPerdin] = useState(null);
+  const [daftarUm, setDaftarUm] = useState([]);
   const [galatPerdin, setGalatPerdin] = useState("");
   const [kodeDipilih, setKodeDipilih] = useState("");
   const [bulanDipilih, setBulanDipilih] = useState(bulanIniIdx);
@@ -73,10 +74,18 @@ export default function BerandaOperator({ operator }) {
     apiKwitansi({ url: `api/kwitansi/perjalanan?tahun=${tahun}` })
       .then((r) => !usang && (setDaftarPerdin(Array.isArray(r) ? r : []), setGalatPerdin("")))
       .catch((e) => !usang && (setDaftarPerdin([]), setGalatPerdin(e.message || "Gagal memuat perjalanan dinas")));
+    apiKwitansi({ url: `api/kwitansi/uang-muka?tahun=${tahun}` })
+      .then((r) => !usang && setDaftarUm(Array.isArray(r) ? r : []))
+      .catch(() => !usang && setDaftarUm([]));
     return () => {
       usang = true;
     };
   }, [tahun, bidang]);
+
+  const umSiap = useMemo(
+    () => daftarUm.filter((u) => u.status === "cair" && Number(u.jumlah_spj || 0) === 0),
+    [daftarUm],
+  );
 
   const bidangValid = BIDANG_ANGGARAN.includes(bidang);
   const pakaiAsli = Number(dataPagu?.pagu) > 0;
@@ -176,6 +185,42 @@ export default function BerandaOperator({ operator }) {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+        {umSiap.length > 0 && (
+          <section className="bg-white rounded-3xl border border-emerald-200 shadow-2xs p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                  Siap dipakai
+                </span>
+                <h2 className="text-sm font-extrabold text-navy truncate">
+                  Uang muka siap dipakai ({umSiap.length})
+                </h2>
+              </div>
+              <Link to={jalur("uang-muka")} className="text-xs font-bold text-brand hover:underline inline-flex items-center gap-1 shrink-0">
+                Lihat semua <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+            <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {umSiap.map((u) => (
+                <li key={u.id}>
+                  <Link
+                    to={jalur("uang-muka", u.id)}
+                    className="block rounded-2xl border border-mist bg-paper/40 hover:bg-emerald-50/40 hover:border-emerald-200 p-3.5 transition-colors min-w-0"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-mono font-bold text-slate-500">{u.kode_akun}</span>
+                      <span className="text-xs font-black text-emerald-700 tabular-nums">{rupiah(u.nominal)}</span>
+                    </div>
+                    <p className="text-xs sm:text-sm font-bold text-navy mt-1 truncate" title={u.keperluan}>
+                      {u.keperluan}
+                    </p>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         {/* 4 Kartu Ringkasan */}
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white rounded-3xl border border-mist shadow-2xs p-5 min-w-0">

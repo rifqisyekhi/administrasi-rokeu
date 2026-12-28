@@ -68,7 +68,7 @@ async function satu(id) {
   const um = await satuBaris(`SELECT ${KOLOM} ${DARI} WHERE u.id = $1`, [id]);
   if (!um) return null;
   const spj = await semuaBaris(
-    `SELECT l.id, s.jenis, s.id AS ref_id, s.uraian, s.tanggal, s.bruto AS nilai,
+    `SELECT l.id, s.jenis, s.id AS ref_id, s.uraian, s.tanggal, s.kode_akun, s.bruto AS nilai,
             COALESCE(p.status, 'belum') AS status_ppk, p.catatan AS catatan_ppk,
             (SELECT string_agg(lpad(b.nomor::text, 5, '0'), ', ' ORDER BY b.nomor)
                FROM bku b WHERE b.pengajuan_id = p.id AND NOT b.batal) AS nomor_bku
@@ -131,10 +131,15 @@ async function selesaikan(id, oleh, catatan = "") {
   return satuBaris(
     `UPDATE uang_muka SET status = 'selesai', riwayat = riwayat || $2::jsonb, diubah_pada = now()
       WHERE id = $1 AND status = 'cair'
-        AND EXISTS (SELECT 1 FROM uang_muka_spj l WHERE l.uang_muka_id = uang_muka.id)
+        AND EXISTS (
+          SELECT 1 FROM uang_muka_spj l
+          JOIN (${SQL_SPJ}) s ON s.jenis = l.jenis AND s.id = l.ref_id
+          WHERE l.uang_muka_id = uang_muka.id
+        )
         AND NOT EXISTS (
           SELECT 1 FROM uang_muka_spj l
-          LEFT JOIN pengajuan_spj p ON p.jenis = l.jenis AND p.ref_id = l.ref_id
+          JOIN (${SQL_SPJ}) s ON s.jenis = l.jenis AND s.id = l.ref_id
+          LEFT JOIN pengajuan_spj p ON p.jenis = s.jenis AND p.ref_id = s.id
           WHERE l.uang_muka_id = uang_muka.id AND COALESCE(p.status, 'belum') <> 'disetujui'
         )
       RETURNING id`,
@@ -164,6 +169,16 @@ async function spjTersedia(bidang) {
     [bidang],
   );
   return baris.map(denganLabel);
+}
+
+async function tautanSpj(jenis, refId) {
+  return satuBaris(
+    `SELECT u.id AS uang_muka_id, u.kode_akun, u.keperluan, u.status
+       FROM uang_muka_spj l
+       JOIN uang_muka u ON u.id = l.uang_muka_id
+      WHERE l.jenis = $1 AND l.ref_id = $2`,
+    [jenis, Number(refId)],
+  );
 }
 
 // Satu SPJ hanya untuk satu uang muka (UNIQUE): null kalau sudah terpakai.
@@ -209,6 +224,7 @@ module.exports = {
   bukaKembali,
   hapus,
   spjTersedia,
+  tautanSpj,
   tambahSpj,
   lepasSpj,
   terikatPagu,

@@ -94,6 +94,14 @@ function pasang(app, alat) {
     res.json(await db.daftar({ bidang, tahun: tahunSah(req.query.tahun) }));
   }));
 
+  app.get(`${alamat}/tautan`, auth.wajibLogin, rute("Gagal memeriksa tautan uang muka", async (req, res) => {
+    const jenis = teks(req.query.jenis, 60);
+    const refId = /^\d{1,15}$/.test(String(req.query.ref_id || "")) ? Number(req.query.ref_id) : 0;
+    if (!jenis || !refId) return res.json({ terhubung: false });
+    const t = await db.tautanSpj(jenis, refId);
+    res.json(t ? { terhubung: true, ...t } : { terhubung: false });
+  }));
+
   app.get(`${alamat}/:id`, auth.wajibLogin, rute("Gagal memuat uang muka", async (req, res) => {
     const baris = await ambil(req, res);
     if (baris) res.json({ ...baris, ajuan_sendiri: ajuanSendiri(baris, req.operator) });
@@ -165,6 +173,16 @@ function pasang(app, alat) {
     if (!baris.spj?.length) throw new GalatKwitansi("Hubungkan SPJ-nya dulu sebelum menyelesaikan uang muka.");
     if (baris.spj.some((s) => s.status_ppk !== "disetujui")) {
       throw new GalatKwitansi("Semua SPJ yang terhubung harus disetujui PPK dulu.");
+    }
+    const akunUm = String(baris.kode_akun || "").trim();
+    const spjBedaAkun = baris.spj.find((s) => {
+      const akunSpj = String(s.kode_akun || "").trim();
+      return akunUm && akunSpj && akunSpj !== akunUm;
+    });
+    if (spjBedaAkun) {
+      throw new GalatKwitansi(
+        `Kode akun SPJ (${spjBedaAkun.kode_akun}) berbeda dengan kode akun uang muka (${akunUm}).`,
+      );
     }
     const selisih = Number(baris.total_spj || 0) - Number(baris.nominal || 0);
     const catatanSelisih =
