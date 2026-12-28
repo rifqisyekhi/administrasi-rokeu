@@ -109,7 +109,7 @@ async function dokumenTerkunci(koneksi, jenis, refId) {
   const j = JENIS[jenis];
   const { rows } = await koneksi.query(
     `SELECT t.*, ${kolom(j).bidang} AS bidang, ${kolom(j).total} AS total,
-            ${j.uraian} AS uraian_ringkas, (${j.aktif}) AS aktif, (${j.siap}) AS siap
+            ${j.kolomAkun || "NULL"} AS akun_dokumen, ${j.uraian} AS uraian_ringkas, (${j.aktif}) AS aktif, (${j.siap}) AS siap
        FROM ${j.tabel} t ${j.gabung || ""}
       WHERE t.id = $1 ${j.saring ? `AND ${j.saring}` : ""}
       FOR UPDATE OF t`,
@@ -216,7 +216,7 @@ async function setujui(id, op) {
       [tahun, baris.length],
     );
     const awal = rows[0].terakhir - baris.length + 1;
-    const kodeAkun = String((j.kodeAkun ? j.kodeAkun() : d.isian?.kode_akun) || "").slice(0, 50);
+    const kodeAkun = String((j.kolomAkun ? d.akun_dokumen || j.akunBawaan() : d.isian?.kode_akun) || "").slice(0, 50);
 
     const nomor = [];
     const tercetak = {};

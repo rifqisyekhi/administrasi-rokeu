@@ -310,6 +310,14 @@ function Form({ operator }) {
       <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
         <div className="space-y-6 min-w-0">
           <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6 grid grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-4">
+            <AkunKegiatan
+              className="sm:col-span-2"
+              kegiatan={form.kegiatan}
+              kode={form.kode_akun}
+              disabled={bendahara}
+              ubahKegiatan={(v) => ubah("kegiatan", v)}
+              ubahKode={(v) => ubah("kode_akun", v)}
+            />
             <Medan wajib label={ATUR.keperluan.label} petunjuk={ATUR.keperluan.petunjuk} className="sm:col-span-2">
               <textarea rows={3} maxLength={ATUR.keperluan.maks} className={kelasInput} value={form.keperluan} onChange={(e) => ubah("keperluan", e.target.value)} />
             </Medan>
@@ -322,14 +330,6 @@ function Form({ operator }) {
             <Medan wajib label="Tanggal SPBY & Kwitansi">
               <InputTanggal className={kelasInput} value={form.tanggal} onChange={(e) => ubah("tanggal", e.target.value)} />
             </Medan>
-            <AkunKegiatan
-              className="sm:col-span-2"
-              kegiatan={form.kegiatan}
-              kode={form.kode_akun}
-              disabled={bendahara}
-              ubahKegiatan={(v) => ubah("kegiatan", v)}
-              ubahKode={(v) => ubah("kode_akun", v)}
-            />
             <Medan label="Nomor SPBY">{teks("nomor_spby", 100)}</Medan>
             <Medan label="No. BKU (Kwitansi)">{teks("no_bku", 50)}</Medan>
           </section>

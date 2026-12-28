@@ -5,6 +5,7 @@ import { jalur } from "../../jalur";
 import { angka, hariIni, kelasInput } from "../../bersama/alat";
 import { BagianFoto, Halaman, InputRupiah, KartuSimpan, Medan, PesanGalat, TtdOperator } from "../../bersama/Komponen";
 import InputTanggal from "../../bersama/InputTanggal";
+import { AkunKegiatan } from "../../bersama/PilihAkun";
 
 // =========================================================
 // FORM SERVIS KENDARAAN (BARU / UBAH)
@@ -30,6 +31,8 @@ export default function FormServis({ operator }) {
     biaya: "",
     nomor_spby: "",
     no_bku: "",
+    kegiatan: "",
+    kode_akun: "",
     ttd_penerima_nama: "",
     ttd_penerima_nip: "",
     keterangan: "",
@@ -43,7 +46,11 @@ export default function FormServis({ operator }) {
     let usang = false;
     const gagal = (e) => !usang && setGalat(e.message || "Gagal memuat data");
     apiKwitansi({ url: `${ALAMAT}/referensi` })
-      .then((r) => !usang && setRef(r))
+      .then((r) => {
+        if (usang) return;
+        setRef(r);
+        if (baru) setForm((f) => ({ ...f, kegiatan: f.kegiatan || r.kegiatan, kode_akun: f.kode_akun || r.akun }));
+      })
       .catch(gagal);
     if (!baru) {
       apiKwitansi({ url: `${ALAMAT}/${id}` })
@@ -57,6 +64,8 @@ export default function FormServis({ operator }) {
             biaya: String(b.biaya || ""),
             nomor_spby: b.nomor_spby || "",
             no_bku: b.no_bku || "",
+            kegiatan: b.kegiatan || "",
+            kode_akun: b.kode_akun || "",
             ttd_penerima_nama: b.ttd_penerima_nama || "",
             ttd_penerima_nip: b.ttd_penerima_nip || "",
             keterangan: b.keterangan || "",
@@ -137,6 +146,16 @@ export default function FormServis({ operator }) {
       <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
         <div className="space-y-6 min-w-0">
           <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6 grid grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-4">
+            {dariWeb && (
+              <AkunKegiatan
+                className="sm:col-span-2"
+                kegiatan={form.kegiatan}
+                kode={form.kode_akun}
+                disabled={bendahara}
+                ubahKegiatan={(v) => ubah("kegiatan", v)}
+                ubahKode={(v) => ubah("kode_akun", v)}
+              />
+            )}
             <Medan wajib label="Kendaraan dinas" className="sm:col-span-2">
               <select className={kelasInput} value={form.kendaraan_id} onChange={(e) => ubah("kendaraan_id", e.target.value)}>
                 {pilihanLama && (
@@ -158,14 +177,14 @@ export default function FormServis({ operator }) {
                 ))}
               </select>
             </Medan>
-            <Medan wajib label="Tanggal servis" petunjuk={dariWeb && "Dipakai juga sebagai tanggal SPBY"}>
-              <InputTanggal className={kelasInput} value={form.tanggal_servis} onChange={(e) => ubah("tanggal_servis", e.target.value)} />
+            <Medan wajib label="Nama bengkel" petunjuk={dariWeb && "Menjadi “Kepada” di SPBY"} className="sm:col-span-2">
+              <input maxLength={200} className={kelasInput} value={form.bengkel} onChange={(e) => ubah("bengkel", e.target.value)} />
             </Medan>
             <Medan wajib label="Biaya (Rp)">
               <InputRupiah value={form.biaya} onChange={(v) => ubah("biaya", angka(v))} />
             </Medan>
-            <Medan wajib label="Nama bengkel" petunjuk={dariWeb && "Menjadi “Kepada” di SPBY"} className={dariWeb ? "" : "sm:col-span-2"}>
-              <input maxLength={200} className={kelasInput} value={form.bengkel} onChange={(e) => ubah("bengkel", e.target.value)} />
+            <Medan wajib label="Tanggal servis" petunjuk={dariWeb && "Dipakai juga sebagai tanggal SPBY"}>
+              <InputTanggal className={kelasInput} value={form.tanggal_servis} onChange={(e) => ubah("tanggal_servis", e.target.value)} />
             </Medan>
             {dariWeb && (
               <>
@@ -202,8 +221,8 @@ export default function FormServis({ operator }) {
             ["Kendaraan", kendaraan?.nama || (pakaiLama && tersimpan.nama_kendaraan)],
             ["Nomor polisi", kendaraan?.plat || (pakaiLama && tersimpan.plat)],
             ["Kepada", form.bengkel],
-            ["Kegiatan", ref.kegiatan],
-            ["Kode akun", ref.akun],
+            ["Kegiatan", dariWeb ? form.kegiatan : ref.kegiatan],
+            ["Kode akun", dariWeb ? form.kode_akun : ref.akun],
           ]}
           total={form.biaya}
           kurang={kurang}

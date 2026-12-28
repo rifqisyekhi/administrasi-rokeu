@@ -40,6 +40,13 @@ function pasang(app, alat) {
     akun: process.env.SPBY_SERVIS_AKUN || "523129",
   };
 
+  // Data lama belum menyimpan kegiatan dan akunnya sendiri.
+  const denganAnggaran = (s) => ({
+    ...s,
+    kegiatan: s.kegiatan || anggaran.kegiatan,
+    kode_akun: s.kode_akun || anggaran.akun,
+  });
+
   db.pastikanSkema();
 
   const wajibPengelola = (req, res, next) => {
@@ -63,6 +70,12 @@ function pasang(app, alat) {
     if (!bengkel) throw new GalatKwitansi("Nama bengkel wajib diisi (\"Kepada\" di SPBY).");
     const biaya = periksaNominal(isian.biaya, "Biaya servis", GalatKwitansi);
 
+    const { kegiatan, kode_akun } = denganAnggaran({
+      kegiatan: teks(isian.kegiatan, 100) || lama?.kegiatan,
+      kode_akun: teks(isian.kode_akun, 50) || lama?.kode_akun,
+    });
+    if (!/^5\d{5}$/.test(kode_akun)) throw new GalatKwitansi("Pilih kode akun.");
+
     const foto = denganFoto ? await periksaFoto(isian.foto, { batas: BATAS, tersimpan: lama?.foto, GalatKwitansi }) : [];
     return {
       kendaraan_id: k ? k.id : lama.kendaraan_id,
@@ -75,6 +88,8 @@ function pasang(app, alat) {
       keterangan: teks(isian.keterangan, 500),
       nomor_spby: teks(isian.nomor_spby, 100),
       no_bku: teks(isian.no_bku, 50),
+      kegiatan,
+      kode_akun,
       foto,
     };
   }
@@ -88,7 +103,8 @@ function pasang(app, alat) {
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", `inline; filename="${nama}"`);
     try {
-      tulisServisPdf(servis, { pejabat, ...anggaran }, res);
+      const { kegiatan, kode_akun: akun } = denganAnggaran(servis);
+      tulisServisPdf(servis, { pejabat, kegiatan, akun }, res);
     } catch (err) {
       console.error("[SERVIS] Gagal membuat PDF:", err?.message || err);
       if (!res.headersSent) res.status(500).json({ error: "Gagal membuat PDF SPBY servis" });
@@ -134,7 +150,7 @@ function pasang(app, alat) {
   app.get("/api/kwitansi/servis-kendaraan/:id", ...lihat, async (req, res) => {
     try {
       const baris = await ambil(req, res);
-      if (baris) res.json(baris);
+      if (baris) res.json(baris.sumber === SUMBER_WEB ? denganAnggaran(baris) : baris);
     } catch (err) {
       balasGalat(res, err, "Gagal memuat data servis");
     }

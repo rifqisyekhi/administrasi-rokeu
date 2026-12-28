@@ -20,7 +20,8 @@
 // Hanya untuk tabel yang kolomnya tidak seragam (servis kendaraan):
 //   gabung    JOIN ke tabel pelengkap
 //   bidang, total, dibuatOleh   ekspresi SQL pengganti kolom bernama sama
-//   kodeAkun()                  pengganti isian.kode_akun
+//   kolomAkun                   kolom kode akun, pengganti isian.kode_akun
+//   akunBawaan()                akun kalau kolom itu kosong (data lama)
 //   tulisNomor(koneksi, id, nomor)  pengganti penulisan ke kolom isian;
 //             nomor = { kunci: "00013" }, atau { kunci: "" } saat dibatalkan
 
@@ -115,7 +116,8 @@ const JENIS = {
     aktif: "true",
     siap: "true",
     baris: satuBaris("no_bku"),
-    kodeAkun: () => process.env.SPBY_SERVIS_AKUN || "523129",
+    kolomAkun: "w.kode_akun",
+    akunBawaan: () => process.env.SPBY_SERVIS_AKUN || "523129",
     tulisNomor: (koneksi, id, nomor) =>
       koneksi.query("UPDATE spby_servis SET no_bku = $2 WHERE servis_id = $1", [id, nomor.no_bku]),
   },

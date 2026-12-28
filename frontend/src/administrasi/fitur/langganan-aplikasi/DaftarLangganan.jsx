@@ -532,7 +532,7 @@ function ModalBatal({ baris, tutup, selesai }) {
         </div>
 
         <label className="block mb-3">
-          <span className="block text-xs font-bold text-slate-600 mb-1.5">Alasan pembatalan</span>
+          <span className="block text-xs font-bold text-slate-600 mb-1.5">Alasan pembatalan <span className="text-rose-500">*</span></span>
           <textarea
             rows={2}
             className={kelasInput + " w-full"}

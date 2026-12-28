@@ -785,10 +785,14 @@ export default function DaftarKonsumsi({ operator }) {
 
             <p className="text-xs text-slate-600 mb-4 leading-relaxed">
               Anda akan membatalkan kegiatan{" "}
-              <strong className="text-navy">{modalBatal.nama_kegiatan}</strong>. Masukkan alasan pembatalan di bawah ini:
+              <strong className="text-navy">{modalBatal.nama_kegiatan}</strong>.
             </p>
 
+            <label htmlFor="alasan-batal-konsumsi" className="block text-xs font-bold text-slate-700 mb-1.5">
+              Alasan Pembatalan <span className="text-rose-500">*</span>
+            </label>
             <textarea
+              id="alasan-batal-konsumsi"
               className={kelasInput + " w-full h-24 mb-4 resize-none"}
               placeholder="Contoh: Rapat ditunda atau alokasi anggaran dibatalkan..."
               value={alasanBatal}

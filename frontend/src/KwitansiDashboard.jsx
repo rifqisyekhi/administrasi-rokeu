@@ -592,7 +592,7 @@ function ModalBatal({ baris, tutup, selesai }) {
         </div>
 
         <div className="mb-4">
-          <Label>Peserta yang dibatalkan</Label>
+          <Label>Peserta yang dibatalkan <span className="text-rose-500">*</span></Label>
           {!peserta ? (
             <Loader2 className="w-4 h-4 text-brand animate-spin" />
           ) : (
@@ -637,7 +637,7 @@ function ModalBatal({ baris, tutup, selesai }) {
         </div>
 
         <label className="block mb-3">
-          <Label>Alasan pembatalan</Label>
+          <Label>Alasan pembatalan <span className="text-rose-500">*</span></Label>
           <textarea
             rows={2}
             className={kelasInput + " w-full"}

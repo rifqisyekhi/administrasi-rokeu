@@ -23,6 +23,8 @@ const KOLOM = `
   COALESCE(w.no_bku, '') AS no_bku,
   COALESCE(w.ttd_penerima_nama, '') AS ttd_penerima_nama,
   COALESCE(w.ttd_penerima_nip, '') AS ttd_penerima_nip,
+  COALESCE(w.kegiatan, '') AS kegiatan,
+  COALESCE(w.kode_akun, '') AS kode_akun,
   COALESCE(w.diubah_oleh, '') AS diubah_oleh
 `;
 const DARI = "FROM servis_kendaraan s LEFT JOIN spby_servis w ON w.servis_id = s.id";
@@ -82,8 +84,8 @@ async function buat({ isian, operator }) {
     );
     await koneksi.query(
       `INSERT INTO spby_servis
-         (servis_id, nomor_spby, no_bku, ttd_penerima_nama, ttd_penerima_nip, foto, dibuat_oleh, diubah_oleh)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$7)`,
+         (servis_id, nomor_spby, no_bku, ttd_penerima_nama, ttd_penerima_nip, foto, dibuat_oleh, diubah_oleh, kegiatan, kode_akun)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$8,$9)`,
       [
         rows[0].id,
         isian.nomor_spby,
@@ -92,6 +94,8 @@ async function buat({ isian, operator }) {
         isian.ttd_penerima_nip || "",
         JSON.stringify(isian.foto),
         operator.nama,
+        isian.kegiatan,
+        isian.kode_akun,
       ],
     );
     return rows[0].id;
@@ -118,14 +122,16 @@ async function ubah(id, { isian, dariWeb, operator }) {
     if (dariWeb) {
       await koneksi.query(
         `INSERT INTO spby_servis
-           (servis_id, nomor_spby, no_bku, ttd_penerima_nama, ttd_penerima_nip, foto, dibuat_oleh, diubah_oleh)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$7)
+           (servis_id, nomor_spby, no_bku, ttd_penerima_nama, ttd_penerima_nip, foto, dibuat_oleh, diubah_oleh, kegiatan, kode_akun)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$8,$9)
          ON CONFLICT (servis_id) DO UPDATE
            SET nomor_spby = EXCLUDED.nomor_spby,
                no_bku = EXCLUDED.no_bku,
                ttd_penerima_nama = EXCLUDED.ttd_penerima_nama,
                ttd_penerima_nip = EXCLUDED.ttd_penerima_nip,
                foto = EXCLUDED.foto,
+               kegiatan = EXCLUDED.kegiatan,
+               kode_akun = EXCLUDED.kode_akun,
                diubah_oleh = EXCLUDED.diubah_oleh,
                diubah_pada = now()`,
         [
@@ -136,6 +142,8 @@ async function ubah(id, { isian, dariWeb, operator }) {
           isian.ttd_penerima_nip || "",
           JSON.stringify(isian.foto),
           operator.nama,
+          isian.kegiatan,
+          isian.kode_akun,
         ],
       );
     }

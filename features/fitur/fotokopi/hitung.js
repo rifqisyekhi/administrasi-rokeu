@@ -96,6 +96,9 @@ function periksaIsian(mentah) {
     };
   });
 
+  const kosong = items.findIndex((it) => it.volume <= 0 || it.hargaSatuan <= 0);
+  if (kosong >= 0) throw new GalatKwitansi(`Volume dan harga satuan item ${kosong + 1} wajib diisi (lebih dari 0).`);
+
   return {
     akun: teks(isian.akun, 200),
     dalam_rangka: dalamRangka,

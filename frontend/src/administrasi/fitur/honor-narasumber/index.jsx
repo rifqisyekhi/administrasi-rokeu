@@ -212,6 +212,17 @@ function Form({ operator }) {
       <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
         <div className="space-y-6 min-w-0">
           <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6 grid sm:grid-cols-2 gap-4">
+            <AkunKegiatan
+              className="sm:col-span-2"
+              kegiatan={form.kegiatan}
+              kode={form.kode_akun}
+              disabled={hanyaLihat}
+              ubahKegiatan={(v) => setForm((f) => ({ ...f, kegiatan: v }))}
+              ubahKode={(v) => setForm((f) => ({ ...f, kode_akun: v }))}
+            />
+            <Medan wajib label="Dalam rangka / Nama Kegiatan" className="sm:col-span-2">
+              <textarea rows={2} className={kelasInput} value={form.dalam_rangka} onChange={(e) => setForm((f) => ({ ...f, dalam_rangka: e.target.value }))} />
+            </Medan>
             <Medan label="Jenis Honorarium">
               <select className={kelasInput} value={form.jenis_honor} onChange={(e) => setForm((f) => ({ ...f, jenis_honor: e.target.value }))}>
                 <option value="narasumber">Honorarium Narasumber / Moderator</option>
@@ -221,17 +232,6 @@ function Form({ operator }) {
             <Medan wajib label="Tanggal Kegiatan">
               <InputTanggal className={kelasInput} value={form.tanggal_kegiatan} onChange={(e) => setForm((f) => ({ ...f, tanggal_kegiatan: e.target.value }))} />
             </Medan>
-            <Medan wajib label="Dalam rangka / Nama Kegiatan" className="sm:col-span-2">
-              <textarea rows={2} className={kelasInput} value={form.dalam_rangka} onChange={(e) => setForm((f) => ({ ...f, dalam_rangka: e.target.value }))} />
-            </Medan>
-            <AkunKegiatan
-              className="sm:col-span-2"
-              kegiatan={form.kegiatan}
-              kode={form.kode_akun}
-              disabled={hanyaLihat}
-              ubahKegiatan={(v) => setForm((f) => ({ ...f, kegiatan: v }))}
-              ubahKode={(v) => setForm((f) => ({ ...f, kode_akun: v }))}
-            />
             <Medan label="Nomor SPBY">
               <input className={kelasInput} value={form.nomor_spby} onChange={(e) => setForm((f) => ({ ...f, nomor_spby: e.target.value }))} />
             </Medan>
@@ -325,7 +325,12 @@ function Form({ operator }) {
             ["Netto", rupiah(totalBruto - totalPajak)],
           ]}
           total={totalBruto}
-          kurang={[!form.dalam_rangka.trim() && "nama kegiatan", totalBruto <= 0 && "tarif"].filter(Boolean)}
+          kurang={[
+            !form.tanggal_kegiatan && "tanggal kegiatan",
+            !form.dalam_rangka.trim() && "nama kegiatan",
+            form.penerima.some((p) => !p.nama.trim()) && "nama penerima",
+            form.penerima.some((p) => !(Number(p.tarif) > 0)) && "tarif",
+          ].filter(Boolean)}
           proses={proses}
           lihatPdf={
             hanyaLihat && baru

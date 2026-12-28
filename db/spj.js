@@ -25,7 +25,6 @@ const TAMBAHAN = {
   // punya baris spby_servis. Tabel ini tidak punya kolom isian.
   "servis-kendaraan": {
     akun: "523129",
-    tanpaIsian: true,
     gabung: "LEFT JOIN spby_servis w ON w.servis_id = t.id",
     saring: "",
   },
@@ -37,8 +36,8 @@ const TAMBAHAN = {
 
 // Enam angka berawalan 52, dari "521119" maupun "026.01.WA....521119".
 const kolomAkun = (x) =>
-  x.tanpaIsian
-    ? `'${x.akun}'`
+  x.kolomAkun
+    ? `COALESCE(NULLIF(${x.kolomAkun}, ''), '${x.akun}')`
     : `COALESCE(
          substring(t.isian->>'akun_kode' FROM '52[0-9]{4}'),
          substring(t.isian->>'kode_akun' FROM '52[0-9]{4}'),
@@ -55,7 +54,7 @@ const SQL_SPJ = Object.entries(JENIS)
     return `
     SELECT '${jenis}'::text AS jenis, t.id::bigint AS id, ${j.bidang || "t.bidang"} AS bidang,
            to_char(${j.tanggal}, 'YYYY-MM-DD') AS tanggal, (${j.uraian})::text AS uraian,
-           ${kolomAkun(x)}::text AS kode_akun,
+           ${kolomAkun(j)}::text AS kode_akun,
            ${total}::bigint AS bruto, ${pajak}::bigint AS pajak, (${total} - ${pajak})::bigint AS netto
       FROM ${j.tabel} t ${j.gabung || ""}
      WHERE (${j.aktif}) AND (${j.siap}) ${j.saring ? `AND ${j.saring}` : ""}`;

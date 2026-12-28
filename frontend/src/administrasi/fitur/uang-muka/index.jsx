@@ -339,15 +339,7 @@ function FormDetail({ operator }) {
         <div className="space-y-6 min-w-0">
           <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6 space-y-4">
             <div className="grid sm:grid-cols-2 gap-4">
-              <Medan label="Tanggal">
-                <InputTanggal
-                  disabled={!bisaEdit}
-                  className={kelasInput}
-                  value={form.tanggal}
-                  onChange={(e) => setForm((f) => ({ ...f, tanggal: e.target.value }))}
-                />
-              </Medan>
-              <Medan label="Kode Akun">
+              <Medan wajib label="Kode akun" className="sm:col-span-2">
                 <select
                   disabled={!bisaEdit}
                   className={kelasInput}
@@ -365,7 +357,7 @@ function FormDetail({ operator }) {
                   )}
                 </select>
               </Medan>
-              <Medan label="Keperluan" className="sm:col-span-2">
+              <Medan wajib label="Keperluan" className="sm:col-span-2">
                 <textarea
                   rows={2}
                   disabled={!bisaEdit}
@@ -375,8 +367,16 @@ function FormDetail({ operator }) {
                   onChange={(e) => setForm((f) => ({ ...f, keperluan: e.target.value }))}
                 />
               </Medan>
-              <Medan label="Nominal Uang Muka (Rp)" className="sm:col-span-2">
+              <Medan wajib label="Nominal Uang Muka (Rp)">
                 <InputRupiah disabled={!bisaEdit} value={form.nominal} onChange={(v) => setForm((f) => ({ ...f, nominal: angka(v) }))} />
+              </Medan>
+              <Medan wajib label="Tanggal">
+                <InputTanggal
+                  disabled={!bisaEdit}
+                  className={kelasInput}
+                  value={form.tanggal}
+                  onChange={(e) => setForm((f) => ({ ...f, tanggal: e.target.value }))}
+                />
               </Medan>
             </div>
           </section>
@@ -669,7 +669,7 @@ function FormDetail({ operator }) {
             </p>
             <div>
               <label htmlFor="alasan-buka-kembali" className="block text-xs font-bold text-slate-600 mb-1.5">
-                Alasan membuka kembali *
+                Alasan membuka kembali <span className="text-rose-500">*</span>
               </label>
               <textarea
                 id="alasan-buka-kembali"

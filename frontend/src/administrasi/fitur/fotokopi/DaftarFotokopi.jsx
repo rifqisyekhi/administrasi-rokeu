@@ -680,7 +680,7 @@ export default function DaftarFotokopi({ operator }) {
 
             <div className="space-y-3 mb-5">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">Alasan Pembatalan</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">Alasan Pembatalan <span className="text-rose-500">*</span></label>
                 <textarea
                   rows={3}
                   className={kelasInput + " w-full resize-none"}

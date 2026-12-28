@@ -30,13 +30,6 @@ import { AkunLengkap } from "../../bersama/PilihAkun";
 const rupiah = (n) => "Rp " + Math.floor(Number(n) || 0).toLocaleString("id-ID");
 const hariIni = () => new Date().toISOString().slice(0, 10);
 
-const DAFTAR_BIDANG = [
-  { kode: "TU", label: "TU — Bidang Tata Usaha" },
-  { kode: "AKLAP", label: "AKLAP — Bidang Akuntansi & Pelaporan" },
-  { kode: "PTUK", label: "PTUK — Bidang Perbendaharaan & TUK" },
-  { kode: "BMN", label: "BMN — Bidang Pengelolaan BMN" },
-  { kode: "PA", label: "PA — Bidang Perencanaan & Anggaran" },
-];
 
 const AKUN_BAWAAN = "026.01.WA.2158.EBD.955.051.E.522141";
 
@@ -76,8 +69,7 @@ const STATUS_PAJAK_OPTIONS = [
 
 const DAFTAR_SATUAN = ["Bulan", "Unit", "Paket", "Hari", "Lembar"];
 
-const FORM_KOSONG = (bidangAwal = "") => ({
-  bidang: bidangAwal,
+const FORM_KOSONG = () => ({
   akun: AKUN_BAWAAN,
   dalam_rangka: "",
   tempat_kegiatan: "",
@@ -110,13 +102,12 @@ const cariStatusPajak = (label, persen) =>
   STATUS_PAJAK_OPTIONS[0];
 
 // Isian tersimpan (atau draf) → bentuk form. Baris lama memakai namaItem/porsi.
-const isianKeForm = (isian = {}, bidang = "") => {
-  const dasar = FORM_KOSONG(bidang);
+const isianKeForm = (isian = {}) => {
+  const dasar = FORM_KOSONG();
   const hasil = { ...dasar };
   for (const k of Object.keys(dasar)) {
     if (k !== "items" && isian[k] !== undefined && isian[k] !== null) hasil[k] = isian[k];
   }
-  hasil.bidang = bidang;
   hasil.dalam_rangka = isian.dalam_rangka || isian.nama_kegiatan || "";
   hasil.tempat_kegiatan = isian.tempat_kegiatan || isian.lokasi_detail || "";
   hasil.tanggal_selesai = isian.tanggal_selesai || isian.tanggal_kegiatan || dasar.tanggal_selesai;
@@ -144,9 +135,8 @@ export default function FormFotokopi({ operator }) {
   const navigate = useNavigate();
 
   const bendahara = ["bendahara", "ppk"].includes(operator?.peran);
-  const bidangTetap = operator?.peran === "operator" ? operator?.bidang || "" : "";
 
-  const [form, setForm] = useState(() => FORM_KOSONG(bidangTetap));
+  const [form, setForm] = useState(FORM_KOSONG);
   const [pejabat, setPejabat] = useState(null);
   const [statusTersimpan, setStatusTersimpan] = useState("");
   const [memuat, setMemuat] = useState(!baru);
@@ -177,7 +167,7 @@ export default function FormFotokopi({ operator }) {
     apiKwitansi({ url: `api/kwitansi/fotokopi/${id}` })
       .then((data) => {
         if (usang || !data) return;
-        setForm(isianKeForm(data.isian || {}, data.bidang || ""));
+        setForm(isianKeForm(data.isian || {}));
         setStatusTersimpan(data.status || "");
         setGalat("");
       })
@@ -251,7 +241,7 @@ export default function FormFotokopi({ operator }) {
   // Tombol "Kosongkan"
   const kosongkanForm = () => {
     setForm((prev) => ({
-      ...FORM_KOSONG(bidangTetap || (baru ? "" : prev.bidang)),
+      ...FORM_KOSONG(),
       ttd_penerima_nama: prev.ttd_penerima_nama,
       ttd_penerima_nip: prev.ttd_penerima_nip,
     }));
@@ -286,10 +276,6 @@ export default function FormFotokopi({ operator }) {
   // Simpan ke daftar: hanya lewat API. Gagal → pesan galat, form tetap terbuka.
   const simpanKeDaftar = async () => {
     if (terkunci) return;
-    if (!form.bidang) {
-      kabari("Pilih bidang pelaksana kegiatan terlebih dahulu", "error");
-      return;
-    }
     if (!form.dalam_rangka.trim()) {
       kabari("Isi nama kegiatan / keperluan sewa terlebih dahulu", "error");
       return;
@@ -298,12 +284,16 @@ export default function FormFotokopi({ operator }) {
       kabari("Isi nama rekanan / penyedia jasa sewa terlebih dahulu", "error");
       return;
     }
+    if (form.items.some((it) => !(Number(it.hargaSatuan) > 0))) {
+      kabari("Isi harga satuan di semua rincian terlebih dahulu", "error");
+      return;
+    }
 
     setMenyimpan(true);
     try {
       const isian = siapkanIsian();
       if (baru) {
-        await apiKwitansi({ url: "api/kwitansi/fotokopi", method: "POST", body: { isian, bidang: form.bidang } });
+        await apiKwitansi({ url: "api/kwitansi/fotokopi", method: "POST", body: { isian } });
       } else {
         await apiKwitansi({ url: `api/kwitansi/fotokopi/${id}`, method: "PUT", body: { isian } });
       }
@@ -413,27 +403,6 @@ export default function FormFotokopi({ operator }) {
                 </div>
 
                 <div className="space-y-4">
-                  {/* Bidang */}
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Bidang <span className="text-rose-500">*</span>
-                    </label>
-                    <select
-                      className={kelasInput}
-                      value={form.bidang}
-                      disabled={Boolean(bidangTetap) || !baru}
-                      onChange={(e) => setField("bidang", e.target.value)}
-                      required
-                    >
-                      <option value="">— Pilih bidang —</option>
-                      {DAFTAR_BIDANG.map((b) => (
-                        <option key={b.kode} value={b.kode}>
-                          {b.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
                   {/* Akun */}
                   <AkunLengkap
                     value={form.akun}
@@ -692,7 +661,7 @@ export default function FormFotokopi({ operator }) {
                           </div>
                           <div>
                             <label className="block text-xs font-bold text-slate-700 mb-1">
-                              Harga Satuan
+                              Harga Satuan <span className="text-rose-500">*</span>
                             </label>
                             <input
                               type="number"
@@ -733,13 +702,6 @@ export default function FormFotokopi({ operator }) {
                   <FileText className="w-4 h-4 text-brand" />
                   <span>Rincian</span>
                 </div>
-
-                {/* Warning jika belum pilih bidang */}
-                {!form.bidang && (
-                  <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold leading-relaxed">
-                    Bidang pelaksana kegiatan belum dipilih.
-                  </div>
-                )}
 
                 <div className="space-y-3 text-xs">
                   <div className="flex justify-between items-center py-1 border-b border-mist/50">

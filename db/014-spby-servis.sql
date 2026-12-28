@@ -34,5 +34,8 @@ CREATE TABLE IF NOT EXISTS spby_servis (
 ALTER TABLE spby_servis ADD COLUMN IF NOT EXISTS no_bku TEXT NOT NULL DEFAULT '';
 ALTER TABLE spby_servis ADD COLUMN IF NOT EXISTS ttd_penerima_nama TEXT NOT NULL DEFAULT '';
 ALTER TABLE spby_servis ADD COLUMN IF NOT EXISTS ttd_penerima_nip TEXT NOT NULL DEFAULT '';
+-- Kosong = data lama, dibaca sebagai akun bawaan servis (523129).
+ALTER TABLE spby_servis ADD COLUMN IF NOT EXISTS kegiatan TEXT NOT NULL DEFAULT '';
+ALTER TABLE spby_servis ADD COLUMN IF NOT EXISTS kode_akun TEXT NOT NULL DEFAULT '';
 
 COMMIT;

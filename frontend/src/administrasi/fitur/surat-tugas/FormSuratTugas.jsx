@@ -284,6 +284,14 @@ export default function FormSuratTugas({ operator }) {
                 ))}
               </div>
               <div className="grid sm:grid-cols-2 gap-4">
+                <Medan wajib label="Kode akun" petunjuk={form.akun && `Kode lengkap: ${form.akun}`} className="sm:col-span-2">
+                  <select className={kelasInput} value={form.akun} onChange={(e) => ubah("akun", e.target.value)}>
+                    <option value="">— Pilih akun —</option>
+                    {akunTersedia.map((a) => (
+                      <option key={a.kode} value={a.kode}>{a.kode.split(".").pop()} — {a.uraian}</option>
+                    ))}
+                  </select>
+                </Medan>
                 <Medan wajib label="Dalam rangka" className="sm:col-span-2" petunjuk='Nama kegiatan, tanpa awalan "dalam rangka". Dipakai di Menimbang dan Untuk.'>
                   <textarea rows={2} className={kelasInput} value={form.maksud} onChange={(e) => ubah("maksud", e.target.value)} />
                 </Medan>
@@ -349,14 +357,6 @@ export default function FormSuratTugas({ operator }) {
                     min={form.tanggal_mulai}
                     onChange={(e) => ubah("tanggal_selesai", e.target.value)}
                   />
-                </Medan>
-                <Medan wajib label="Kode akun" petunjuk={form.akun && `Kode lengkap: ${form.akun}`} className="sm:col-span-2">
-                  <select className={kelasInput} value={form.akun} onChange={(e) => ubah("akun", e.target.value)}>
-                    <option value="">— Pilih akun —</option>
-                    {akunTersedia.map((a) => (
-                      <option key={a.kode} value={a.kode}>{a.kode.split(".").pop()} — {a.uraian}</option>
-                    ))}
-                  </select>
                 </Medan>
               </div>
             </section>

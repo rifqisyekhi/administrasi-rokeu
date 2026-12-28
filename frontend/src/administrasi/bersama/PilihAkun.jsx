@@ -55,7 +55,7 @@ function Pilihan({ kode, ubahKode, kegiatan, ubahKegiatan, contoh, salah, cetak,
   return (
     <div className={`min-w-0 ${className}`}>
       <label htmlFor={`${nomor}-akun`} className="block text-xs font-bold text-slate-600 mb-1.5">
-        Kode akun
+        Kode akun <span className="text-rose-500">*</span>
       </label>
       <select id={`${nomor}-akun`} className={kelasInput} value={kode} disabled={terkunci} onChange={(e) => ubahKode(e.target.value)}>
         {!kode && <option value="">— Pilih akun —</option>}
