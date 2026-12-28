@@ -5,6 +5,7 @@ import { apiKwitansi, bukaPdf } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
 import { hariIni, kelasSaring, rupiah, tgl } from "../../bersama/alat";
 import { AksiBaris, Halaman, KartuRingkas, PesanGalat, Toast } from "../../bersama/Komponen";
+import { konfirmasi } from "../../bersama/Dialog";
 
 // =========================================================
 // DAFTAR SERVIS KENDARAAN DINAS
@@ -69,8 +70,14 @@ export default function DaftarServis({ operator }) {
   }, [daftar, jenis, cari]);
 
   const hapus = async (d) => {
-    const tanya = `Hapus data servis ${d.nama_kendaraan} (${d.plat || "-"}) tanggal ${tgl(d.tanggal_servis)}? Data juga hilang dari rekap kendaraan dan tidak bisa dikembalikan.`;
-    if (!window.confirm(tanya)) return;
+    const ok = await konfirmasi({
+      judul: "Hapus Data Servis?",
+      pesan: `Hapus data servis ${d.nama_kendaraan} (${d.plat || "-"}) tanggal ${tgl(d.tanggal_servis)}? Data juga hilang dari rekap kendaraan dan tidak bisa dikembalikan.`,
+      labelYa: "Hapus",
+      nada: "bahaya",
+      ikon: "hapus",
+    });
+    if (!ok) return;
     try {
       await apiKwitansi({ url: `api/kwitansi/servis-kendaraan/${d.id}`, method: "DELETE" });
       kabari("Data servis dihapus");

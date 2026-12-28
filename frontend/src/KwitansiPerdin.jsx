@@ -20,6 +20,7 @@ import {
   ScrollText,
 } from "lucide-react";
 import InputTanggal from "./administrasi/bersama/InputTanggal";
+import { konfirmasi } from "./administrasi/bersama/Dialog";
 
 // =========================================================
 // FORM PERJALANAN DINAS (BARU / UBAH)
@@ -319,7 +320,13 @@ export default function KwitansiPerdin({ operator }) {
   // selesai (lengkapi biaya riil). Perubahan form yang belum disimpan ikut
   // disimpan dulu supaya tidak hilang.
   const lanjutkanSelesai = async () => {
-    if (!window.confirm("Perjalanan sudah selesai? Uang muka yang tercatat dikunci, lalu lengkapi biaya riil (hotel, tiket, taksi) dan cetak dokumen lengkap.")) return;
+    const ok = await konfirmasi({
+      judul: "Perjalanan Sudah Selesai?",
+      pesan: "Uang muka yang tercatat akan dikunci, lalu lengkapi biaya riil (hotel, tiket, taksi) dan cetak dokumen lengkap.",
+      labelYa: "Ya, Lanjutkan",
+      nada: "sukses",
+    });
+    if (!ok) return;
     setMelanjutkan(true);
     try {
       await apiKwitansi({ url: `api/kwitansi/perjalanan/${id}`, method: "PUT", body: { isian: form } });

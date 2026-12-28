@@ -7,6 +7,7 @@ import { apiKwitansi, bukaPdf } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
 import { angka, hariIni, kelasInput, kelasSaring, rupiah, tgl } from "../../bersama/alat";
 import { AksiBaris, Halaman, InputRupiah, KartuRingkas, KartuSimpan, Medan, PesanGalat, Toast, TtdOperator } from "../../bersama/Komponen";
+import { konfirmasi } from "../../bersama/Dialog";
 import InputTanggal from "../../bersama/InputTanggal";
 import { AkunKegiatan } from "../../bersama/PilihAkun";
 
@@ -51,7 +52,14 @@ function Daftar({ operator }) {
   }, [daftar, cari]);
 
   const hapus = async (d) => {
-    if (!window.confirm(`Hapus honor "${d.nama_kegiatan}"?`)) return;
+    const ok = await konfirmasi({
+      judul: "Hapus Data Honor?",
+      pesan: `Hapus honor "${d.nama_kegiatan}"? Data tidak bisa dikembalikan.`,
+      labelYa: "Hapus",
+      nada: "bahaya",
+      ikon: "hapus",
+    });
+    if (!ok) return;
     try {
       await apiKwitansi({ url: `${ALAMAT}/${d.id}`, method: "DELETE" });
       kabari("Data honor dihapus");

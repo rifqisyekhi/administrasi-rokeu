@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { BookOpenCheck, CheckCircle2, ExternalLink, Loader2, RotateCcw, Search, Send, Undo2, XCircle } from "lucide-react";
 import { apiKwitansi } from "../services/sesiKwitansi";
 import { Halaman, KartuRingkas, PesanGalat, Toast } from "./bersama/Komponen";
+import { konfirmasi, mintaIsian } from "./bersama/Dialog";
 import { hariIni, kelasSaring, rupiah, tgl, tglWaktu } from "./bersama/alat";
 import { jalur } from "./jalur";
 import { namaPersetujuan } from "./menu";
@@ -198,30 +199,63 @@ export default function Persetujuan({ operator }) {
   };
 
   const ajukan = (d) => jalankan(d, "ajukan", null, "Diajukan ke PPK");
-  const tarik = (d) => {
-    if (window.confirm(`Tarik pengajuan "${d.uraian}"? Dokumen bisa diubah lagi lalu diajukan ulang.`)) {
-      jalankan(d, "tarik", {}, "Pengajuan ditarik");
-    }
+  const tarik = async (d) => {
+    const ok = await konfirmasi({
+      judul: "Tarik Pengajuan?",
+      pesan: `Tarik pengajuan "${d.uraian}"? Dokumen bisa diubah lagi lalu diajukan ulang.`,
+      labelYa: "Ya, Tarik",
+      nada: "peringatan",
+    });
+    if (ok) jalankan(d, "tarik", {}, "Pengajuan ditarik");
   };
-  const setujui = (d) => {
-    const lebihPagu = d.anggaran?.pagu > 0 && d.anggaran.sisa < 0 ? `Perhatian: melebihi pagu akun ${d.anggaran.kode_akun} sebesar ${rupiah(-d.anggaran.sisa)}. ` : "";
+  const setujui = async (d) => {
+    const peringatan =
+      d.anggaran?.pagu > 0 && d.anggaran.sisa < 0
+        ? `Perhatian: melebihi pagu akun ${d.anggaran.kode_akun} sebesar ${rupiah(-d.anggaran.sisa)}.`
+        : "";
     if (d.isUangMuka) {
-      if (window.confirm(`${lebihPagu}Setujui Uang Muka "${d.uraian}" sebesar ${rupiah(d.nilai)}?`)) {
-        jalankan(d, "setujui", {}, "Uang muka disetujui");
-      }
+      const ok = await konfirmasi({
+        judul: "Setujui Uang Muka?",
+        pesan: `Setujui Uang Muka "${d.uraian}" sebesar ${rupiah(d.nilai)}?`,
+        peringatan,
+        labelYa: "Ya, Setujui",
+        nada: "sukses",
+      });
+      if (ok) jalankan(d, "setujui", {}, "Uang muka disetujui");
       return;
     }
-    if (window.confirm(`${lebihPagu}Setujui ${d.label} "${d.uraian}" sebesar ${rupiah(d.nilai)}? Nomor BKU akan terbit dan tidak bisa dipakai ulang.`)) {
-      jalankan(d, "setujui", {}, (h) => `Disetujui. Nomor BKU ${h.nomor.join(", ")}`);
-    }
+    const ok = await konfirmasi({
+      judul: `Setujui ${d.label}?`,
+      pesan: `Setujui ${d.label} "${d.uraian}" sebesar ${rupiah(d.nilai)}? Nomor BKU akan terbit dan tidak bisa dipakai ulang.`,
+      peringatan,
+      labelYa: "Ya, Setujui",
+      nada: "sukses",
+    });
+    if (ok) jalankan(d, "setujui", {}, (h) => `Disetujui. Nomor BKU ${h.nomor.join(", ")}`);
   };
-  const kembalikan = (d) => {
-    const catatan = window.prompt(`Catatan perbaikan untuk operator ${d.bidang}:`);
-    if (catatan?.trim()) jalankan(d, "kembalikan", { catatan }, "Dikembalikan ke operator");
+  const kembalikan = async (d) => {
+    const catatan = await mintaIsian({
+      judul: "Kembalikan ke Operator",
+      pesan: `Tulis catatan perbaikan untuk operator ${d.bidang} pada "${d.uraian}".`,
+      labelInput: "Catatan perbaikan",
+      placeholder: "Contoh: Lengkapi bukti lampiran atau perbaiki kode akun...",
+      labelYa: "Kembalikan",
+      pesanWajib: "Catatan perbaikan wajib diisi.",
+      nada: "bahaya",
+    });
+    if (catatan) jalankan(d, "kembalikan", { catatan }, "Dikembalikan ke operator");
   };
-  const batalkan = (d) => {
-    const alasan = window.prompt(`Batalkan persetujuan "${d.uraian}"? Nomor BKU ${d.nomor_bku} akan ditandai batal. Tulis alasannya:`);
-    if (alasan?.trim()) jalankan(d, "batalkan", { alasan }, "Persetujuan dibatalkan");
+  const batalkan = async (d) => {
+    const alasan = await mintaIsian({
+      judul: "Batalkan Persetujuan?",
+      pesan: `Persetujuan "${d.uraian}" akan dibatalkan dan Nomor BKU ${d.nomor_bku} akan ditandai batal.`,
+      labelInput: "Alasan pembatalan",
+      placeholder: "Tulis alasan pembatalan persetujuan...",
+      labelYa: "Batalkan Persetujuan",
+      pesanWajib: "Alasan pembatalan wajib diisi.",
+      nada: "bahaya",
+    });
+    if (alasan) jalankan(d, "batalkan", { alasan }, "Persetujuan dibatalkan");
   };
 
   const aksi = (d) => {

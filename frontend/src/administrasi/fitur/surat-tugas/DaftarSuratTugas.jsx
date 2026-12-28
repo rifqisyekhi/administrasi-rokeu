@@ -4,6 +4,7 @@ import { AlertCircle, CheckCircle2, FileText, Loader2, Pencil, Plane, Plus, Scro
 import { apiKwitansi, bukaPdf } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
 import { rentang, tgl } from "../../bersama/alat";
+import { konfirmasi } from "../../bersama/Dialog";
 
 // =========================================================
 // DAFTAR SURAT TUGAS (TAHAP 1 PERJALANAN DINAS)
@@ -83,7 +84,14 @@ export default function DaftarSuratTugas({ operator }) {
   };
 
   const hapus = async (d) => {
-    if (!window.confirm(`Hapus permanen surat tugas "${d.nomor || d.maksud}"? Data tidak bisa dikembalikan.`)) return;
+    const ok = await konfirmasi({
+      judul: "Hapus Permanen Surat Tugas?",
+      pesan: `Hapus permanen surat tugas "${d.nomor || d.maksud}"? Data tidak bisa dikembalikan.`,
+      labelYa: "Hapus Permanen",
+      nada: "bahaya",
+      ikon: "hapus",
+    });
+    if (!ok) return;
     try {
       await apiKwitansi({ url: `api/kwitansi/surat-tugas/${d.id}`, method: "DELETE" });
       kabari("Surat tugas dihapus");

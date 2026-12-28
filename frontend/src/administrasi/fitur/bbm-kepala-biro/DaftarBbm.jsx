@@ -19,6 +19,7 @@ import { apiKwitansi, bukaPdf } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
 import InputTanggal from "../../bersama/InputTanggal";
 import { tgl } from "../../bersama/alat";
+import { konfirmasi } from "../../bersama/Dialog";
 
 // =========================================================
 // DASHBOARD BBM KEPALA BIRO PER BIDANG
@@ -142,7 +143,13 @@ export default function DaftarBbm({ operator }) {
   };
 
   const pulihkan = async (d) => {
-    if (!window.confirm(`Pulihkan data BBM "${d.jenis_bbm}"?`)) return;
+    const ok = await konfirmasi({
+      judul: "Pulihkan Data BBM?",
+      pesan: `Pulihkan data BBM "${d.jenis_bbm}" ke daftar aktif?`,
+      labelYa: "Ya, Pulihkan",
+      nada: "utama",
+    });
+    if (!ok) return;
     try {
       await apiKwitansi({
         url: `api/kwitansi/bbm-kepala-biro/${d.id}/pulihkan`,
@@ -157,7 +164,14 @@ export default function DaftarBbm({ operator }) {
   };
 
   const hapus = async (d) => {
-    if (!window.confirm(`Hapus permanen data BBM "${d.jenis_bbm}"? Data tidak bisa dikembalikan.`)) return;
+    const ok = await konfirmasi({
+      judul: "Hapus Permanen Data BBM?",
+      pesan: `Hapus permanen data BBM "${d.jenis_bbm}"? Data tidak bisa dikembalikan.`,
+      labelYa: "Hapus Permanen",
+      nada: "bahaya",
+      ikon: "hapus",
+    });
+    if (!ok) return;
     try {
       await apiKwitansi({ url: `api/kwitansi/bbm-kepala-biro/${d.id}`, method: "DELETE" });
       kabari("Data BBM dihapus");

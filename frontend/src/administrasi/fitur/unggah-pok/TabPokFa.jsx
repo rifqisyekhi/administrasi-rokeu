@@ -22,6 +22,7 @@ import {
   ukuranBerkas,
   waktuSekarangLabel,
 } from "./dataContoh";
+import { konfirmasi } from "../../bersama/Dialog";
 
 const warnaBatang = (p) => (p >= 90 ? "bg-rose-500" : p >= 75 ? "bg-amber-600" : "bg-brand");
 
@@ -173,8 +174,15 @@ export default function TabPokFa({ tahun, operator, daftarAkun, riwayat, setRiwa
     }
   };
 
-  const hapusRiwayat = (item) => {
-    if (!window.confirm(`Hapus riwayat unggahan "${item.berkas}"?`)) return;
+  const hapusRiwayat = async (item) => {
+    const ok = await konfirmasi({
+      judul: "Hapus Riwayat Unggahan?",
+      pesan: `Hapus riwayat unggahan "${item.berkas}"?`,
+      labelYa: "Hapus",
+      nada: "bahaya",
+      ikon: "hapus",
+    });
+    if (!ok) return;
     setRiwayat((lama) => lama.filter((r) => r.id !== item.id));
     tampilKabar(`Riwayat "${item.berkas}" dihapus.`);
   };

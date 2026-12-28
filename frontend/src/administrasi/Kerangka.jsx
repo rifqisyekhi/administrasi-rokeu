@@ -5,6 +5,7 @@ import { Check, ChevronDown, ChevronsUpDown, ClipboardCheck, FileSpreadsheet, Fi
 import { gantiPeran } from "../services/sesiKwitansi";
 import { menuSpj, menuUntuk, namaPersetujuan, susunOperator } from "./menu";
 import { DASAR, jalur } from "./jalur";
+import WadahDialog from "./bersama/WadahDialog";
 
 // Menu Dashboard (halaman awal) di atas daftar fitur.
 const MENU_DASBOR = { path: DASAR, label: "Dashboard", Ikon: LayoutDashboard, akhir: true };
@@ -169,18 +170,13 @@ export default function KerangkaAdministrasi({ operator, keluar, children }) {
       ]
     : operator.peran === "ppk"
       ? [MENU_DASBOR, { ...menuPersetujuan, pisah: false }, ...fitur.map((m, i) => (i === 0 ? { ...m, pisah: true } : m))]
-<<<<<<< HEAD
-      : [MENU_DASBOR, ...fitur, menuPersetujuan];
+      : operator.peran === "operator" || operator.pemantau
+        ? [MENU_DASBOR, ...susunOperator([...fitur, { ...menuPersetujuan, slug: "persetujuan" }])]
+        : [MENU_DASBOR, ...fitur, menuPersetujuan];
   const daftarMenu = [...menuAtas.flatMap((m) => (m.anak ? m.anak : [m])), ...grup];
   const jalurBersih = pathname.replace(/\/$/, "");
   const cocokMenu = (m) =>
     m.akhir ? jalurBersih === m.path : jalurBersih === m.path || jalurBersih.startsWith(`${m.path}/`);
-=======
-      : operator.peran === "operator" || operator.pemantau
-        ? [MENU_DASBOR, ...susunOperator([...fitur, { ...menuPersetujuan, slug: "persetujuan" }])]
-        : [MENU_DASBOR, ...fitur, menuPersetujuan];
-  const daftarMenu = [...menuAtas, ...grup];
->>>>>>> 993821a7d5daf2d20c5d22bdbe81884a784c6448
   const aktif =
     jalurBersih === DASAR
       ? MENU_DASBOR
@@ -267,8 +263,8 @@ export default function KerangkaAdministrasi({ operator, keluar, children }) {
           {!ciut && <p className="px-3.5 pb-2 text-[10px] font-bold uppercase tracking-wider">Menu</p>}
           {menuAtas.map((m, i) => (
             <div key={m.path}>
-<<<<<<< HEAD
-              {(m.pisah || i === 1) && <div className={`border-t border-nav-line ${ciut ? "mx-2 my-2.5" : "my-2"}`} />}
+              {(m.pisah || m.judul || i === 1) && <div className={`border-t border-nav-line ${ciut ? "mx-2 my-2.5" : "my-2"}`} />}
+              {m.judul && !ciut && <p className="px-3.5 pt-1.5 pb-1.5 text-[11px] font-bold">{m.judul}</p>}
               {m.anak ? (
                 <>
                   <button
@@ -299,11 +295,6 @@ export default function KerangkaAdministrasi({ operator, keluar, children }) {
               ) : (
                 tautan(m)
               )}
-=======
-              {(m.pisah || m.judul || i === 1) && <div className={`border-t border-nav-line ${ciut ? "mx-2 my-2.5" : "my-2"}`} />}
-              {m.judul && !ciut && <p className="px-3.5 pt-1.5 pb-1.5 text-[11px] font-bold">{m.judul}</p>}
-              {tautan(m)}
->>>>>>> 993821a7d5daf2d20c5d22bdbe81884a784c6448
             </div>
           ))}
           {grup.length > 0 && (
@@ -355,6 +346,7 @@ export default function KerangkaAdministrasi({ operator, keluar, children }) {
       </aside>
 
       <div className="isi-halaman min-w-0">{children}</div>
+      <WadahDialog />
     </div>
   );
 }

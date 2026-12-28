@@ -7,6 +7,7 @@ import { apiKwitansi } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
 import { angka, hariIni, kelasInput, kelasSaring, rupiah, tgl } from "../../bersama/alat";
 import { Halaman, InputRupiah, KartuRingkas, Medan, PesanGalat, Toast } from "../../bersama/Komponen";
+import { konfirmasi, mintaIsian } from "../../bersama/Dialog";
 import InputTanggal from "../../bersama/InputTanggal";
 
 const ALAMAT = "api/kwitansi/uang-muka";
@@ -538,8 +539,16 @@ function FormDetail({ operator }) {
               </button>}
               <button
                 type="button"
-                onClick={() => {
-                  const catatan = window.prompt("Alasan pengembalian:");
+                onClick={async () => {
+                  const catatan = await mintaIsian({
+                    judul: "Kembalikan Uang Muka",
+                    pesan: "Tulis alasan pengembalian uang muka kepada operator.",
+                    labelInput: "Alasan pengembalian",
+                    placeholder: "Tulis alasan pengembalian...",
+                    labelYa: "Kembalikan",
+                    pesanWajib: "Alasan pengembalian wajib diisi.",
+                    nada: "bahaya",
+                  });
                   if (!catatan) return;
                   jalankan("putus", async () => {
                     await apiKwitansi({ url: `${ALAMAT}/${id}/putus`, method: "POST", body: { status: "dikembalikan", catatan } });
@@ -557,14 +566,20 @@ function FormDetail({ operator }) {
           {!baru && detail?.status === "disetujui" && operator.peran === "bendahara" && !operator.pemantau && (
             <button
               type="button"
-              onClick={() =>
-                window.confirm(`Cairkan uang muka ${rupiah(detail.nominal)}?`) &&
+              onClick={async () => {
+                const ok = await konfirmasi({
+                  judul: "Cairkan Uang Muka?",
+                  pesan: `Cairkan uang muka sebesar ${rupiah(detail.nominal)}?`,
+                  labelYa: "Ya, Cairkan",
+                  nada: "utama",
+                });
+                if (!ok) return;
                 jalankan("cair", async () => {
                   await apiKwitansi({ url: `${ALAMAT}/${id}/cair`, method: "POST", body: {} });
                   kabari("Uang muka dicairkan");
                   muat();
-                })
-              }
+                });
+              }}
               className="w-full py-2.5 px-4 rounded-xl bg-brand hover:bg-navy text-white text-xs font-bold cursor-pointer"
             >
               Cairkan Uang Muka
@@ -585,14 +600,20 @@ function FormDetail({ operator }) {
                   type="button"
                   disabled={!semuaSpjDisetujui || !!proses}
                   title={alasanBelum || "Selesaikan uang muka dan catat selisih"}
-                  onClick={() =>
-                    window.confirm(`Selesaikan uang muka ini? (${labelSelisih})`) &&
+                  onClick={async () => {
+                    const ok = await konfirmasi({
+                      judul: "Selesaikan Uang Muka?",
+                      pesan: `Selesaikan pertanggungjawaban uang muka ini? (${labelSelisih})`,
+                      labelYa: "Ya, Selesaikan",
+                      nada: "sukses",
+                    });
+                    if (!ok) return;
                     jalankan("selesai", async () => {
                       await apiKwitansi({ url: `${ALAMAT}/${id}/selesai`, method: "POST", body: {} });
                       kabari("Pertanggungjawaban uang muka selesai");
                       muat();
-                    })
-                  }
+                    });
+                  }}
                   className="w-full py-2.5 px-4 rounded-xl bg-navy disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-bold cursor-pointer"
                 >
                   Selesaikan Pertanggungjawaban
@@ -618,13 +639,20 @@ function FormDetail({ operator }) {
           {!baru && ["draft", "dikembalikan"].includes(detail?.status) && operator.peran === "operator" && (
             <button
               type="button"
-              onClick={() =>
-                window.confirm("Hapus uang muka ini?") &&
+              onClick={async () => {
+                const ok = await konfirmasi({
+                  judul: "Hapus Uang Muka?",
+                  pesan: "Hapus pengajuan uang muka ini? Data tidak bisa dikembalikan.",
+                  labelYa: "Hapus",
+                  nada: "bahaya",
+                  ikon: "hapus",
+                });
+                if (!ok) return;
                 jalankan("hapus", async () => {
                   await apiKwitansi({ url: `${ALAMAT}/${id}`, method: "DELETE" });
                   navigate(jalur("uang-muka"));
-                })
-              }
+                });
+              }}
               className="w-full py-2 px-4 rounded-xl text-rose-600 hover:bg-rose-50 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" /> Hapus

@@ -22,6 +22,7 @@ import StatistikPerdin from "./StatistikPerdin";
 import { jalur } from "./administrasi/jalur";
 import InputTanggal from "./administrasi/bersama/InputTanggal";
 import { rentang } from "./administrasi/bersama/alat";
+import { konfirmasi } from "./administrasi/bersama/Dialog";
 
 // =========================================================
 // DASHBOARD PERJALANAN DINAS PER BIDANG
@@ -143,7 +144,15 @@ export default function KwitansiDashboard({ operator }) {
   };
 
   const pulihkan = async (d) => {
-    if (d.status !== "dibatalkan" && !window.confirm(`Kembalikan ${d.peserta_batal} peserta yang dibatalkan ke perjalanan ini?`)) return;
+    if (d.status !== "dibatalkan") {
+      const ok = await konfirmasi({
+        judul: "Pulihkan Peserta Dibatalkan?",
+        pesan: `Kembalikan ${d.peserta_batal} peserta yang dibatalkan ke perjalanan ini?`,
+        labelYa: "Ya, Pulihkan",
+        nada: "utama",
+      });
+      if (!ok) return;
+    }
     try {
       await apiKwitansi({ url: `api/kwitansi/perjalanan/${d.id}/pulihkan`, method: "POST", body: {} });
       kabari("Perjalanan dinas dipulihkan");
@@ -155,13 +164,19 @@ export default function KwitansiDashboard({ operator }) {
 
   // Tahap uang muka → selesai (uang muka dicatat), atau sebaliknya.
   const gantiTahap = async (d, ke) => {
-    const pesan = ke === "selesai"
-      ? `Perjalanan "${d.maksud || d.kota_tujuan}" sudah selesai? Uang muka ${rupiah(d.uang_muka)} dicatat sebagai sudah dibayar, lalu lengkapi biaya riil di form.`
-      : `Kembalikan "${d.maksud || d.kota_tujuan}" ke tahap uang muka? Catatan uang muka yang dibayar dihapus.`;
-    if (!window.confirm(pesan)) return;
+    const selesai = ke === "selesai";
+    const ok = await konfirmasi({
+      judul: selesai ? "Selesaikan Tahap Uang Muka?" : "Kembali ke Tahap Uang Muka?",
+      pesan: selesai
+        ? `Perjalanan "${d.maksud || d.kota_tujuan}" sudah selesai? Uang muka ${rupiah(d.uang_muka)} dicatat sebagai sudah dibayar, lalu lengkapi biaya riil di form.`
+        : `Kembalikan "${d.maksud || d.kota_tujuan}" ke tahap uang muka? Catatan uang muka yang dibayar akan dihapus.`,
+      labelYa: selesai ? "Ya, Lanjutkan" : "Ya, Kembalikan",
+      nada: selesai ? "sukses" : "peringatan",
+    });
+    if (!ok) return;
     try {
-      await apiKwitansi({ url: `api/kwitansi/perjalanan/${d.id}/${ke === "selesai" ? "selesaikan" : "kembali-uang-muka"}`, method: "POST", body: {} });
-      kabari(ke === "selesai" ? "Uang muka dicatat. Lengkapi biaya riil di form." : "Kembali ke tahap uang muka");
+      await apiKwitansi({ url: `api/kwitansi/perjalanan/${d.id}/${selesai ? "selesaikan" : "kembali-uang-muka"}`, method: "POST", body: {} });
+      kabari(selesai ? "Uang muka dicatat. Lengkapi biaya riil di form." : "Kembali ke tahap uang muka");
       muat();
     } catch (e) {
       kabari(e.message, "error");
@@ -169,7 +184,14 @@ export default function KwitansiDashboard({ operator }) {
   };
 
   const hapus = async (d) => {
-    if (!window.confirm(`Hapus permanen perjalanan dinas "${d.maksud || d.kota_tujuan}"? Data tidak bisa dikembalikan.`)) return;
+    const ok = await konfirmasi({
+      judul: "Hapus Perjalanan Dinas?",
+      pesan: `Hapus permanen perjalanan dinas "${d.maksud || d.kota_tujuan}"? Data tidak bisa dikembalikan.`,
+      labelYa: "Hapus Permanen",
+      nada: "bahaya",
+      ikon: "hapus",
+    });
+    if (!ok) return;
     try {
       await apiKwitansi({ url: `api/kwitansi/perjalanan/${d.id}`, method: "DELETE" });
       kabari("Perjalanan dinas dihapus");

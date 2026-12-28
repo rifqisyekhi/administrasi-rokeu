@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Check, Pencil, Plus, Search, Store, Trash2, X } from "lucide-react";
 import { KATEGORI_REKANAN, kelasInput, kelasKartu } from "./dataContoh";
+import { konfirmasi } from "../../bersama/Dialog";
 
 // =========================================================
 // TAB 3: DATA REKANAN / PENYEDIA
@@ -66,8 +67,15 @@ export default function TabRekanan({ rekanan, setRekanan, tampilKabar }) {
     setForm(null);
   };
 
-  const hapus = (item) => {
-    if (!window.confirm(`Hapus rekanan "${item.nama}" dari daftar?`)) return;
+  const hapus = async (item) => {
+    const ok = await konfirmasi({
+      judul: "Hapus Rekanan?",
+      pesan: `Hapus rekanan "${item.nama}" dari daftar?`,
+      labelYa: "Hapus",
+      nada: "bahaya",
+      ikon: "hapus",
+    });
+    if (!ok) return;
     setRekanan((lama) => lama.filter((r) => r.id !== item.id));
     if (form?.id === item.id) setForm(null);
     tampilKabar(`Rekanan "${item.nama}" dihapus.`);
