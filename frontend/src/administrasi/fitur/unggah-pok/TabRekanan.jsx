@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Check, Pencil, Plus, Search, Store, Trash2, X } from "lucide-react";
 import { KATEGORI_REKANAN, kelasInput, kelasKartu } from "./dataContoh";
+import { konfirmasi } from "../../bersama/Dialog";
 
 // =========================================================
 // TAB 3: DATA REKANAN / PENYEDIA
@@ -66,8 +67,15 @@ export default function TabRekanan({ rekanan, setRekanan, tampilKabar }) {
     setForm(null);
   };
 
-  const hapus = (item) => {
-    if (!window.confirm(`Hapus rekanan "${item.nama}" dari daftar?`)) return;
+  const hapus = async (item) => {
+    const ok = await konfirmasi({
+      judul: "Hapus Rekanan?",
+      pesan: `Hapus rekanan "${item.nama}" dari daftar?`,
+      labelYa: "Hapus",
+      nada: "bahaya",
+      ikon: "hapus",
+    });
+    if (!ok) return;
     setRekanan((lama) => lama.filter((r) => r.id !== item.id));
     if (form?.id === item.id) setForm(null);
     tampilKabar(`Rekanan "${item.nama}" dihapus.`);
@@ -78,15 +86,15 @@ export default function TabRekanan({ rekanan, setRekanan, tampilKabar }) {
       {/* Ringkasan rekanan */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {[
-          ["Total Rekanan", ringkas.total, "Terdaftar di sistem", "text-navy"],
-          ["Aktif", ringkas.aktif, "Bisa dipilih di SPBY", "text-emerald-700"],
-          ["Nonaktif", ringkas.nonaktif, "Disembunyikan di form", "text-slate-500"],
-          ["Memiliki NPWP", ringkas.punyaNpwp, "Siap potong pajak", "text-brand"],
-        ].map(([label, nilai, ket, warna]) => (
+          ["Total Rekanan", ringkas.total, "Terdaftar di sistem"],
+          ["Aktif", ringkas.aktif, "Bisa dipilih di SPBY"],
+          ["Nonaktif", ringkas.nonaktif, "Disembunyikan di form"],
+          ["Memiliki NPWP", ringkas.punyaNpwp, "Siap potong pajak"],
+        ].map(([label, nilai, ket]) => (
           <div key={label} className="bg-white rounded-2xl border border-mist shadow-2xs p-4 min-w-0">
             <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide truncate">{label}</p>
-            <p className={`text-lg sm:text-2xl font-black tabular-nums mt-1 ${warna}`}>{nilai}</p>
-            <p className="text-[11px] text-slate-400 truncate mt-0.5">{ket}</p>
+            <p className="text-base sm:text-xl font-black text-navy tabular-nums mt-1">{nilai}</p>
+            <p className="text-[11px] text-slate-500 truncate mt-0.5">{ket}</p>
           </div>
         ))}
       </section>

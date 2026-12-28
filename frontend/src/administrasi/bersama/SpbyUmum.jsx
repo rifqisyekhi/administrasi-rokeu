@@ -5,6 +5,7 @@ import { apiKwitansi, bukaPdf } from "../../services/sesiKwitansi";
 import { jalur } from "../jalur";
 import { angka, hariIni, kelasInput, kelasSaring, rupiah, tgl } from "./alat";
 import { AksiBaris, BagianFoto, Halaman, InputRupiah, KartuRingkas, KartuSimpan, Medan, PesanGalat, Toast } from "./Komponen";
+import { konfirmasi } from "./Dialog";
 import InputTanggal from "./InputTanggal";
 
 // =========================================================
@@ -71,7 +72,14 @@ function Daftar({ atur, operator }) {
   }, [daftar, cari]);
 
   const hapus = async (d) => {
-    if (!window.confirm(`Hapus SPBY kepada ${d.kepada} sebesar ${rupiah(d.total)}? Data tidak bisa dikembalikan.`)) return;
+    const ok = await konfirmasi({
+      judul: "Hapus SPBY?",
+      pesan: `Hapus SPBY kepada ${d.kepada} sebesar ${rupiah(d.total)}? Data tidak bisa dikembalikan.`,
+      labelYa: "Hapus",
+      nada: "bahaya",
+      ikon: "hapus",
+    });
+    if (!ok) return;
     try {
       await apiKwitansi({ url: `${alamat}/${d.id}`, method: "DELETE" });
       kabari("SPBY dihapus");

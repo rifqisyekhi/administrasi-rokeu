@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, Pencil, Search, ShieldCheck, Trash2, UserPlus, X } from "lucide-react";
 import { apiKwitansi } from "../services/sesiKwitansi";
 import { tglWaktu } from "./bersama/alat";
+import { konfirmasi } from "./bersama/Dialog";
 
 // =========================================================
 // KELOLA AKSES (KHUSUS ADMIN)  /administrasi/kelola-akses
@@ -126,11 +127,16 @@ export default function KelolaAkses({ operator, segarkanSesi }) {
 
   const cabut = async (a) => {
     const nama = a.nama || `pegawai #${a.pegawai_id}`;
-    if (!window.confirm(
-      a.adminAwal
+    const ok = await konfirmasi({
+      judul: a.adminAwal ? "Cabut Peran Tambahan?" : "Cabut Semua Akses?",
+      pesan: a.adminAwal
         ? `Cabut peran tambahan ${nama} (${a.peran.map(labelPeran).join(", ")})? Peran adminnya dari .env tetap ada.`
         : `Cabut semua akses ${nama} (${a.peran.map(labelPeran).join(", ")})? Pegawai ini tidak bisa masuk lagi sampai diberi akses ulang.`,
-    )) return;
+      labelYa: "Ya, Cabut Akses",
+      nada: "bahaya",
+      ikon: "hapus",
+    });
+    if (!ok) return;
     setSibuk(true);
     setGalat("");
     try {

@@ -19,6 +19,7 @@ import { jalur } from "../../jalur";
 import StatistikLangganan from "./StatistikLangganan";
 import InputTanggal from "../../bersama/InputTanggal";
 import { tgl } from "../../bersama/alat";
+import { konfirmasi } from "../../bersama/Dialog";
 
 // =========================================================
 // DASHBOARD LANGGANAN APLIKASI PER BIDANG
@@ -127,7 +128,13 @@ export default function DaftarLangganan({ operator }) {
   };
 
   const pulihkan = async (d) => {
-    if (!window.confirm(`Pulihkan langganan aplikasi "${d.nama_aplikasi}"?`)) return;
+    const ok = await konfirmasi({
+      judul: "Pulihkan Langganan Aplikasi?",
+      pesan: `Pulihkan langganan aplikasi "${d.nama_aplikasi}" ke daftar aktif?`,
+      labelYa: "Ya, Pulihkan",
+      nada: "utama",
+    });
+    if (!ok) return;
     try {
       await apiKwitansi({
         url: `api/kwitansi/langganan-aplikasi/${d.id}/pulihkan`,
@@ -142,12 +149,14 @@ export default function DaftarLangganan({ operator }) {
   };
 
   const hapus = async (d) => {
-    if (
-      !window.confirm(
-        `Hapus permanen langganan aplikasi "${d.nama_aplikasi}"? Data tidak bisa dikembalikan.`,
-      )
-    )
-      return;
+    const ok = await konfirmasi({
+      judul: "Hapus Permanen Langganan?",
+      pesan: `Hapus permanen langganan aplikasi "${d.nama_aplikasi}"? Data tidak bisa dikembalikan.`,
+      labelYa: "Hapus Permanen",
+      nada: "bahaya",
+      ikon: "hapus",
+    });
+    if (!ok) return;
     try {
       await apiKwitansi({ url: `api/kwitansi/langganan-aplikasi/${d.id}`, method: "DELETE" });
       kabari("Langganan aplikasi dihapus");

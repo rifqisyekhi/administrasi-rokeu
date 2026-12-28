@@ -20,6 +20,7 @@ import {
 } from "../../bersama/Komponen";
 import InputTanggal from "../../bersama/InputTanggal";
 import { AkunKegiatan } from "../../bersama/PilihAkun";
+import { konfirmasi } from "../../bersama/Dialog";
 
 const ATUR = {
   slug: "spby-manual",
@@ -86,7 +87,14 @@ function Daftar({ operator }) {
   }, [daftar, cari]);
 
   const hapus = async (d) => {
-    if (!window.confirm(`Hapus SPBY kepada ${d.kepada} sebesar ${rupiah(d.total)}? Data tidak bisa dikembalikan.`)) return;
+    const ok = await konfirmasi({
+      judul: "Hapus SPBY?",
+      pesan: `Hapus SPBY kepada ${d.kepada} sebesar ${rupiah(d.total)}? Data tidak bisa dikembalikan.`,
+      labelYa: "Hapus",
+      nada: "bahaya",
+      ikon: "hapus",
+    });
+    if (!ok) return;
     try {
       await apiKwitansi({ url: `${alamat}/${d.id}`, method: "DELETE" });
       kabari("SPBY dihapus");

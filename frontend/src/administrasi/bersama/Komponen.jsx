@@ -50,10 +50,16 @@ export function PesanGalat({ children, className = "" }) {
 
 export function Toast({ toast }) {
   if (!toast) return null;
+  const galat = toast.type === "error";
   return (
-    <div role="status" className="fixed bottom-6 right-6 left-6 sm:left-auto z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-xl border bg-white border-mist text-navy">
-      {toast.type === "error" ? <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" /> : <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />}
-      <span className="text-xs font-bold">{toast.text}</span>
+    <div
+      role="status"
+      className={`fixed bottom-6 right-4 sm:right-6 left-4 sm:left-auto z-50 max-w-sm flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-xl border animate-naik ${
+        galat ? "bg-rose-50 border-rose-200 text-rose-700" : "bg-white border-emerald-200 text-navy"
+      }`}
+    >
+      {galat ? <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" /> : <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />}
+      <span className="text-xs font-bold break-words">{toast.text}</span>
     </div>
   );
 }
