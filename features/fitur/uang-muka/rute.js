@@ -99,7 +99,8 @@ function pasang(app, alat) {
     const refId = /^\d{1,15}$/.test(String(req.query.ref_id || "")) ? Number(req.query.ref_id) : 0;
     if (!jenis || !refId) return res.json({ terhubung: false });
     const t = await db.tautanSpj(jenis, refId);
-    res.json(t ? { terhubung: true, ...t } : { terhubung: false });
+    if (!t || !auth.bolehBidang(req.operator, t.bidang)) return res.json({ terhubung: false });
+    res.json({ terhubung: true, uang_muka_id: t.uang_muka_id, kode_akun: t.kode_akun });
   }));
 
   app.get(`${alamat}/:id`, auth.wajibLogin, rute("Gagal memuat uang muka", async (req, res) => {

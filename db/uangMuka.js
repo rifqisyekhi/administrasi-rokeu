@@ -173,7 +173,7 @@ async function spjTersedia(bidang) {
 
 async function tautanSpj(jenis, refId) {
   return satuBaris(
-    `SELECT u.id AS uang_muka_id, u.kode_akun, u.keperluan, u.status
+    `SELECT u.id AS uang_muka_id, u.kode_akun, u.bidang
        FROM uang_muka_spj l
        JOIN uang_muka u ON u.id = l.uang_muka_id
       WHERE l.jenis = $1 AND l.ref_id = $2`,

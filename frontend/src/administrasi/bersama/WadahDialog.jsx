@@ -33,19 +33,24 @@ export default function WadahDialog() {
   const [aktif, setAktif] = useState(null);
   const [isian, setIsian] = useState("");
   const [galat, setGalat] = useState("");
+  const refAktif = useRef(null);
   const refInput = useRef(null);
   const refTombol = useRef(null);
 
+  // Antrean diambil di luar setState: fungsi di dalam setState bisa
+  // dijalankan dua kali, sehingga pop-up terambil tanpa sempat tampil.
+  const tampilkan = (berikut) => {
+    refAktif.current = berikut;
+    setAktif(berikut);
+    setIsian(berikut?.nilaiAwal || "");
+    setGalat("");
+  };
+
   useEffect(() => {
     const ambilBerikut = () => {
-      setAktif((sekarang) => {
-        if (sekarang) return sekarang;
-        const berikut = ambilAntreanDialog();
-        if (!berikut) return null;
-        setIsian(berikut.nilaiAwal || "");
-        setGalat("");
-        return berikut;
-      });
+      if (refAktif.current) return;
+      const berikut = ambilAntreanDialog();
+      if (berikut) tampilkan(berikut);
     };
     const lepas = pasangPendengarDialog(ambilBerikut);
     ambilBerikut();
@@ -55,10 +60,7 @@ export default function WadahDialog() {
   const tutup = (hasil) => {
     if (!aktif) return;
     const { resolve } = aktif;
-    const berikut = ambilAntreanDialog();
-    setAktif(berikut);
-    setIsian(berikut?.nilaiAwal || "");
-    setGalat("");
+    tampilkan(ambilAntreanDialog());
     resolve(hasil);
   };
 
@@ -72,10 +74,7 @@ export default function WadahDialog() {
       if (e.key === "Escape") {
         e.preventDefault();
         const { resolve, tipe } = aktif;
-        const berikut = ambilAntreanDialog();
-        setAktif(berikut);
-        setIsian(berikut?.nilaiAwal || "");
-        setGalat("");
+        tampilkan(ambilAntreanDialog());
         resolve(tipe === "isian" ? null : false);
       }
     };

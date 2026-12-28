@@ -7,7 +7,8 @@
 //   GET    /api/kwitansi/surat-tugas             daftar (per bidang)
 //   POST   /api/kwitansi/surat-tugas             buat
 //   GET    /api/kwitansi/surat-tugas/:id         satu (dengan isian)
-//   PUT    /api/kwitansi/surat-tugas/:id         ubah (+ sesuaikan perjalanan dinasnya)
+//   PUT    /api/kwitansi/surat-tugas/:id         ubah (+ sesuaikan perjalanan dinasnya); ditolak
+//                                                bila perjalanan dinasnya sedang/sudah disetujui PPK
 //   DELETE /api/kwitansi/surat-tugas/:id         hapus (ditolak bila sudah ada perjalanan dinas)
 //   GET    /api/kwitansi/surat-tugas/:id/pdf     PDF surat tugas
 //
@@ -21,6 +22,8 @@ const { periksaSuratTugas, gabungKePerjalanan, referensiSuratTugas, polaNomor, d
 const { tulisSuratTugasPdf } = require("./suratTugasPdf");
 const db = require("../db/suratTugas");
 const dbPerdin = require("../db/perjalananDinas");
+const dbPersetujuan = require("../db/persetujuan");
+const dbUm = require("../db/uangMuka");
 
 const tanggalHariIni = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
 
@@ -41,6 +44,26 @@ async function sesuaikanPerjalanan(st, oleh) {
     if (!(err instanceof GalatKwitansi)) throw err;
     return { id: pd.id, disesuaikan: false, galat: err.message };
   }
+}
+
+// Perubahan surat tugas ikut mengubah nilai dan akun perjalanan dinasnya,
+// jadi kuncinya harus sama dengan perjalanan dinas itu sendiri
+// (lihat kunciPersetujuan di rutePersetujuan.js). Hasil: pesan penolakan
+// atau "" kalau boleh diubah.
+async function alasanTerkunci(perjalananId, akunBaru) {
+  const status = await dbPersetujuan.statusDokumen("perjalanan-dinas", perjalananId);
+  if (status === "diajukan") {
+    return "Perjalanan dinas dari surat tugas ini sedang diajukan ke PPK. Tarik dulu pengajuannya di menu Pengajuan ke PPK untuk mengubahnya.";
+  }
+  if (status === "disetujui") {
+    return "Perjalanan dinas dari surat tugas ini sudah disetujui PPK dan punya Nomor BKU. Minta PPK membatalkan persetujuannya dulu.";
+  }
+  const tautan = await dbUm.tautanSpj("perjalanan-dinas", perjalananId);
+  const kode = /\b5\d{5}\b/.exec(String(akunBaru || ""))?.[0];
+  if (tautan && kode && kode !== tautan.kode_akun) {
+    return `Kode akun tidak bisa diganti ke ${kode} karena perjalanan dinasnya terhubung ke Uang Muka #${tautan.uang_muka_id} (${tautan.kode_akun}).`;
+  }
+  return "";
 }
 
 function pasangRuteSuratTugas(app) {
@@ -139,6 +162,8 @@ function pasangRuteSuratTugas(app) {
       // Nomor DIPA yang tercatat dipertahankan (surat lama tidak berubah
       // walau KWITANSI_DIPA di .env diganti).
       const isian = { ...periksaSuratTugas(req.body?.isian), dipa: baris.isian?.dipa || dipaBawaan() };
+      const terkunci = baris.perjalanan_id ? await alasanTerkunci(baris.perjalanan_id, isian.akun) : "";
+      if (terkunci) return res.status(409).json({ error: terkunci });
       const tersimpan = await db.ubah(baris.id, { isian, oleh: req.operator.nama });
       const perjalanan = await sesuaikanPerjalanan(tersimpan, req.operator.nama);
       res.json({ ...tersimpan, perjalanan });
