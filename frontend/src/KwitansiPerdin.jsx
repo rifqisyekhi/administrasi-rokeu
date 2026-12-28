@@ -20,6 +20,8 @@ import {
   ScrollText,
 } from "lucide-react";
 import InputTanggal from "./administrasi/bersama/InputTanggal";
+import PilihUangMuka from "./administrasi/fitur/uang-muka/PilihUangMuka";
+import { usePakaiUangMuka } from "./administrasi/fitur/uang-muka/pakaiUangMuka";
 import { konfirmasi } from "./administrasi/bersama/Dialog";
 
 // =========================================================
@@ -138,6 +140,8 @@ export default function KwitansiPerdin({ operator }) {
   const [suratTugas, setSuratTugas] = useState(null); // surat tugas asal (form baru)
   const [tersimpan, setTersimpan] = useState(null); // baris DB yang sedang diubah
   const [bidang, setBidang] = useState(operator?.bidang || "");
+  const um = usePakaiUangMuka("perjalanan-dinas");
+  const [tautanUm, setTautanUm] = useState(null); // uang muka yang sudah terhubung
   const [menyimpan, setMenyimpan] = useState(false);
   const [hasil, setHasil] = useState(null);
   const [galatHitung, setGalatHitung] = useState("");
@@ -193,6 +197,13 @@ export default function KwitansiPerdin({ operator }) {
       .catch((e) => setGalatMuat(e.message || "Gagal memuat perjalanan dinas"));
   }, [id, baru, muatUlang]);
 
+  useEffect(() => {
+    if (baru) return;
+    apiKwitansi({ url: `api/kwitansi/uang-muka/tautan?jenis=perjalanan-dinas&ref_id=${id}` })
+      .then((r) => setTautanUm(r?.terhubung ? r.uang_muka_id : 0))
+      .catch(() => {});
+  }, [id, baru]);
+
   // Tahap yang berlaku: perjalanan tersimpan memakai tahap dari server;
   // form baru luar kota akan disimpan sebagai tahap uang muka. Pratinjau
   // dan PDF memakai tahap ini supaya sama dengan hasil setelah disimpan.
@@ -207,6 +218,10 @@ export default function KwitansiPerdin({ operator }) {
   // Data kegiatan & pegawai dari surat tugas: terkunci di form ini.
   const asalST = tersimpan?.surat_tugas || (suratTugas ? { id: suratTugas.id, nomor: suratTugas.nomor } : null);
   const kunciST = !!asalST;
+
+  // Uang muka baru bisa dihubungkan sesudah biaya riilnya dilaporkan.
+  const bisaPilihUm =
+    operator?.peran === "operator" && tahap === "selesai" && (baru || (tautanUm === 0 && tersimpan?.status === "aktif"));
 
   // Pratinjau dihitung server (satu sumber aturan PMK), ditunda sebentar
   // supaya tidak memanggil API setiap ketukan.
@@ -249,6 +264,7 @@ export default function KwitansiPerdin({ operator }) {
   // "dalam8" = dalam kota s.d. 8 jam: jenis tetap "dalam", tanpa uang harian.
   const gantiJenis = (pilihan) => {
     const jenis = pilihan === "luar" ? "luar" : "dalam";
+    if (jenis !== form.jenis) um.pilih("");
     setForm((f) => {
       const akunCocok = ref?.akun.find((a) => a.kode === f.akun)?.jenis === jenis;
       return {
@@ -304,11 +320,11 @@ export default function KwitansiPerdin({ operator }) {
   const simpan = async () => {
     setMenyimpan(true);
     try {
-      if (baru) {
-        await apiKwitansi({ url: "api/kwitansi/perjalanan", method: "POST", body: { isian: form, surat_tugas_id: suratTugas?.id } });
-      } else {
-        await apiKwitansi({ url: `api/kwitansi/perjalanan/${id}`, method: "PUT", body: { isian: form } });
-      }
+      await um.simpan({
+        alamat: "api/kwitansi/perjalanan",
+        id: baru ? null : id,
+        body: { isian: form, surat_tugas_id: suratTugas?.id },
+      });
       navigate(jalur("perjalanan-dinas"));
     } catch (e) {
       kabari(e.message || "Gagal menyimpan", "error");
@@ -509,7 +525,7 @@ export default function KwitansiPerdin({ operator }) {
 
               <div className="grid sm:grid-cols-2 gap-4">
                 <Medan wajib={!kunciST} label="Kode akun" petunjuk={form.akun && `Kode lengkap: ${form.akun}`} className="sm:col-span-2">
-                  <select className={kelasInput} value={form.akun} disabled={kunciST} onChange={(e) => ubah("akun", e.target.value)}>
+                  <select className={kelasInput} value={form.akun} disabled={kunciST || !!um.id} onChange={(e) => ubah("akun", e.target.value)}>
                     <option value="">— Pilih akun —</option>
                     {akunTersedia.map((a) => (
                       <option key={a.kode} value={a.kode}>
@@ -518,6 +534,18 @@ export default function KwitansiPerdin({ operator }) {
                     ))}
                   </select>
                 </Medan>
+
+                {bisaPilihUm && (
+                  <PilihUangMuka
+                    className="sm:col-span-2"
+                    kodeAkun={form.akun.split(".").pop()}
+                    value={um.id}
+                    onChange={um.pilih}
+                  />
+                )}
+                {tautanUm > 0 && (
+                  <p className="sm:col-span-2 text-xs font-semibold text-emerald-700">Terhubung ke Uang Muka #{tautanUm}</p>
+                )}
 
                 <Medan label="Dalam rangka" className="sm:col-span-2">
                   <textarea

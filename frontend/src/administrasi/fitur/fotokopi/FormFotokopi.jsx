@@ -17,6 +17,8 @@ import { jalur } from "../../jalur";
 import { TtdOperator } from "../../bersama/Komponen";
 import InputTanggal from "../../bersama/InputTanggal";
 import { AkunLengkap } from "../../bersama/PilihAkun";
+import PilihUangMuka from "../uang-muka/PilihUangMuka";
+import { gantiKodeAkun, usePakaiUangMuka } from "../uang-muka/pakaiUangMuka";
 
 // =========================================================
 // FORM JASA SEWA MESIN FOTOKOPI
@@ -137,6 +139,7 @@ export default function FormFotokopi({ operator }) {
   const bendahara = ["bendahara", "ppk"].includes(operator?.peran);
 
   const [form, setForm] = useState(FORM_KOSONG);
+  const um = usePakaiUangMuka("fotokopi");
   const [pejabat, setPejabat] = useState(null);
   const [statusTersimpan, setStatusTersimpan] = useState("");
   const [memuat, setMemuat] = useState(!baru);
@@ -245,6 +248,7 @@ export default function FormFotokopi({ operator }) {
       ttd_penerima_nama: prev.ttd_penerima_nama,
       ttd_penerima_nip: prev.ttd_penerima_nip,
     }));
+    um.kosongkan();
     kabari("Form dikosongkan");
   };
 
@@ -292,11 +296,7 @@ export default function FormFotokopi({ operator }) {
     setMenyimpan(true);
     try {
       const isian = siapkanIsian();
-      if (baru) {
-        await apiKwitansi({ url: "api/kwitansi/fotokopi", method: "POST", body: { isian } });
-      } else {
-        await apiKwitansi({ url: `api/kwitansi/fotokopi/${id}`, method: "PUT", body: { isian } });
-      }
+      await um.simpan({ alamat: "api/kwitansi/fotokopi", id: baru ? null : id, body: { isian } });
       navigate(jalur("fotokopi"));
     } catch (err) {
       kabari(err?.message || "Gagal menyimpan fotokopi", "error");
@@ -403,11 +403,21 @@ export default function FormFotokopi({ operator }) {
                 </div>
 
                 <div className="space-y-4">
+                  {baru && operator?.peran === "operator" && (
+                    <PilihUangMuka
+                      value={um.id}
+                      onChange={(val, item) => {
+                        um.pilih(val);
+                        if (item) setField("akun", gantiKodeAkun(form.akun, AKUN_BAWAAN, item.kode_akun));
+                      }}
+                    />
+                  )}
+
                   {/* Akun */}
                   <AkunLengkap
                     value={form.akun}
                     bawaan={AKUN_BAWAAN}
-                    disabled={terkunci}
+                    disabled={terkunci || !!um.id}
                     onChange={(v) => setField("akun", v)}
                   />
 

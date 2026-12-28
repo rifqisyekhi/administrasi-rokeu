@@ -79,7 +79,7 @@ export default function PilihUangMuka({
           Daftar uang muka gagal dimuat.
         </p>
       )}
-      {terpilih && (
+      {terpilih && !kodeAkun && (
         <p className="text-xs text-emerald-700 font-semibold mt-1">
           Kode akun mengikuti uang muka ({terpilih.kode_akun}) dan terkunci.
         </p>

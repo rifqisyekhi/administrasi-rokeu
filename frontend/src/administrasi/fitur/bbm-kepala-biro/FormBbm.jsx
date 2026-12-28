@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 import InputTanggal from "../../bersama/InputTanggal";
 import { AkunLengkap } from "../../bersama/PilihAkun";
+import PilihUangMuka from "../uang-muka/PilihUangMuka";
+import { gantiKodeAkun, usePakaiUangMuka } from "../uang-muka/pakaiUangMuka";
 
 // =========================================================
 // FORM BBM KEPALA BIRO (BARU / UBAH)
@@ -430,6 +432,7 @@ export default function FormBbm({ operator }) {
   // Data baru hanya dari operator bidang; bidangnya dari login.
   const bolehBuat = operator?.peran === "operator";
   const bendahara = ["bendahara", "ppk"].includes(operator?.peran);
+  const um = usePakaiUangMuka("bbm-kepala-biro");
   const [ref, setRef] = useState(REF_BAWAAN);
   const [pegawai, setPegawai] = useState([]);
   const [galatMuat, setGalatMuat] = useState("");
@@ -623,23 +626,13 @@ export default function FormBbm({ operator }) {
   const simpan = async () => {
     setMenyimpan(true);
     try {
+      await um.simpan({ alamat: "api/kwitansi/bbm-kepala-biro", id: baru ? null : id, body: { isian: form } });
       if (baru) {
-        await apiKwitansi({
-          url: "api/kwitansi/bbm-kepala-biro",
-          method: "POST",
-          body: { isian: form },
-        });
         try {
           localStorage.removeItem(KUNCI_DRAF);
         } catch {
           // abaikan
         }
-      } else {
-        await apiKwitansi({
-          url: `api/kwitansi/bbm-kepala-biro/${id}`,
-          method: "PUT",
-          body: { isian: form },
-        });
       }
       navigate(jalur("bbm-kepala-biro"));
     } catch (e) {
@@ -649,6 +642,7 @@ export default function FormBbm({ operator }) {
   };
 
   const ulangi = () => {
+    um.kosongkan();
     setForm({ ...FORM_AWAL(), akun: ref?.akun?.[0]?.kode || AKUN_BAWAAN[0].kode });
   };
 
@@ -704,12 +698,22 @@ export default function FormBbm({ operator }) {
             {/* ---------- Data BBM & Pembebanan ---------- */}
             <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6">
               <div className="grid grid-cols-[minmax(0,1fr)] @lg:grid-cols-2 gap-4">
+                {baru && operator?.peran === "operator" && (
+                  <PilihUangMuka
+                    className="@lg:col-span-2"
+                    value={um.id}
+                    onChange={(val, item) => {
+                      um.pilih(val);
+                      if (item) setForm((f) => ({ ...f, akun: gantiKodeAkun(f.akun, AKUN_BAWAAN[0].kode, item.kode_akun), kegiatan_mak: "", kode_akun: "" }));
+                    }}
+                  />
+                )}
                 {/* Kode terpisah dari data lama dikosongkan supaya SPBY mengikuti akun baru. */}
                 <AkunLengkap
                   className="@lg:col-span-2"
                   value={form.akun}
                   bawaan={AKUN_BAWAAN[0].kode}
-                  disabled={bendahara}
+                  disabled={bendahara || !!um.id}
                   onChange={(akun) => setForm((f) => ({ ...f, akun, kegiatan_mak: "", kode_akun: "" }))}
                 />
 

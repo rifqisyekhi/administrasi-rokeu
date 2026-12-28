@@ -6,6 +6,8 @@ import { angka, hariIni, kelasInput } from "../../bersama/alat";
 import { BagianFoto, Halaman, InputRupiah, KartuSimpan, Medan, PesanGalat, TtdOperator } from "../../bersama/Komponen";
 import InputTanggal from "../../bersama/InputTanggal";
 import { AkunKegiatan } from "../../bersama/PilihAkun";
+import PilihUangMuka from "../uang-muka/PilihUangMuka";
+import { usePakaiUangMuka } from "../uang-muka/pakaiUangMuka";
 
 // =========================================================
 // FORM SERVIS KENDARAAN (BARU / UBAH)
@@ -38,6 +40,7 @@ export default function FormServis({ operator }) {
     keterangan: "",
     foto: [],
   }));
+  const um = usePakaiUangMuka("servis-kendaraan");
   const [tersimpan, setTersimpan] = useState(null);
   const [galat, setGalat] = useState("");
   const [proses, setProses] = useState("");
@@ -118,9 +121,9 @@ export default function FormServis({ operator }) {
 
   const simpan = () =>
     jalankan("simpan", async () => {
-      await apiKwitansi({
-        url: baru ? ALAMAT : `${ALAMAT}/${id}`,
-        method: baru ? "POST" : "PUT",
+      await um.simpan({
+        alamat: ALAMAT,
+        id: baru ? null : id,
         body: { isian: dariWeb ? form : { ...form, foto: undefined } },
       });
       navigate(jalur("servis-kendaraan"));
@@ -146,12 +149,22 @@ export default function FormServis({ operator }) {
       <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
         <div className="space-y-6 min-w-0">
           <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6 grid grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-4">
+            {baru && operator.peran === "operator" && (
+              <PilihUangMuka
+                className="sm:col-span-2"
+                value={um.id}
+                onChange={(val, item) => {
+                  um.pilih(val);
+                  if (item) ubah("kode_akun", item.kode_akun);
+                }}
+              />
+            )}
             {dariWeb && (
               <AkunKegiatan
                 className="sm:col-span-2"
                 kegiatan={form.kegiatan}
                 kode={form.kode_akun}
-                disabled={bendahara}
+                disabled={bendahara || !!um.id}
                 ubahKegiatan={(v) => ubah("kegiatan", v)}
                 ubahKode={(v) => ubah("kode_akun", v)}
               />

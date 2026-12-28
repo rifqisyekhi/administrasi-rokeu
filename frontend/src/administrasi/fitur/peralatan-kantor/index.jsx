@@ -20,6 +20,8 @@ import {
 } from "../../bersama/Komponen";
 import InputTanggal from "../../bersama/InputTanggal";
 import { AkunKegiatan } from "../../bersama/PilihAkun";
+import PilihUangMuka from "../uang-muka/PilihUangMuka";
+import { usePakaiUangMuka } from "../uang-muka/pakaiUangMuka";
 import { konfirmasi } from "../../bersama/Dialog";
 
 const ATUR = {
@@ -245,6 +247,7 @@ function Form({ operator }) {
     ttd_penerima_nip: "",
     foto: [],
   }));
+  const um = usePakaiUangMuka(ATUR.slug);
   const [batas, setBatas] = useState(8);
   const [siap, setSiap] = useState(false);
   const [galat, setGalat] = useState("");
@@ -299,7 +302,7 @@ function Form({ operator }) {
 
   const simpan = () =>
     jalankan("simpan", async () => {
-      await apiKwitansi({ url: baru ? alamat : `${alamat}/${id}`, method: baru ? "POST" : "PUT", body: { isian: form } });
+      await um.simpan({ alamat, id: baru ? null : id, body: { isian: form } });
       navigate(jalur(ATUR.slug));
     });
 
@@ -311,11 +314,21 @@ function Form({ operator }) {
       <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
         <div className="space-y-6 min-w-0">
           <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6 grid grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-4">
+            {baru && operator.peran === "operator" && (
+              <PilihUangMuka
+                className="sm:col-span-2"
+                value={um.id}
+                onChange={(val, item) => {
+                  um.pilih(val);
+                  if (item) ubah("kode_akun", item.kode_akun);
+                }}
+              />
+            )}
             <AkunKegiatan
               className="sm:col-span-2"
               kegiatan={form.kegiatan}
               kode={form.kode_akun}
-              disabled={bendahara}
+              disabled={bendahara || !!um.id}
               ubahKegiatan={(v) => ubah("kegiatan", v)}
               ubahKode={(v) => ubah("kode_akun", v)}
             />

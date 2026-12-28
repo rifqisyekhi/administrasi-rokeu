@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import InputTanggal from "../../bersama/InputTanggal";
 import { AkunLengkap } from "../../bersama/PilihAkun";
+import PilihUangMuka from "../uang-muka/PilihUangMuka";
+import { gantiKodeAkun, usePakaiUangMuka } from "../uang-muka/pakaiUangMuka";
 
 // =========================================================
 // FORM LANGGANAN APLIKASI (BARU / UBAH)
@@ -316,6 +318,7 @@ export default function FormLangganan({ operator }) {
   const baru = !id || id === "baru";
   const navigate = useNavigate();
   const bendahara = ["bendahara", "ppk"].includes(operator?.peran);
+  const um = usePakaiUangMuka("langganan-aplikasi");
   const [ref, setRef] = useState(REF_BAWAAN);
   const [galatMuat, setGalatMuat] = useState("");
   const [form, setForm] = useState(() => FORM_AWAL());
@@ -495,19 +498,11 @@ export default function FormLangganan({ operator }) {
   const simpan = async () => {
     setMenyimpan(true);
     try {
-      if (baru) {
-        await apiKwitansi({
-          url: "api/kwitansi/langganan-aplikasi",
-          method: "POST",
-          body: { isian: isianTerkirim(), bidang },
-        });
-      } else {
-        await apiKwitansi({
-          url: `api/kwitansi/langganan-aplikasi/${id}`,
-          method: "PUT",
-          body: { isian: isianTerkirim() },
-        });
-      }
+      await um.simpan({
+        alamat: "api/kwitansi/langganan-aplikasi",
+        id: baru ? null : id,
+        body: { isian: isianTerkirim(), bidang },
+      });
       navigate(jalur("langganan-aplikasi"));
     } catch (e) {
       kabari(e.message || "Gagal menyimpan", "error");
@@ -516,6 +511,7 @@ export default function FormLangganan({ operator }) {
   };
 
   const ulangi = () => {
+    um.kosongkan();
     const def = ref?.segmenAkunBawaan || NILAI_SEGMEN_AWAL;
     setForm({
       ...FORM_AWAL(),
@@ -583,11 +579,21 @@ export default function FormLangganan({ operator }) {
             {/* ---------- Data Langganan & Pembebanan ---------- */}
             <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6">
               <div className="grid grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-4">
+                {baru && operator?.peran === "operator" && (
+                  <PilihUangMuka
+                    className="sm:col-span-2"
+                    value={um.id}
+                    onChange={(val, item) => {
+                      um.pilih(val);
+                      if (item) setForm((f) => ({ ...f, ...lengkapiSegmenIsian({ akun: gantiKodeAkun(f.akun, AKUN_BAWAAN[0].kode, item.kode_akun) }, awalanAkun) }));
+                    }}
+                  />
+                )}
                 <AkunLengkap
                   className="sm:col-span-2"
                   value={form.akun}
                   bawaan={AKUN_BAWAAN[0].kode}
-                  disabled={bendahara}
+                  disabled={bendahara || !!um.id}
                   onChange={(akun) => setForm((f) => ({ ...f, ...lengkapiSegmenIsian({ akun }, awalanAkun) }))}
                 />
 
