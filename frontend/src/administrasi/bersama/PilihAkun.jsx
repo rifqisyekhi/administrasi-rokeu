@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { apiKwitansi } from "../../services/sesiKwitansi";
 import { kelasInput } from "./alat";
-import { labelAkun, subkomponenDari, teksPagu, useDokumenDibuka, usePagu } from "./pagu";
+import { akunDalamUm, akunUm, labelAkun, labelUm, subkomponenDari, teksPagu, useDokumenDibuka, usePagu } from "./pagu";
 
 // =========================================================
 // PILIH KODE AKUN (SEMUA FORM SPJ)
@@ -71,13 +71,15 @@ function Pilihan({ subkomponen, kode, ubahKode, pilihPagu, kosongkan, kegiatan, 
     };
   }, [jenis, refId]);
 
-  const daftar = saring || semuaAkun;
   const pakaiPagu = semuaPagu.length > 0;
-  // Uang muka lama hanya punya kode akun, jadi subkomponennya masih dipilih.
+  // Terkunci kalau uang mukanya hanya satu akun; kalau beberapa, dipilih salah
+  // satunya. Uang muka lama hanya punya kode akun, jadi subkomponennya dipilih.
   const terhubung = um || (refId ? tautanUm : null);
-  const terkunci = Boolean(disabled || (terhubung && (terhubung.subkomponen || !pakaiPagu)));
+  const akunTerhubung = akunUm(terhubung);
+  const terkunci = Boolean(disabled || (akunTerhubung.length === 1 && (akunTerhubung[0].subkomponen || !pakaiPagu)));
+  const daftar = (saring || semuaAkun).filter((a) => !terhubung || terkunci || akunTerhubung.some((r) => r.kode_akun === a.kode));
   const pagu = semuaPagu.filter(
-    (p) => (!saring || saring.some((a) => a.kode === p.kode_akun)) && (!terhubung || terkunci || p.kode_akun === terhubung.kode_akun),
+    (p) => (!saring || saring.some((a) => a.kode === p.kode_akun)) && (!terhubung || terkunci || akunDalamUm(terhubung, p)),
   );
   const terpilih = pagu.find((p) => p.subkomponen === subkomponen && p.kode_akun === kode);
 
@@ -118,8 +120,11 @@ function Pilihan({ subkomponen, kode, ubahKode, pilihPagu, kosongkan, kegiatan, 
       {pakaiPagu && !pagu.length && <p className="text-xs font-semibold text-amber-700 mt-1">Belum ada akun yang cocok di pagu bidang ini.</p>}
       {refId && tautanUm && terkunci && (
         <p className="text-xs font-semibold text-amber-700 mt-1">
-          Kode akun terkunci karena SPJ ini sudah terhubung ke Uang Muka #{tautanUm.uang_muka_id} ({labelAkun(tautanUm)}).
+          Kode akun terkunci karena SPJ ini sudah terhubung ke Uang Muka #{tautanUm.uang_muka_id} ({labelUm(tautanUm)}).
         </p>
+      )}
+      {!terkunci && akunTerhubung.length > 1 && (
+        <p className="text-xs font-semibold text-emerald-700 mt-1">Pilih salah satu akun dari uang muka ini.</p>
       )}
       {gagal && <p className="text-xs font-semibold text-rose-600 mt-1">Daftar akun gagal dimuat. Muat ulang halaman untuk memilih akun lain.</p>}
       {(!pakaiPagu || terpilih || terkunci || refId) && kode && (

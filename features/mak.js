@@ -56,4 +56,11 @@ function akunCocok(um, spj) {
   return !um.subkomponen || !spj.subkomponen || um.subkomponen === spj.subkomponen;
 }
 
-module.exports = { AWALAN, BAWAAN, POLA_SUBKOMPONEN, tanpaAwalan, bacaAkun, akunLengkap, kegiatanSpby, labelAkun, akunCocok };
+// Satu uang muka bisa berisi beberapa akun: SPJ cukup cocok dengan salah satunya.
+const akunUm = (um) => (um.rincian?.length ? um.rincian : [um]);
+const akunDalamUm = (um, spj) => akunUm(um).some((r) => akunCocok(r, spj));
+const labelUm = (um) => [...new Set(akunUm(um).map(labelAkun))].join(", ");
+// Uang muka lama tanpa subkomponen: tampilkan 6 angka akunnya saja.
+const labelSpjUm = (um, spj) => (akunUm(um).some((r) => r.subkomponen) ? labelAkun(spj) : spj.kode_akun);
+
+module.exports = { AWALAN, BAWAAN, POLA_SUBKOMPONEN, tanpaAwalan, bacaAkun, akunLengkap, kegiatanSpby, labelAkun, akunCocok, akunDalamUm, labelUm, labelSpjUm };

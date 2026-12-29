@@ -109,21 +109,23 @@ export default function TabPokFa({ tahun, operator, daftarAkun, riwayat, setRiwa
 
   const ringkas = useMemo(() => {
     const pagu = daftarAkun.reduce((a, x) => a + x.pagu, 0);
+    const danaTerikat = daftarAkun.reduce((a, x) => a + (x.danaTerikat || 0), 0);
     const realisasi = daftarAkun.reduce((a, x) => a + x.realisasi, 0);
-    const blokir = daftarAkun.reduce((a, x) => a + x.blokir, 0);
-    const sisa = Math.max(0, pagu - realisasi - blokir);
-    return { pagu, realisasi, blokir, sisa };
+    const sisa = Math.max(0, pagu - (danaTerikat + realisasi));
+    return { pagu, danaTerikat, realisasi, sisa };
   }, [daftarAkun]);
 
   const akunTersaring = useMemo(() => {
     const q = cari.trim().toLowerCase();
     return daftarAkun.filter((item) => {
       if (filterSumber !== "semua" && item.sumber !== filterSumber) return false;
-      const p = persen(item.realisasi + item.blokir, item.pagu);
+      const p = persen((item.danaTerikat || 0) + item.realisasi, item.pagu);
       if (filterStatus === "kritis" && p < 85) return false;
       if (filterStatus === "aman" && p >= 85) return false;
       if (!q) return true;
-      return `${item.mak} ${item.kodeAkun} ${item.uraian} ${item.sumber}`.toLowerCase().includes(q);
+      return `${item.mak} ${item.kodeAkun} ${item.uraian} ${item.rincian || ""} ${item.sumber}`
+        .toLowerCase()
+        .includes(q);
     });
   }, [daftarAkun, cari, filterSumber, filterStatus]);
 
@@ -187,27 +189,32 @@ export default function TabPokFa({ tahun, operator, daftarAkun, riwayat, setRiwa
     tampilKabar(`Riwayat "${item.berkas}" dihapus.`);
   };
 
+  const pTerikat = persen(ringkas.danaTerikat, ringkas.pagu);
   const pReal = persen(ringkas.realisasi, ringkas.pagu);
-  const pBlokir = persen(ringkas.blokir, ringkas.pagu);
   const pSisa = persen(ringkas.sisa, ringkas.pagu);
 
   return (
     <div className="space-y-6">
       {/* Ringkasan Pagu & Ketersediaan Dana */}
       <section aria-label="Ringkasan anggaran">
-        <div className="flex flex-wrap items-center gap-2 mb-3">
-          <h2 className="text-sm font-extrabold">Ringkasan Anggaran TA {tahun}</h2>
-          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200">
-            <Info className="w-3 h-3" /> Data contoh (tampilan)
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-sm font-extrabold">Ringkasan Anggaran TA {tahun}</h2>
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200">
+              <Info className="w-3 h-3" /> Data contoh (tampilan)
+            </span>
+          </div>
+          <span className="text-[11px] font-semibold text-slate-500">
+            Sisa pagu = Pagu POK − (Dana terikat uang muka + Realisasi bersih SPTB)
           </span>
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {[
-            ["Total Pagu (POK)", ringkas.pagu, `${daftarAkun.length} akun terdaftar`],
-            ["Realisasi (FA Detail)", ringkas.realisasi, `${fmtPersen(pReal)} terserap`],
-            ["Blokir / Komitmen", ringkas.blokir, `${fmtPersen(pBlokir)} dari pagu`],
-            ["Sisa Pagu (FA)", ringkas.sisa, `${fmtPersen(pSisa)} tersedia`],
+            ["Total Pagu (POK)", ringkas.pagu, `${daftarAkun.length} item POK terdaftar`],
+            ["Dana Terikat (UM)", ringkas.danaTerikat, `${fmtPersen(pTerikat)} terkunci di uang muka`],
+            ["Realisasi Bersih (SPTB)", ringkas.realisasi, `${fmtPersen(pReal)} terserap (termasuk saldo awal)`],
+            ["Sisa Pagu", ringkas.sisa, `${fmtPersen(pSisa)} tersedia untuk pengajuan`],
           ].map(([label, nilai, ket]) => (
             <div key={label} className="bg-white rounded-2xl border border-mist shadow-2xs p-4 min-w-0">
               <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide truncate">{label}</p>
@@ -232,7 +239,7 @@ export default function TabPokFa({ tahun, operator, daftarAkun, riwayat, setRiwa
                   <h2 className="text-sm font-extrabold truncate">Unggah POK</h2>
                 </div>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  Petunjuk Operasional Kegiatan dari SAKTI (struktur MAK &amp; pagu revisi).
+                  Berisi program, kegiatan, KRO, RO, komponen, akun, dan rincian belanja setahun dari SAKTI.
                 </p>
               </div>
               <span
@@ -306,7 +313,7 @@ export default function TabPokFa({ tahun, operator, daftarAkun, riwayat, setRiwa
                   <h2 className="text-sm font-extrabold truncate">Unggah FA Detail</h2>
                 </div>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  Fund Available Detail dari SAKTI (realisasi, blokir, dan sisa dana aktual).
+                  Fund Available Detail dari SAKTI (saldo awal realisasi dan dana tersedia per item anggaran).
                 </p>
               </div>
               <span
@@ -451,19 +458,20 @@ export default function TabPokFa({ tahun, operator, daftarAkun, riwayat, setRiwa
                 <thead>
                   <tr className="text-[11px] uppercase tracking-wider text-slate-500 border-b border-mist bg-paper/60">
                     <th className="py-3 px-4 font-bold">KODE MAK</th>
-                    <th className="py-3 px-4 font-bold col-nama">URAIAN AKUN</th>
+                    <th className="py-3 px-4 font-bold col-nama">URAIAN &amp; RINCIAN BELANJA</th>
                     <th className="py-3 px-4 font-bold">SUMBER</th>
                     <th className="py-3 px-4 font-bold">PAGU (POK)</th>
-                    <th className="py-3 px-4 font-bold">REALISASI</th>
-                    <th className="py-3 px-4 font-bold">BLOKIR</th>
+                    <th className="py-3 px-4 font-bold">DANA TERIKAT (UM)</th>
+                    <th className="py-3 px-4 font-bold">REALISASI BERSIH</th>
                     <th className="py-3 px-4 font-bold">SISA PAGU</th>
                     <th className="py-3 px-4 font-bold">SERAPAN</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-mist/70">
                   {akunTersaring.map((item) => {
-                    const sisa = Math.max(0, item.pagu - item.realisasi - item.blokir);
-                    const p = persen(item.realisasi + item.blokir, item.pagu);
+                    const terikat = item.danaTerikat || 0;
+                    const sisa = Math.max(0, item.pagu - (terikat + item.realisasi));
+                    const p = persen(terikat + item.realisasi, item.pagu);
                     return (
                       <tr key={item.id} className="hover:bg-paper/50 transition-colors">
                         <td className="py-3 px-4 font-mono text-xs font-bold text-navy whitespace-nowrap tabular-nums">
@@ -471,7 +479,10 @@ export default function TabPokFa({ tahun, operator, daftarAkun, riwayat, setRiwa
                         </td>
                         <td className="py-3 px-4 col-nama">
                           <span className="font-bold text-navy block">{item.uraian}</span>
-                          <span className="text-[11px] text-slate-400 tabular-nums">Akun {item.kodeAkun}</span>
+                          <span className="text-[11px] text-slate-500 block">{item.rincian}</span>
+                          <span className="text-[11px] text-slate-400 tabular-nums">
+                            KRO {item.kro} • RO {item.ro} • Komp. {item.komponen} • Saldo awal {rupiah(item.saldoAwalRealisasi || 0)}
+                          </span>
                         </td>
                         <td className="py-3 px-4">
                           <span
@@ -488,10 +499,10 @@ export default function TabPokFa({ tahun, operator, daftarAkun, riwayat, setRiwa
                           {rupiah(item.pagu)}
                         </td>
                         <td className="py-3 px-4 text-slate-600 tabular-nums whitespace-nowrap">
-                          {rupiah(item.realisasi)}
+                          {terikat > 0 ? rupiah(terikat) : "-"}
                         </td>
-                        <td className="py-3 px-4 text-slate-500 tabular-nums whitespace-nowrap">
-                          {item.blokir > 0 ? rupiah(item.blokir) : "-"}
+                        <td className="py-3 px-4 text-slate-600 tabular-nums whitespace-nowrap">
+                          {rupiah(item.realisasi)}
                         </td>
                         <td
                           className={`py-3 px-4 font-extrabold tabular-nums whitespace-nowrap ${

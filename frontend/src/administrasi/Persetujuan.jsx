@@ -5,7 +5,7 @@ import { apiKwitansi } from "../services/sesiKwitansi";
 import { Halaman, KartuRingkas, PesanGalat, Toast } from "./bersama/Komponen";
 import { konfirmasi, mintaIsian } from "./bersama/Dialog";
 import { hariIni, kelasSaring, rupiah, tgl, tglWaktu } from "./bersama/alat";
-import { labelAkun } from "./bersama/pagu";
+import { akunUm, labelAkun } from "./bersama/pagu";
 import { jalur } from "./jalur";
 import { namaPersetujuan } from "./menu";
 
@@ -39,7 +39,7 @@ const barisUangMuka = (u) => ({
   jenis: "uang-muka",
   id: u.id,
   bidang: u.bidang,
-  uraian: `${u.keperluan} (${u.kode_akun})`,
+  uraian: `${u.keperluan} (${[...new Set(akunUm(u).map((r) => r.kode_akun))].join(", ")})`,
   tanggal: u.tanggal,
   nilai: u.nominal,
   label: "Uang Muka",
@@ -50,6 +50,7 @@ const barisUangMuka = (u) => ({
   waktu: u.diajukan_pada || u.dibuat_pada,
   ajuan_sendiri: u.ajuan_sendiri,
   anggaran: u.anggaran,
+  daftar_anggaran: u.daftar_anggaran,
 });
 
 const selisihKas = (um) => {
@@ -57,10 +58,24 @@ const selisihKas = (um) => {
   return n > 0 ? `kurang bayar ${rupiah(n)}` : n < 0 ? `lebih bayar ${rupiah(-n)}` : "nihil";
 };
 
+// Uang muka bisa memakai beberapa akun, SPJ selalu satu.
+const daftarAnggaran = (d) => d.daftar_anggaran || (d.anggaran ? [d.anggaran] : []);
+
+function SisaPagu({ a }) {
+  if (!a.pagu) return <p>Pagu akun {labelAkun(a)} belum diisi.</p>;
+  if (a.sisa < 0) return <p className="font-bold text-rose-700">Melebihi pagu akun {labelAkun(a)} sebesar {rupiah(-a.sisa)}.</p>;
+  return (
+    <p>
+      Sisa pagu akun {labelAkun(a)} setelah ini: <span className="font-bold text-emerald-700">{rupiah(a.sisa)}</span>
+    </p>
+  );
+}
+
 // Yang perlu dilihat PPK sebelum memutuskan (db/pemeriksaanPpk.js).
 function BahanPeriksa({ d }) {
-  const { anggaran: a, uang_muka: um } = d;
-  if (d.status !== "diajukan" || !a) return null;
+  const { uang_muka: um } = d;
+  const anggaran = daftarAnggaran(d);
+  if (d.status !== "diajukan" || !anggaran.length) return null;
   return (
     <div className="mt-1 text-xs text-slate-500 space-y-0.5">
       {!d.isUangMuka &&
@@ -72,12 +87,20 @@ function BahanPeriksa({ d }) {
         ) : (
           <p>Tidak dihubungkan ke uang muka.</p>
         ))}
-      {!a.pagu ? (
-        <p>Pagu akun {labelAkun(a)} belum diisi.</p>
-      ) : a.sisa < 0 ? (
-        <p className="font-bold text-rose-700">Melebihi pagu akun {labelAkun(a)} sebesar {rupiah(-a.sisa)}.</p>
+      {anggaran.length === 1 ? (
+        <SisaPagu a={anggaran[0]} />
       ) : (
-        <p>Sisa pagu akun {labelAkun(a)} setelah ini: <span className="font-bold text-emerald-700">{rupiah(a.sisa)}</span></p>
+        <>
+          <p>Sisa pagu setelah ini:</p>
+          {anggaran.map((a) => (
+            <p key={labelAkun(a)}>
+              {labelAkun(a)}{" "}
+              <span className={`font-bold whitespace-nowrap ${!a.pagu ? "" : a.sisa < 0 ? "text-rose-700" : "text-emerald-700"}`}>
+                {!a.pagu ? "belum diisi" : a.sisa < 0 ? `lebih ${rupiah(-a.sisa)}` : rupiah(a.sisa)}
+              </span>
+            </p>
+          ))}
+        </>
       )}
     </div>
   );
@@ -211,10 +234,10 @@ export default function Persetujuan({ operator }) {
     if (ok) jalankan(d, "tarik", {}, "Pengajuan ditarik");
   };
   const setujui = async (d) => {
-    const peringatan =
-      d.anggaran?.pagu > 0 && d.anggaran.sisa < 0
-        ? `Perhatian: melebihi pagu akun ${labelAkun(d.anggaran)} sebesar ${rupiah(-d.anggaran.sisa)}.`
-        : "";
+    const lebih = daftarAnggaran(d).filter((a) => a.pagu > 0 && a.sisa < 0);
+    const peringatan = lebih.length
+      ? `Perhatian: melebihi pagu akun ${lebih.map((a) => `${labelAkun(a)} sebesar ${rupiah(-a.sisa)}`).join(", ")}.`
+      : "";
     if (d.isUangMuka) {
       const ok = await konfirmasi({
         judul: "Setujui Uang Muka?",

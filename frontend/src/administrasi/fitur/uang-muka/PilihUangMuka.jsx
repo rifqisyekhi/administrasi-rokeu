@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { apiKwitansi } from "../../../services/sesiKwitansi";
 import { kelasInput, rupiah } from "../../bersama/alat";
-import { labelAkun } from "../../bersama/pagu";
+import { akunUm, labelUm } from "../../bersama/pagu";
 
 // =========================================================
 // PILIH UANG MUKA CAIR (DIPASANG DI FORM SPJ BARU)
@@ -10,6 +10,12 @@ import { labelAkun } from "../../bersama/pagu";
 // Menampilkan daftar uang muka berstatus "cair" milik bidang yang login,
 // ditambah pilihan "Tanpa uang muka". Opsional `kodeAkun` dan `subkomponen`
 // menyaring hanya uang muka dengan akun itu (dipakai Perjalanan Dinas).
+
+// Yang akunnya banyak mendahulukan judul supaya tidak tertutup deretan kode.
+const teksUm = (u) => {
+  const n = akunUm(u).length;
+  return n > 1 ? `${u.keperluan} — ${n} akun (${rupiah(u.nominal)})` : `${labelUm(u)} — ${u.keperluan} (${rupiah(u.nominal)})`;
+};
 
 export default function PilihUangMuka({
   value = "",
@@ -43,8 +49,10 @@ export default function PilihUangMuka({
     () =>
       daftar.filter(
         (u) =>
-          (!kodeAkun || String(u.kode_akun || "") === String(kodeAkun)) &&
-          (!subkomponen || !u.subkomponen || u.subkomponen === subkomponen),
+          !kodeAkun ||
+          akunUm(u).some(
+            (r) => r.kode_akun === String(kodeAkun) && (!subkomponen || !r.subkomponen || r.subkomponen === subkomponen),
+          ),
       ),
     [daftar, kodeAkun, subkomponen],
   );
@@ -78,12 +86,12 @@ export default function PilihUangMuka({
         <option value="">Tanpa uang muka</option>
         {pilihan.map((u) => (
           <option key={u.id} value={String(u.id)}>
-            {labelAkun(u)} — {u.keperluan} ({rupiah(u.nominal)})
+            {teksUm(u)}
           </option>
         ))}
         {menunggu.map((u) => (
           <option key={u.id} value={String(u.id)} disabled>
-            {u.status === "diajukan" ? "Menunggu PPK" : "Belum dicairkan"}: {labelAkun(u)} — {u.keperluan} ({rupiah(u.nominal)})
+            {u.status === "diajukan" ? "Menunggu PPK" : "Belum dicairkan"}: {teksUm(u)}
           </option>
         ))}
       </select>
@@ -95,9 +103,9 @@ export default function PilihUangMuka({
           Daftar uang muka gagal dimuat.
         </p>
       )}
-      {terpilih && !kodeAkun && (
+      {terpilih && !kodeAkun && akunUm(terpilih).length === 1 && (
         <p className="text-xs text-emerald-700 font-semibold mt-1">
-          Kode akun mengikuti uang muka ({labelAkun(terpilih)}) dan terkunci.
+          Kode akun mengikuti uang muka ({labelUm(terpilih)}) dan terkunci.
         </p>
       )}
     </div>

@@ -160,7 +160,7 @@ export default function TabRekanan({ rekanan, setRekanan, tampilKabar }) {
                   id="rek-npwp"
                   value={form.npwp}
                   onChange={(e) => setForm((f) => ({ ...f, npwp: e.target.value }))}
-                  placeholder="00.000.000.0-000.000 (opsional)"
+                  placeholder="00.000.000.0-000.000"
                   className={`${kelasInput} tabular-nums`}
                 />
               </div>

@@ -37,12 +37,12 @@ const INFO_HALAMAN = {
   },
   "batas-gup": {
     judul: "Atur Batas GUP",
-    ket: "Pengaturan batas Uang Persediaan (UP) dan revolving GUP RM & PNBP",
+    ket: "Batas nilai per pengajuan batch GUP ke SAKTI untuk sumber dana RM dan PNBP",
     Ikon: SlidersHorizontal,
   },
   rekanan: {
     judul: "Data Rekanan",
-    ket: "Master penyedia / vendor, NPWP, dan rekening penerima SPBY",
+    ket: "Data referensi penyedia / vendor, NPWP, dan rekening penerima SPBY",
     Ikon: Store,
   },
 };

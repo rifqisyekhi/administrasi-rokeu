@@ -20,7 +20,7 @@ const dbPeriksa = require("../db/pemeriksaanPpk");
 const dbPagu = require("../db/paguAnggaran");
 const dbSpj = require("../db/spj");
 const { JENIS } = require("./persetujuanJenis");
-const { bacaAkun, akunCocok, labelAkun } = require("./mak");
+const { bacaAkun, akunDalamUm, labelSpjUm, labelUm } = require("./mak");
 
 const teks = (v, max) => String(v ?? "").trim().replace(/\s+/g, " ").slice(0, max);
 const idSah = (v) => (/^\d+$/.test(String(v || "")) ? Number(v) : null);
@@ -101,9 +101,9 @@ function kunciPersetujuan(jenis, id) {
       if (req.method === "PUT") {
         const tautan = await dbUm.tautanSpj(jenis, id).catch(() => null);
         const akunBaru = bacaAkun(req.body?.isian || req.body);
-        if (tautan && akunBaru.kode_akun && !akunCocok(tautan, akunBaru)) {
+        if (tautan && akunBaru.kode_akun && !akunDalamUm(tautan, akunBaru)) {
           return res.status(409).json({
-            error: `Kode akun (${tautan.subkomponen ? labelAkun(akunBaru) : akunBaru.kode_akun}) tidak dapat diubah karena SPJ ini sudah terhubung ke Uang Muka #${tautan.uang_muka_id} (${labelAkun(tautan)}).`,
+            error: `Kode akun (${labelSpjUm(tautan, akunBaru)}) tidak dapat diubah karena SPJ ini sudah terhubung ke Uang Muka #${tautan.uang_muka_id} (${labelUm(tautan)}).`,
           });
         }
       }

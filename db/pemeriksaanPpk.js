@@ -7,6 +7,7 @@
 //   anggaran    { subkomponen, kode_akun, pagu, sisa } — sisa pagu akun itu. Pengajuan
 //               yang menunggu sudah ikut dihitung (lihat db/paguAnggaran.js),
 //               jadi ini sisa SETELAH disetujui.
+//   daftar_anggaran  hanya uang muka: `anggaran` untuk setiap akun di rinciannya.
 //   uang_muka   { id, nominal, total_spj, jumlah_spj } — hanya SPJ yang
 //               dihubungkan ke uang muka.
 // Hanya untuk pengajuan yang menunggu. Hanya membaca, tidak menolak apa pun.
@@ -61,7 +62,19 @@ async function lengkapi({ dokumen, uangMuka, bidang = null }) {
     }
   }
   const hasilUangMuka = [];
-  for (const u of uangMuka) hasilUangMuka.push(u.status === "diajukan" ? { ...u, anggaran: await anggaran(u) } : u);
+  for (const u of uangMuka) {
+    if (u.status !== "diajukan") {
+      hasilUangMuka.push(u);
+      continue;
+    }
+    const akun = new Map();
+    for (const r of u.rincian) {
+      const a = await anggaran({ ...u, subkomponen: r.subkomponen, kode_akun: r.kode_akun });
+      akun.set(`${a.subkomponen}.${a.kode_akun}`, a);
+    }
+    const daftar = [...akun.values()];
+    hasilUangMuka.push({ ...u, anggaran: daftar[0], daftar_anggaran: daftar });
+  }
   return { dokumen: hasilDokumen, uangMuka: hasilUangMuka };
 }
 

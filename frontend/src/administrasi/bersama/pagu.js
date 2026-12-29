@@ -11,6 +11,16 @@ import { rupiah } from "./alat";
 export const labelAkun = ({ subkomponen, kode_akun }) =>
   subkomponen ? `${subkomponen.replace(/^2158\./, "")}.${kode_akun}` : String(kode_akun || "");
 
+// Akun di satu uang muka (bisa beberapa), tanpa pengulangan.
+export function akunUm(um) {
+  const baris = um?.rincian?.length ? um.rincian : um ? [um] : [];
+  return baris.filter((r, i) => baris.findIndex((x) => x.subkomponen === r.subkomponen && x.kode_akun === r.kode_akun) === i);
+}
+export const labelUm = (um) => akunUm(um).map(labelAkun).join(", ");
+// Uang muka lama tanpa subkomponen hanya dicocokkan kode akunnya.
+export const akunDalamUm = (um, { subkomponen, kode_akun }) =>
+  akunUm(um).some((r) => r.kode_akun === kode_akun && (!r.subkomponen || !subkomponen || r.subkomponen === subkomponen));
+
 export const teksPagu = (p) => `${p.subkomponen.replace(/^2158\./, "")} · ${p.kode_akun} ${p.uraian} · sisa ${rupiahSisa(p.sisa)}`;
 const rupiahSisa = (n) => (n < 0 ? `-${rupiah(-n)}` : rupiah(n));
 

@@ -12,11 +12,10 @@ const dbPagu = require("../../../db/paguAnggaran");
 const { ajuanSendiri } = require("../../../db/persetujuan");
 const { bidangSpj } = require("../../../db/spj");
 const { teks, periksaNominal, tanggalSah } = require("../../isianSpby");
-const { POLA_SUBKOMPONEN, akunCocok, labelAkun } = require("../../mak");
+const { POLA_SUBKOMPONEN, akunDalamUm, labelAkun, labelSpjUm, labelUm } = require("../../mak");
 
 const rupiah = (n) => "Rp " + (Number(n) || 0).toLocaleString("id-ID");
-const pesanBedaAkun = (um, spj) =>
-  `Kode akun SPJ (${um.subkomponen ? labelAkun(spj) : spj.kode_akun}) berbeda dengan kode akun uang muka (${labelAkun(um)}).`;
+const pesanBedaAkun = (um, spj) => `Kode akun SPJ (${labelSpjUm(um, spj)}) tidak termasuk dalam akun uang muka (${labelUm(um)}).`;
 const tahunSah = (v) => (/^\d{4}$/.test(String(v || "")) ? Number(v) : null);
 
 function pasang(app, alat) {
@@ -65,28 +64,62 @@ function pasang(app, alat) {
     if (!hasil) throw new GalatKwitansi(pesan);
   };
 
+  function periksaSubkomponen(nilai) {
+    const subkomponen = teks(nilai, 40);
+    if (subkomponen && !POLA_SUBKOMPONEN.test(subkomponen)) throw new GalatKwitansi("Kode subkomponen tidak sah.");
+    return subkomponen;
+  }
+
   function periksa(body) {
     const b = body && typeof body === "object" ? body : {};
     const tanggal = teks(b.tanggal, 10);
     if (!tanggalSah(tanggal)) throw new GalatKwitansi("Tanggal tidak sah.");
-    const kode_akun = teks(b.kode_akun, 6);
-    if (!/^\d{6}$/.test(kode_akun)) throw new GalatKwitansi("Pilih kode akun.");
-    const subkomponen = teks(b.subkomponen, 40);
-    if (subkomponen && !POLA_SUBKOMPONEN.test(subkomponen)) throw new GalatKwitansi("Kode subkomponen tidak sah.");
     const keperluan = teks(b.keperluan, 400);
-    if (!keperluan) throw new GalatKwitansi("Keperluan uang muka wajib diisi.");
-    return { tanggal, subkomponen, kode_akun, keperluan, nominal: periksaNominal(b.nominal, "Nominal uang muka", GalatKwitansi) };
+    if (!keperluan) throw new GalatKwitansi("Nama kegiatan / keperluan uang muka wajib diisi.");
+    const sumber_dana = b.sumber_dana === "PNBP" ? "PNBP" : "RM";
+
+    let rincian;
+    if (Array.isArray(b.rincian)) {
+      if (!b.rincian.length) throw new GalatKwitansi("Tambahkan minimal 1 baris rincian akun uang muka.");
+      if (b.rincian.length > 50) throw new GalatKwitansi("Maksimal 50 baris rincian per pengajuan uang muka.");
+      rincian = b.rincian.map((item, idx) => {
+        const r = item && typeof item === "object" ? item : {};
+        const kode_akun = teks(r.kode_akun, 6);
+        if (!/^\d{6}$/.test(kode_akun)) {
+          throw new GalatKwitansi(`Pilih kode akun 6 digit pada baris DP #${idx + 1}.`);
+        }
+        const jenis = teks(r.jenis, 80);
+        const uraian = teks(r.uraian, 300);
+        const nominal = periksaNominal(r.nominal, `Nominal DP #${idx + 1}`, GalatKwitansi);
+        return { subkomponen: periksaSubkomponen(r.subkomponen), kode_akun, jenis, uraian, nominal, sumber_dana };
+      });
+    } else {
+      const kode_akun = teks(b.kode_akun, 6);
+      if (!/^\d{6}$/.test(kode_akun)) throw new GalatKwitansi("Pilih kode akun.");
+      const nominal = periksaNominal(b.nominal, "Nominal uang muka", GalatKwitansi);
+      rincian = [{ subkomponen: periksaSubkomponen(b.subkomponen), kode_akun, jenis: "", uraian: "", nominal, sumber_dana }];
+    }
+
+    const kode_akun = rincian[0].kode_akun;
+    const nominal = rincian.reduce((a, r) => a + r.nominal, 0);
+    return { tanggal, sumber_dana, kode_akun, keperluan, nominal, rincian };
   }
 
-  // Begitu pagu bidang ini mulai diisi, uang muka harus memakai akun yang
-  // ada pagunya dan tidak melebihi sisanya.
-  async function periksaPagu(bidang, { tanggal, subkomponen, kode_akun, nominal }) {
+  // Begitu pagu bidang ini mulai diisi, semua baris harus memakai akun yang
+  // ada pagunya. Baris berakun sama dijumlah dulu sebelum dibandingkan.
+  async function periksaPagu(bidang, { tanggal, rincian }) {
     const pagu = await dbPagu.paguBidang({ tahun: Number(tanggal.slice(0, 4)), bidang });
     if (!pagu.length) return;
-    const a = pagu.find((x) => x.subkomponen === subkomponen && x.kode_akun === kode_akun);
-    if (!a) throw new GalatKwitansi("Akun ini belum ada pagunya. Pilih akun lain.");
-    if (nominal > a.sisa) {
-      throw new GalatKwitansi(`Uang muka ${rupiah(nominal)} melebihi sisa pagu akun ${labelAkun(a)} (${rupiah(a.sisa)}).`);
+    const jumlah = new Map();
+    for (const r of rincian) {
+      const a = pagu.find((x) => x.subkomponen === r.subkomponen && x.kode_akun === r.kode_akun);
+      if (!a) throw new GalatKwitansi(`Akun ${labelAkun(r)} belum ada pagunya. Pilih akun lain.`);
+      jumlah.set(a, (jumlah.get(a) || 0) + r.nominal);
+    }
+    for (const [a, n] of jumlah) {
+      if (n > a.sisa) {
+        throw new GalatKwitansi(`Uang muka ${rupiah(n)} melebihi sisa pagu akun ${labelAkun(a)} (${rupiah(a.sisa)}).`);
+      }
     }
   }
 
@@ -116,7 +149,7 @@ function pasang(app, alat) {
     if (!jenis || !refId) return res.json({ terhubung: false });
     const t = await db.tautanSpj(jenis, refId);
     if (!t || !auth.bolehBidang(req.operator, t.bidang)) return res.json({ terhubung: false });
-    res.json({ terhubung: true, uang_muka_id: t.uang_muka_id, kode_akun: t.kode_akun, subkomponen: t.subkomponen });
+    res.json({ terhubung: true, uang_muka_id: t.uang_muka_id, subkomponen: t.subkomponen, kode_akun: t.kode_akun, rincian: t.rincian });
   }));
 
   app.get(`${alamat}/:id`, auth.wajibLogin, rute("Gagal memuat uang muka", async (req, res) => {
@@ -191,7 +224,7 @@ function pasang(app, alat) {
     if (baris.spj.some((s) => s.status_ppk !== "disetujui")) {
       throw new GalatKwitansi("Semua SPJ yang terhubung harus disetujui PPK dulu.");
     }
-    const spjBedaAkun = baris.spj.find((s) => !akunCocok(baris, s));
+    const spjBedaAkun = baris.spj.find((s) => !akunDalamUm(baris, s));
     if (spjBedaAkun) throw new GalatKwitansi(pesanBedaAkun(baris, spjBedaAkun));
     const selisih = Number(baris.total_spj || 0) - Number(baris.nominal || 0);
     const catatanSelisih =
@@ -231,7 +264,7 @@ function pasang(app, alat) {
     const ref_id = Number(req.body?.ref_id);
     const spj = (await db.spjTersedia(baris.bidang)).find((s) => s.jenis === jenis && s.ref_id === ref_id);
     if (!spj) throw new GalatKwitansi("SPJ tidak ditemukan atau sudah terhubung ke uang muka lain.");
-    if (!akunCocok(baris, spj)) throw new GalatKwitansi(pesanBedaAkun(baris, spj));
+    if (!akunDalamUm(baris, spj)) throw new GalatKwitansi(pesanBedaAkun(baris, spj));
     pastikan(
       await db.tambahSpj(baris.id, { jenis, ref_id, oleh: req.operator.nama }),
       "SPJ hanya bisa dihubungkan ke uang muka yang sudah cair dan belum selesai.",

@@ -11,6 +11,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { apiKwitansi } from "../services/sesiKwitansi";
+import { labelUm } from "./bersama/pagu";
 import { BIDANG_ANGGARAN, KEGIATAN, akunAnggaran, realisasiBulanan } from "./anggaranContoh";
 import { tgl } from "./bersama/alat";
 import { jalur } from "./jalur";
@@ -208,8 +209,8 @@ export default function BerandaOperator({ operator }) {
                     className="block rounded-2xl border border-mist bg-paper/40 hover:bg-emerald-50/40 hover:border-emerald-200 p-3.5 transition-colors min-w-0"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-mono font-bold text-slate-500">{u.kode_akun}</span>
-                      <span className="text-xs font-black text-emerald-700 tabular-nums">{rupiah(u.nominal)}</span>
+                      <span className="text-[11px] font-mono font-bold text-slate-500 truncate min-w-0" title={labelUm(u)}>{labelUm(u)}</span>
+                      <span className="text-xs font-black text-emerald-700 tabular-nums shrink-0">{rupiah(u.nominal)}</span>
                     </div>
                     <p className="text-xs sm:text-sm font-bold text-navy mt-1 truncate" title={u.keperluan}>
                       {u.keperluan}

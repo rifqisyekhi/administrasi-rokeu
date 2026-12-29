@@ -348,4 +348,4 @@ export default function KerangkaAdministrasi({ operator, keluar, children }) {
       <WadahDialog />
     </div>
   );
-}
+}
