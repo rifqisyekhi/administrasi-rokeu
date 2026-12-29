@@ -1,6 +1,8 @@
-// Fitur Uang Muka Multi-Akun (ala SAKTI): satu kegiatan bisa berisi beberapa
-// rincian DP ke akun MAK berbeda, cek sisa pagu per akun, alur PPK & Bendahara,
-// serta tautan SPJ pertanggungjawaban.
+// Fitur Uang Muka Multi-Kegiatan (ala SAKTI): satu pengajuan bisa berisi
+// beberapa kegiatan POK, tiap kegiatan beberapa rincian DP ke akun MAK berbeda,
+// cek sisa pagu per akun, alur PPK & Bendahara, serta tautan SPJ
+// pertanggungjawaban. Kode kegiatan baru tampilan (data contoh POK); server
+// belum menyimpannya.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
@@ -24,6 +26,7 @@ import { angka, hariIni, kelasInput, kelasSaring, rupiah, tgl } from "../../bers
 import { Halaman, InputRupiah, KartuRingkas, Medan, PesanGalat, Toast } from "../../bersama/Komponen";
 import { konfirmasi, mintaIsian } from "../../bersama/Dialog";
 import InputTanggal from "../../bersama/InputTanggal";
+import { KEGIATAN_POK_CONTOH, NAMA_AKUN_CONTOH } from "./pokContoh";
 
 const ALAMAT = "api/kwitansi/uang-muka";
 
@@ -61,6 +64,7 @@ const kelasLabel = "inline-flex items-center text-[11px] font-bold px-2.5 py-0.5
 function rincianDari(d) {
   if (Array.isArray(d?.rincian) && d.rincian.length) {
     return d.rincian.map((r) => ({
+      kegiatan: String(r.kegiatan || ""),
       kode_akun: String(r.kode_akun || d.kode_akun || "521119"),
       jenis: String(r.jenis || ""),
       uraian: String(r.uraian || ""),
@@ -69,6 +73,7 @@ function rincianDari(d) {
   }
   return [
     {
+      kegiatan: "",
       kode_akun: String(d?.kode_akun || "521119"),
       jenis: "",
       uraian: "",
@@ -85,6 +90,32 @@ function sumberDari(d) {
 
 function totalRincian(rincian) {
   return (rincian || []).reduce((a, r) => a + (Number(angka(r.nominal)) || 0), 0);
+}
+
+const barisKosong = (kodeAkun = "") => ({ kode_akun: kodeAkun, jenis: JENIS_BELANJA[0], uraian: "", nominal: "" });
+const infoKegiatan = (kode) => KEGIATAN_POK_CONTOH.find((k) => k.kode === kode);
+
+// Rincian datar (tiap baris membawa kode kegiatan) menjadi blok per kegiatan,
+// urutan kemunculan dipertahankan. Data lama tanpa kode = satu blok kosong.
+function kelompokKegiatan(rincian) {
+  const blok = [];
+  for (const { kegiatan = "", ...r } of rincian) {
+    const ada = blok.find((b) => b.kode === kegiatan);
+    if (ada) ada.rincian.push(r);
+    else blok.push({ kode: kegiatan, rincian: [r] });
+  }
+  return blok.length ? blok : [{ kode: "", rincian: [barisKosong()] }];
+}
+
+function NamaKegiatan({ kode }) {
+  if (!kode) return <span className="text-slate-400 font-medium">(Kegiatan belum dipilih)</span>;
+  const info = infoKegiatan(kode);
+  return (
+    <>
+      <span className="block font-mono text-[11px] font-bold text-navy break-all">{kode}</span>
+      {info && <span className="block text-[11px] font-semibold text-slate-500 mt-0.5 break-words">{info.uraian}</span>}
+    </>
+  );
 }
 
 function LabelSumber({ sumber }) {
@@ -464,7 +495,7 @@ function FormDetail({ operator }) {
     tanggal: hariIni(),
     sumber_dana: "RM",
     keperluan: "",
-    rincian: [{ kode_akun: "521119", jenis: JENIS_BELANJA[0], uraian: "", nominal: "" }],
+    kegiatan: [{ kode: "", rincian: [barisKosong()] }],
   });
   const [detail, setDetail] = useState(null);
   const [akunList, setAkunList] = useState([]);
@@ -495,7 +526,7 @@ function FormDetail({ operator }) {
           tanggal: d.tanggal,
           sumber_dana: sumberDari(d),
           keperluan: d.keperluan,
-          rincian: rincianDari(d),
+          kegiatan: kelompokKegiatan(rincianDari(d)),
         });
         setSpjTersedia(Array.isArray(sedia) ? sedia : []);
       })
@@ -521,11 +552,16 @@ function FormDetail({ operator }) {
   }, [tahunPagu, bidangPagu, putaran]);
 
   const bisaEdit = operator.peran === "operator" && (baru || ["draft", "dikembalikan"].includes(detail?.status));
-  const total = useMemo(() => totalRincian(form.rincian), [form.rincian]);
+  // Semua baris DP dari seluruh kegiatan; tiap baris membawa kode kegiatannya.
+  const semuaRincian = useMemo(
+    () => form.kegiatan.flatMap((k) => k.rincian.map((r) => ({ ...r, kegiatan: k.kode }))),
+    [form.kegiatan],
+  );
+  const total = useMemo(() => totalRincian(semuaRincian), [semuaRincian]);
 
   const rekapAkun = useMemo(() => {
     const per = new Map();
-    for (const r of form.rincian) {
+    for (const r of semuaRincian) {
       if (!r.kode_akun) continue;
       per.set(r.kode_akun, (per.get(r.kode_akun) || 0) + (Number(angka(r.nominal)) || 0));
     }
@@ -544,15 +580,18 @@ function FormDetail({ operator }) {
         lebih: bisaEdit && cekPagu && jumlah > sisa,
       };
     });
-  }, [form.rincian, akunList, bisaEdit]);
+  }, [semuaRincian, akunList, bisaEdit]);
 
   const akunLebih = useMemo(() => rekapAkun.filter((r) => r.lebih), [rekapAkun]);
-  const isianKurang = !form.keperluan.trim() || form.rincian.some((r) => !r.kode_akun || !(Number(angka(r.nominal)) > 0));
+  const isianKurang =
+    !form.keperluan.trim() ||
+    form.kegiatan.some((k) => !k.kode) ||
+    semuaRincian.some((r) => !r.kode_akun || !(Number(angka(r.nominal)) > 0));
 
   const daftarAkunUm = useMemo(() => {
     if (Array.isArray(detail?.daftar_akun) && detail.daftar_akun.length) return detail.daftar_akun;
-    return [...new Set(form.rincian.map((r) => r.kode_akun).filter(Boolean))];
-  }, [detail, form.rincian]);
+    return [...new Set(semuaRincian.map((r) => r.kode_akun).filter(Boolean))];
+  }, [detail, semuaRincian]);
 
   const spjCocok = useMemo(() => {
     if (!daftarAkunUm.length) return spjTersedia;
@@ -560,31 +599,28 @@ function FormDetail({ operator }) {
     return spjTersedia.filter((s) => !s.kode_akun || setAkun.has(String(s.kode_akun).trim()));
   }, [spjTersedia, daftarAkunUm]);
 
-  const ubahBaris = (idx, kunci, nilai) =>
-    setForm((f) => ({
-      ...f,
-      rincian: f.rincian.map((r, j) => (j === idx ? { ...r, [kunci]: nilai } : r)),
-    }));
+  const ubahBlok = (ki, ubah) =>
+    setForm((f) => ({ ...f, kegiatan: f.kegiatan.map((k, j) => (j === ki ? ubah(k) : k)) }));
 
-  const tambahBaris = () =>
-    setForm((f) => ({
-      ...f,
-      rincian: [
-        ...f.rincian,
-        {
-          kode_akun: akunList[0]?.kode || f.rincian[0]?.kode_akun || "521119",
-          jenis: JENIS_BELANJA[0],
-          uraian: "",
-          nominal: "",
-        },
-      ],
-    }));
+  // Akun yang tidak ada di kegiatan baru dikosongkan supaya dipilih ulang.
+  const pilihKegiatan = (ki, kode) =>
+    ubahBlok(ki, (k) => {
+      const akun = infoKegiatan(kode)?.akun || [];
+      return { kode, rincian: k.rincian.map((r) => (akun.includes(r.kode_akun) ? r : { ...r, kode_akun: "" })) };
+    });
 
-  const hapusBaris = (idx) =>
-    setForm((f) => ({
-      ...f,
-      rincian: f.rincian.filter((_, j) => j !== idx),
-    }));
+  const tambahKegiatan = () =>
+    setForm((f) => ({ ...f, kegiatan: [...f.kegiatan, { kode: "", rincian: [barisKosong()] }] }));
+
+  const hapusKegiatan = (ki) => setForm((f) => ({ ...f, kegiatan: f.kegiatan.filter((_, j) => j !== ki) }));
+
+  const ubahBaris = (ki, idx, kunci, nilai) =>
+    ubahBlok(ki, (k) => ({ ...k, rincian: k.rincian.map((r, j) => (j === idx ? { ...r, [kunci]: nilai } : r)) }));
+
+  const tambahBaris = (ki) =>
+    ubahBlok(ki, (k) => ({ ...k, rincian: [...k.rincian, barisKosong(infoKegiatan(k.kode)?.akun[0] || "")] }));
+
+  const hapusBaris = (ki, idx) => ubahBlok(ki, (k) => ({ ...k, rincian: k.rincian.filter((_, j) => j !== idx) }));
 
   const jalankan = async (nama, fn) => {
     setProses(nama);
@@ -600,7 +636,9 @@ function FormDetail({ operator }) {
 
   const simpan = (langsung_ajukan) =>
     jalankan("simpan", async () => {
-      const rincianBersih = form.rincian.map((r) => ({
+      // `kegiatan` belum disimpan server (backend menyusul).
+      const rincianBersih = semuaRincian.map((r) => ({
+        kegiatan: r.kegiatan,
         kode_akun: r.kode_akun,
         jenis: r.jenis || "",
         uraian: r.uraian || "",
@@ -664,7 +702,7 @@ function FormDetail({ operator }) {
       judul={baru ? "Ajukan Uang Muka" : detail?.keperluan || `Uang Muka #${id}`}
       keterangan={
         baru
-          ? "Satu kegiatan boleh berisi beberapa rincian DP ke akun berbeda, sisa pagu dicek otomatis per akun"
+          ? "Satu pengajuan boleh berisi beberapa kegiatan, tiap kegiatan beberapa akun; sisa pagu dicek otomatis per akun"
           : teksMenunggu || "Cek sisa pagu per akun dan pertanggungjawaban SPJ"
       }
       kembali={jalur("uang-muka")}
@@ -690,12 +728,12 @@ function FormDetail({ operator }) {
 
       <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_356px] gap-6 items-start">
         <div className="space-y-6 min-w-0">
-          {/* Bagian 1: Informasi Kegiatan */}
+          {/* Bagian 1: Informasi Pengajuan */}
           <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6 space-y-5">
             <JudulBagian
               nomor="1"
-              judul="Informasi kegiatan"
-              sub="Satu kegiatan dapat mengajukan beberapa rincian DP ke akun MAK yang berbeda."
+              judul="Informasi pengajuan"
+              sub="Satu pengajuan dapat berisi beberapa kegiatan; tiap kegiatan berisi satu atau beberapa akun MAK."
             />
 
             <div className="grid grid-cols-[minmax(0,1fr)] sm:grid-cols-12 gap-4">
@@ -733,11 +771,11 @@ function FormDetail({ operator }) {
                 </Medan>
               </div>
               <div className="sm:col-span-12 min-w-0">
-                <Medan wajib label="Nama kegiatan / keperluan">
+                <Medan wajib label="Judul pengajuan / keperluan">
                   <input
                     disabled={!bisaEdit}
                     className={kelasInput}
-                    placeholder="Contoh: Rapat pembahasan anggaran triwulan"
+                    placeholder="Contoh: Uang muka kegiatan bidang minggu keempat Desember"
                     value={form.keperluan}
                     onChange={(e) => setForm((f) => ({ ...f, keperluan: e.target.value }))}
                   />
@@ -746,140 +784,207 @@ function FormDetail({ operator }) {
             </div>
           </section>
 
-          {/* Bagian 2: Rincian DP per Akun */}
+          {/* Bagian 2: Rincian per Kegiatan & Akun */}
           <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6 space-y-4">
             <JudulBagian
               nomor="2"
-              judul="Rincian uang muka per akun"
-              sub="Pilih akun MAK dan nominal DP per belanja. Satu akun boleh dipecah ke beberapa baris."
+              judul="Rincian per kegiatan dan akun"
+              sub="Pilih kegiatan dari POK, lalu akun MAK dan nominal DP di bawahnya. Satu akun boleh dipecah ke beberapa baris."
               kanan={
                 bisaEdit && (
-                  <button
-                    type="button"
-                    onClick={tambahBaris}
-                    className="py-2 px-3.5 rounded-xl bg-brand hover:bg-navy text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Tambah baris
-                  </button>
+                  <div className="text-xs font-bold shrink-0">
+                    <button
+                      type="button"
+                      onClick={tambahKegiatan}
+                      disabled={form.kegiatan.length >= KEGIATAN_POK_CONTOH.length}
+                      className="py-2 px-3.5 rounded-xl bg-brand hover:bg-navy disabled:bg-slate-300 disabled:cursor-not-allowed text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Tambah kegiatan
+                    </button>
+                  </div>
                 )
               }
             />
 
-            <div className="space-y-3.5">
-              {form.rincian.map((r, idx) => {
-                const infoAkun = akunList.find((a) => a.kode === r.kode_akun);
-                const lewat = akunLebih.some((x) => x.kode === r.kode_akun);
-                const pilihanAkun =
-                  !r.kode_akun || akunList.some((a) => a.kode === r.kode_akun)
-                    ? akunList
-                    : [{ kode: r.kode_akun, uraian: "" }, ...akunList];
-                const jenisAda = !r.jenis || JENIS_BELANJA.includes(r.jenis);
+            <div className="space-y-5">
+              {form.kegiatan.map((k, ki) => {
+                const info = infoKegiatan(k.kode);
+                const dipakaiLain = form.kegiatan.filter((_, j) => j !== ki).map((x) => x.kode);
+                const akunKegiatan = (info?.akun || []).map((kode) => ({
+                  kode,
+                  uraian: akunList.find((a) => a.kode === kode)?.uraian || NAMA_AKUN_CONTOH[kode] || "",
+                }));
 
                 return (
-                  <div
-                    key={idx}
-                    className={`rounded-2xl border overflow-hidden transition-colors ${
-                      lewat ? "border-rose-300 bg-rose-50/30" : "border-mist bg-white"
-                    }`}
-                  >
-                    <div
-                      className={`px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 ${
-                        lewat ? "bg-rose-50/70 border-rose-200" : "bg-paper/60 border-mist/80"
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center gap-2 min-w-0">
-                        <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-navy text-white tabular-nums">
-                          DP #{idx + 1}
-                        </span>
-                        {infoAkun && infoAkun.pagu > 0 ? (
-                          <span className={`text-[11px] font-bold tabular-nums ${lewat ? "text-rose-700" : "text-slate-500"}`}>
-                            Sisa pagu {infoAkun.kode}:{" "}
-                            <strong className={lewat ? "text-rose-700" : "text-navy"}>{rupiah(infoAkun.sisa)}</strong>
-                          </span>
-                        ) : (
-                          <span className="text-[11px] font-medium text-slate-400">
-                            Pagu akun {r.kode_akun || "-"} belum diisi
-                          </span>
+                  <div key={ki} className="rounded-2xl border border-mist bg-paper/40 p-3.5 sm:p-4 space-y-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-brand text-white tabular-nums">
+                        Kegiatan {ki + 1}
+                      </span>
+                      <div className="flex items-center gap-2 text-xs font-bold">
+                        <span className="font-black text-navy tabular-nums">{rupiah(totalRincian(k.rincian))}</span>
+                        {bisaEdit && form.kegiatan.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => hapusKegiatan(ki)}
+                            className="py-1 px-2 rounded-lg text-rose-600 hover:bg-rose-50 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Hapus kegiatan
+                          </button>
                         )}
                       </div>
+                    </div>
 
-                      {bisaEdit && form.rincian.length > 1 && (
+                    <Medan
+                      wajib
+                      label="Kegiatan (kode POK)"
+                      petunjuk={bisaEdit ? "Data contoh: daftar kegiatan POK belum diambil dari server." : undefined}
+                    >
+                      <select
+                        disabled={!bisaEdit}
+                        className={kelasInput}
+                        value={k.kode}
+                        onChange={(e) => pilihKegiatan(ki, e.target.value)}
+                      >
+                        <option value="">{bisaEdit ? "— Pilih kegiatan —" : "— Kegiatan belum dipilih —"}</option>
+                        {k.kode && !info && <option value={k.kode}>{k.kode}</option>}
+                        {KEGIATAN_POK_CONTOH.map((p) => (
+                          <option key={p.kode} value={p.kode} disabled={dipakaiLain.includes(p.kode)}>
+                            {p.kode} — {p.uraian}
+                          </option>
+                        ))}
+                      </select>
+                    </Medan>
+
+                    {k.rincian.map((r, idx) => {
+                      const infoAkun = akunList.find((a) => a.kode === r.kode_akun);
+                      const lewat = akunLebih.some((x) => x.kode === r.kode_akun);
+                      const pilihanAkun =
+                        !r.kode_akun || akunKegiatan.some((a) => a.kode === r.kode_akun)
+                          ? akunKegiatan
+                          : [{ kode: r.kode_akun, uraian: infoAkun?.uraian || "" }, ...akunKegiatan];
+                      const jenisAda = !r.jenis || JENIS_BELANJA.includes(r.jenis);
+
+                      return (
+                        <div
+                          key={idx}
+                          className={`rounded-2xl border overflow-hidden transition-colors ${
+                            lewat ? "border-rose-300 bg-rose-50/30" : "border-mist bg-white"
+                          }`}
+                        >
+                          <div
+                            className={`px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 ${
+                              lewat ? "bg-rose-50/70 border-rose-200" : "bg-paper/60 border-mist/80"
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center gap-2 min-w-0">
+                              <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-navy text-white tabular-nums">
+                                DP #{idx + 1}
+                              </span>
+                              {infoAkun && infoAkun.pagu > 0 ? (
+                                <span className={`text-[11px] font-bold tabular-nums ${lewat ? "text-rose-700" : "text-slate-500"}`}>
+                                  Sisa pagu {infoAkun.kode}:{" "}
+                                  <strong className={lewat ? "text-rose-700" : "text-navy"}>{rupiah(infoAkun.sisa)}</strong>
+                                </span>
+                              ) : (
+                                <span className="text-[11px] font-medium text-slate-400">
+                                  {r.kode_akun ? `Pagu akun ${r.kode_akun} belum diisi` : "Pilih akun untuk melihat sisa pagu"}
+                                </span>
+                              )}
+                            </div>
+
+                            {bisaEdit && k.rincian.length > 1 && (
+                              <div className="text-xs font-bold shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => hapusBaris(ki, idx)}
+                                  className="py-1 px-2 rounded-lg text-rose-600 hover:bg-rose-50 inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" /> Hapus
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="p-4 grid grid-cols-[minmax(0,1fr)] sm:grid-cols-12 gap-3.5">
+                            <div className="sm:col-span-8 min-w-0">
+                              <Medan wajib label="Akun MAK">
+                                <select
+                                  disabled={!bisaEdit || !k.kode}
+                                  className={kelasInput}
+                                  value={r.kode_akun}
+                                  onChange={(e) => ubahBaris(ki, idx, "kode_akun", e.target.value)}
+                                >
+                                  <option value="">{k.kode ? "— Pilih akun —" : "— Pilih kegiatan dulu —"}</option>
+                                  {pilihanAkun.map((a) => (
+                                    <option key={a.kode} value={a.kode}>
+                                      {a.uraian ? `${a.kode} — ${a.uraian}` : a.kode}
+                                    </option>
+                                  ))}
+                                </select>
+                              </Medan>
+                            </div>
+                            <div className="sm:col-span-4 min-w-0">
+                              <Medan wajib label="Nominal DP (Rp)">
+                                {bisaEdit ? (
+                                  <InputRupiah value={r.nominal} onChange={(v) => ubahBaris(ki, idx, "nominal", angka(v))} />
+                                ) : (
+                                  <input
+                                    disabled
+                                    readOnly
+                                    className={`${kelasInput} tabular-nums`}
+                                    value={rupiah(r.nominal)}
+                                  />
+                                )}
+                              </Medan>
+                            </div>
+
+                            <div className="sm:col-span-8 min-w-0">
+                              <Medan label="Uraian rincian">
+                                <input
+                                  disabled={!bisaEdit}
+                                  className={kelasInput}
+                                  placeholder="Contoh: Konsumsi rapat 40 peserta"
+                                  value={r.uraian}
+                                  onChange={(e) => ubahBaris(ki, idx, "uraian", e.target.value)}
+                                />
+                              </Medan>
+                            </div>
+                            <div className="sm:col-span-4 min-w-0">
+                              <Medan label="Jenis belanja">
+                                <select
+                                  disabled={!bisaEdit}
+                                  className={kelasInput}
+                                  value={r.jenis}
+                                  onChange={(e) => ubahBaris(ki, idx, "jenis", e.target.value)}
+                                >
+                                  <option value="">— Pilih jenis —</option>
+                                  {!jenisAda && <option value={r.jenis}>{r.jenis}</option>}
+                                  {JENIS_BELANJA.map((j) => (
+                                    <option key={j} value={j}>
+                                      {j}
+                                    </option>
+                                  ))}
+                                </select>
+                              </Medan>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {bisaEdit && (
+                      <div className="text-xs font-bold">
                         <button
                           type="button"
-                          onClick={() => hapusBaris(idx)}
-                          className="py-1 px-2 rounded-lg text-rose-600 hover:bg-rose-50 text-xs font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                          onClick={() => tambahBaris(ki)}
+                          disabled={!k.kode}
+                          className="w-full py-2 px-3.5 rounded-xl border border-dashed border-brand/40 text-brand hover:bg-brand/5 disabled:border-mist disabled:text-slate-400 disabled:hover:bg-transparent disabled:cursor-not-allowed inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                         >
-                          <Trash2 className="w-3.5 h-3.5" /> Hapus
+                          <Plus className="w-3.5 h-3.5" /> Tambah akun di kegiatan ini
                         </button>
-                      )}
-                    </div>
-
-                    <div className="p-4 grid grid-cols-[minmax(0,1fr)] sm:grid-cols-12 gap-3.5">
-                      <div className="sm:col-span-8 min-w-0">
-                        <Medan wajib label="Akun MAK">
-                          <select
-                            disabled={!bisaEdit}
-                            className={kelasInput}
-                            value={r.kode_akun}
-                            onChange={(e) => ubahBaris(idx, "kode_akun", e.target.value)}
-                          >
-                            {pilihanAkun.length ? (
-                              pilihanAkun.map((a) => (
-                                <option key={a.kode} value={a.kode}>
-                                  {a.uraian ? `${a.kode} — ${a.uraian}` : a.kode}
-                                </option>
-                              ))
-                            ) : (
-                              <option value={r.kode_akun}>{r.kode_akun}</option>
-                            )}
-                          </select>
-                        </Medan>
                       </div>
-                      <div className="sm:col-span-4 min-w-0">
-                        <Medan wajib label="Nominal DP (Rp)">
-                          {bisaEdit ? (
-                            <InputRupiah value={r.nominal} onChange={(v) => ubahBaris(idx, "nominal", angka(v))} />
-                          ) : (
-                            <input
-                              disabled
-                              readOnly
-                              className={`${kelasInput} tabular-nums`}
-                              value={rupiah(r.nominal)}
-                            />
-                          )}
-                        </Medan>
-                      </div>
-
-                      <div className="sm:col-span-8 min-w-0">
-                        <Medan label="Uraian rincian">
-                          <input
-                            disabled={!bisaEdit}
-                            className={kelasInput}
-                            placeholder="Contoh: Konsumsi rapat 40 peserta"
-                            value={r.uraian}
-                            onChange={(e) => ubahBaris(idx, "uraian", e.target.value)}
-                          />
-                        </Medan>
-                      </div>
-                      <div className="sm:col-span-4 min-w-0">
-                        <Medan label="Jenis belanja">
-                          <select
-                            disabled={!bisaEdit}
-                            className={kelasInput}
-                            value={r.jenis}
-                            onChange={(e) => ubahBaris(idx, "jenis", e.target.value)}
-                          >
-                            <option value="">— Pilih jenis —</option>
-                            {!jenisAda && <option value={r.jenis}>{r.jenis}</option>}
-                            {JENIS_BELANJA.map((j) => (
-                              <option key={j} value={j}>
-                                {j}
-                              </option>
-                            ))}
-                          </select>
-                        </Medan>
-                      </div>
-                    </div>
+                    )}
                   </div>
                 );
               })}
@@ -887,7 +992,7 @@ function FormDetail({ operator }) {
 
             <div className="pt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-semibold text-slate-500">
-                Total dari {form.rincian.length} baris rincian ({rekapAkun.length} akun)
+                Total dari {form.kegiatan.length} kegiatan, {semuaRincian.length} baris rincian ({rekapAkun.length} akun)
               </span>
               <span className="text-sm font-black text-navy tabular-nums">{rupiah(total)}</span>
             </div>
@@ -899,37 +1004,41 @@ function FormDetail({ operator }) {
               <JudulBagian
                 nomor="3"
                 judul="Gambaran di Detail SPTB"
-                sub="Saat pertanggungjawaban selesai, seluruh rincian di atas otomatis tergabung dalam 1 kegiatan di Detail SPTB Bendahara."
+                sub="Rincian di atas dikelompokkan per kegiatan di Detail SPTB Bendahara setelah pertanggungjawaban selesai."
               />
             </div>
 
             {/* Kartu HP */}
             <div className="sm:hidden border-t border-mist p-4 space-y-3">
-              <div className="flex items-center gap-2">
-                <span className="w-6 h-6 rounded-lg bg-navy text-white text-xs font-extrabold flex items-center justify-center shrink-0">
-                  1
-                </span>
-                <p className="text-sm font-extrabold text-navy break-words">
-                  {form.keperluan.trim() || <span className="text-slate-400 font-medium">(Nama kegiatan)</span>}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-mist overflow-hidden divide-y divide-mist/70">
-                {form.rincian.map((r, i) => (
-                  <div key={i} className="p-3 bg-white flex items-start justify-between gap-2 text-xs">
-                    <div className="min-w-0">
-                      <span className="font-mono font-bold text-navy">{r.kode_akun}</span>
-                      {r.jenis && <span className="font-semibold text-navy"> · {r.jenis}</span>}
-                      {r.uraian && <p className="text-[11px] text-slate-500 mt-0.5 break-words">{r.uraian}</p>}
-                    </div>
-                    <span className="font-extrabold text-navy tabular-nums whitespace-nowrap shrink-0">
-                      {rupiah(r.nominal)}
+              {form.kegiatan.map((k, ki) => (
+                <div key={ki} className="space-y-2">
+                  <div className="flex items-start gap-2">
+                    <span className="w-6 h-6 rounded-lg bg-navy text-white text-xs font-extrabold flex items-center justify-center shrink-0">
+                      {ki + 1}
                     </span>
+                    <div className="min-w-0 text-sm">
+                      <NamaKegiatan kode={k.kode} />
+                    </div>
                   </div>
-                ))}
-                <div className="px-3 py-2.5 bg-paper/70 flex items-center justify-between gap-2 text-xs">
-                  <span className="font-extrabold uppercase tracking-wide text-slate-600">Total</span>
-                  <span className="font-black text-navy tabular-nums">{rupiah(total)}</span>
+                  <div className="rounded-2xl border border-mist overflow-hidden divide-y divide-mist/70">
+                    {k.rincian.map((r, i) => (
+                      <div key={i} className="p-3 bg-white flex items-start justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <span className="font-mono font-bold text-navy">{r.kode_akun || "-"}</span>
+                          {r.jenis && <span className="font-semibold text-navy"> · {r.jenis}</span>}
+                          {r.uraian && <p className="text-[11px] text-slate-500 mt-0.5 break-words">{r.uraian}</p>}
+                        </div>
+                        <span className="font-extrabold text-navy tabular-nums whitespace-nowrap shrink-0">
+                          {rupiah(r.nominal)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
+              ))}
+              <div className="rounded-2xl border border-mist px-3 py-2.5 bg-paper/70 flex items-center justify-between gap-2 text-xs">
+                <span className="font-extrabold uppercase tracking-wide text-slate-600">Total</span>
+                <span className="font-black text-navy tabular-nums">{rupiah(total)}</span>
               </div>
             </div>
 
@@ -946,41 +1055,43 @@ function FormDetail({ operator }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {form.rincian.map((r, i) => (
-                    <tr key={i} className="border-b border-mist/60">
-                      {i === 0 && (
-                        <>
-                          <td
-                            rowSpan={form.rincian.length + 1}
-                            className="py-3 px-2 font-extrabold text-navy border-r border-b border-mist bg-white tabular-nums"
-                            style={{ verticalAlign: "top" }}
-                          >
-                            1
-                          </td>
-                          <td
-                            rowSpan={form.rincian.length + 1}
-                            className="py-3 px-3 col-nama font-bold text-navy border-r border-b border-mist bg-white break-words"
-                            style={{ verticalAlign: "top" }}
-                          >
-                            {form.keperluan.trim() || <span className="text-slate-400 font-medium">(Nama kegiatan)</span>}
-                          </td>
-                        </>
-                      )}
-                      <td className="py-2.5 px-2 font-mono text-[11px] font-bold text-navy border-r border-mist/60 tabular-nums">
-                        {r.kode_akun}
-                      </td>
-                      <td className="py-2.5 px-3 col-nama border-r border-mist/60 break-words">
-                        <span className="font-semibold text-navy block">{r.jenis || "—"}</span>
-                        {r.uraian && <span className="block text-[11px] text-slate-500 mt-0.5 break-words">{r.uraian}</span>}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-bold text-navy tabular-nums whitespace-nowrap">
-                        {rupiah(r.nominal)}
-                      </td>
-                    </tr>
-                  ))}
+                  {form.kegiatan.map((k, ki) =>
+                    k.rincian.map((r, i) => (
+                      <tr key={`${ki}-${i}`} className="border-b border-mist/60">
+                        {i === 0 && (
+                          <>
+                            <td
+                              rowSpan={k.rincian.length}
+                              className="py-3 px-2 font-extrabold text-navy border-r border-b border-mist bg-white tabular-nums"
+                              style={{ verticalAlign: "top" }}
+                            >
+                              {ki + 1}
+                            </td>
+                            <td
+                              rowSpan={k.rincian.length}
+                              className="py-3 px-3 col-nama border-r border-b border-mist bg-white"
+                              style={{ verticalAlign: "top" }}
+                            >
+                              <NamaKegiatan kode={k.kode} />
+                            </td>
+                          </>
+                        )}
+                        <td className="py-2.5 px-2 font-mono text-[11px] font-bold text-navy border-r border-mist/60 tabular-nums">
+                          {r.kode_akun || "-"}
+                        </td>
+                        <td className="py-2.5 px-3 col-nama border-r border-mist/60 break-words">
+                          <span className="font-semibold text-navy block">{r.jenis || "—"}</span>
+                          {r.uraian && <span className="block text-[11px] text-slate-500 mt-0.5 break-words">{r.uraian}</span>}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-bold text-navy tabular-nums whitespace-nowrap">
+                          {rupiah(r.nominal)}
+                        </td>
+                      </tr>
+                    )),
+                  )}
                   <tr className="bg-paper/70 border-b border-mist">
                     <td
-                      colSpan={2}
+                      colSpan={4}
                       className="py-2.5 px-3 text-right text-[11px] font-extrabold uppercase tracking-wide text-slate-600 border-r border-mist/60"
                     >
                       Total
@@ -1117,7 +1228,7 @@ function FormDetail({ operator }) {
               {rupiah(total)}
             </p>
             <p className="text-xs text-slate-500 font-medium mt-1">
-              {form.rincian.length} baris DP • {rekapAkun.length} kode akun
+              {form.kegiatan.length} kegiatan • {semuaRincian.length} baris DP • {rekapAkun.length} kode akun
             </p>
           </div>
 
@@ -1198,7 +1309,7 @@ function FormDetail({ operator }) {
               </button>
               {isianKurang && (
                 <p className="text-[11px] text-slate-500 leading-relaxed pt-1">
-                  Lengkapi nama kegiatan serta akun dan nominal pada setiap baris DP.
+                  Lengkapi judul pengajuan, kode kegiatan, serta akun dan nominal pada setiap baris DP.
                 </p>
               )}
             </div>
