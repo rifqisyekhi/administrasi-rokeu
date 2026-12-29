@@ -15,10 +15,11 @@
 
 const fs = require("fs");
 const path = require("path");
-const { kueri, satuBaris, semuaBaris } = require("./kolam");
+const { dalamTransaksi, kueri, satuBaris, semuaBaris } = require("./kolam");
 const { SQL_SPJ, denganLabel } = require("./spj");
 
 const BERKAS_SKEMA = path.join(__dirname, "019-uang-muka.sql");
+const BERKAS_SKEMA_RINCIAN = path.join(__dirname, "021-uang-muka-rincian.sql");
 
 const DARI = `
   FROM uang_muka u
@@ -39,13 +40,14 @@ const KOLOM = `
 async function pastikanSkema() {
   try {
     await kueri(await fs.promises.readFile(BERKAS_SKEMA, "utf8"));
-    console.log("[UANG MUKA] Tabel uang_muka siap.");
+    await kueri(await fs.promises.readFile(BERKAS_SKEMA_RINCIAN, "utf8"));
+    console.log("[UANG MUKA] Tabel uang_muka dan uang_muka_rincian siap.");
     return true;
   } catch (err) {
     console.error(
-      "[UANG MUKA] Migrasi db/019-uang-muka.sql gagal:",
+      "[UANG MUKA] Migrasi db/019-uang-muka.sql atau db/021-uang-muka-rincian.sql gagal:",
       err?.message || err,
-      "\n            Jalankan tangan: psql -h 127.0.0.1 -U siska -d db_siska -w -v ON_ERROR_STOP=1 -f db/019-uang-muka.sql",
+      "\n            Jalankan tangan: psql -h 127.0.0.1 -U siska -d db_siska -w -v ON_ERROR_STOP=1 -f db/019-uang-muka.sql -f db/021-uang-muka-rincian.sql",
     );
     return false;
   }
@@ -54,49 +56,153 @@ async function pastikanSkema() {
 const jejak = (oleh, aksi, catatan = "") =>
   JSON.stringify([{ waktu: new Date().toISOString(), oleh, aksi, catatan }]);
 
+function susunRincian(um, barisRincian) {
+  const daftar = (barisRincian || []).length
+    ? barisRincian.map((r, i) => ({
+        id: r.id,
+        urutan: Number(r.urutan) || i + 1,
+        sumber_dana: r.sumber_dana === "PNBP" ? "PNBP" : "RM",
+        kode_akun: String(r.kode_akun || um.kode_akun || ""),
+        jenis: String(r.jenis || ""),
+        uraian: String(r.uraian || ""),
+        nominal: Number(r.nominal) || 0,
+      }))
+    : [
+        {
+          id: null,
+          urutan: 1,
+          sumber_dana: "RM",
+          kode_akun: String(um.kode_akun || ""),
+          jenis: "",
+          uraian: "",
+          nominal: Number(um.nominal) || 0,
+        },
+      ];
+  const sumber_dana = daftar[0]?.sumber_dana || "RM";
+  const daftar_akun = [...new Set(daftar.map((r) => r.kode_akun).filter(Boolean))];
+  return { ...um, sumber_dana, daftar_akun, rincian: daftar };
+}
+
+function normalisasiRincianSimpan({ kode_akun, nominal, sumber_dana, rincian }) {
+  const sumber = sumber_dana === "PNBP" ? "PNBP" : "RM";
+  if (Array.isArray(rincian) && rincian.length) {
+    return rincian.map((r, idx) => ({
+      urutan: idx + 1,
+      sumber_dana: r.sumber_dana === "PNBP" ? "PNBP" : sumber,
+      kode_akun: String(r.kode_akun || kode_akun || ""),
+      jenis: String(r.jenis || ""),
+      uraian: String(r.uraian || ""),
+      nominal: Number(r.nominal) || 0,
+    }));
+  }
+  return [
+    {
+      urutan: 1,
+      sumber_dana: sumber,
+      kode_akun: String(kode_akun || ""),
+      jenis: "",
+      uraian: "",
+      nominal: Number(nominal) || 0,
+    },
+  ];
+}
+
+async function simpanRincianTx(koneksi, uangMukaId, daftarRincian) {
+  await koneksi.query("DELETE FROM uang_muka_rincian WHERE uang_muka_id = $1", [uangMukaId]);
+  for (const r of daftarRincian) {
+    await koneksi.query(
+      `INSERT INTO uang_muka_rincian (uang_muka_id, urutan, sumber_dana, kode_akun, jenis, uraian, nominal)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [uangMukaId, r.urutan, r.sumber_dana, r.kode_akun, r.jenis, r.uraian, r.nominal],
+    );
+  }
+}
+
 // bidang null = semua bidang; tahun null = semua tahun.
 async function daftar({ bidang = null, tahun = null } = {}) {
-  return semuaBaris(
+  const baris = await semuaBaris(
     `SELECT ${KOLOM} ${DARI}
       WHERE ($1::text IS NULL OR u.bidang = $1) AND ($2::int IS NULL OR u.tahun = $2)
       ORDER BY u.tanggal DESC, u.id DESC`,
     [bidang, tahun ? Number(tahun) : null],
   );
+  if (!baris.length) return [];
+  const ids = baris.map((b) => Number(b.id));
+  const rincianSemua = await semuaBaris(
+    `SELECT id, uang_muka_id, urutan, sumber_dana, kode_akun, jenis, uraian, nominal
+       FROM uang_muka_rincian
+      WHERE uang_muka_id = ANY($1::bigint[])
+      ORDER BY urutan ASC, id ASC`,
+    [ids],
+  );
+  const perUm = new Map();
+  for (const r of rincianSemua) {
+    const k = Number(r.uang_muka_id);
+    if (!perUm.has(k)) perUm.set(k, []);
+    perUm.get(k).push(r);
+  }
+  return baris.map((u) => susunRincian(u, perUm.get(Number(u.id))));
 }
 
 async function satu(id) {
   const um = await satuBaris(`SELECT ${KOLOM} ${DARI} WHERE u.id = $1`, [id]);
   if (!um) return null;
-  const spj = await semuaBaris(
-    `SELECT l.id, s.jenis, s.id AS ref_id, s.uraian, s.tanggal, s.kode_akun, s.bruto AS nilai,
-            COALESCE(p.status, 'belum') AS status_ppk, p.catatan AS catatan_ppk,
-            (SELECT string_agg(lpad(b.nomor::text, 5, '0'), ', ' ORDER BY b.nomor)
-               FROM bku b WHERE b.pengajuan_id = p.id AND NOT b.batal) AS nomor_bku
-       FROM uang_muka_spj l
-       JOIN (${SQL_SPJ}) s ON s.jenis = l.jenis AND s.id = l.ref_id
-       LEFT JOIN pengajuan_spj p ON p.jenis = s.jenis AND p.ref_id = s.id
-      WHERE l.uang_muka_id = $1 ORDER BY l.id DESC`,
-    [id],
-  );
-  return { ...um, spj: spj.map(denganLabel) };
+  const [spj, rincian] = await Promise.all([
+    semuaBaris(
+      `SELECT l.id, s.jenis, s.id AS ref_id, s.uraian, s.tanggal, s.kode_akun, s.bruto AS nilai,
+              COALESCE(p.status, 'belum') AS status_ppk, p.catatan AS catatan_ppk,
+              (SELECT string_agg(lpad(b.nomor::text, 5, '0'), ', ' ORDER BY b.nomor)
+                 FROM bku b WHERE b.pengajuan_id = p.id AND NOT b.batal) AS nomor_bku
+         FROM uang_muka_spj l
+         JOIN (${SQL_SPJ}) s ON s.jenis = l.jenis AND s.id = l.ref_id
+         LEFT JOIN pengajuan_spj p ON p.jenis = s.jenis AND p.ref_id = s.id
+        WHERE l.uang_muka_id = $1 ORDER BY l.id DESC`,
+      [id],
+    ),
+    semuaBaris(
+      `SELECT id, uang_muka_id, urutan, sumber_dana, kode_akun, jenis, uraian, nominal
+         FROM uang_muka_rincian
+        WHERE uang_muka_id = $1
+        ORDER BY urutan ASC, id ASC`,
+      [id],
+    ),
+  ]);
+  return { ...susunRincian(um, rincian), spj: spj.map(denganLabel) };
 }
 
-async function buat({ bidang, tanggal, kode_akun, keperluan, nominal, oleh }) {
-  return satuBaris(
-    `INSERT INTO uang_muka (bidang, tahun, tanggal, kode_akun, keperluan, nominal, dibuat_oleh, riwayat)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-    [bidang, Number(tanggal.slice(0, 4)), tanggal, kode_akun, keperluan, nominal, oleh, jejak(oleh, "dibuat")],
-  );
+async function buat({ bidang, tanggal, kode_akun, keperluan, nominal, sumber_dana = "RM", rincian = null, oleh }) {
+  const daftarRincian = normalisasiRincianSimpan({ kode_akun, nominal, sumber_dana, rincian });
+  const kodeUtama = daftarRincian[0]?.kode_akun || kode_akun;
+  const totalNominal = daftarRincian.reduce((a, r) => a + r.nominal, 0);
+  return dalamTransaksi(async (koneksi) => {
+    const { rows } = await koneksi.query(
+      `INSERT INTO uang_muka (bidang, tahun, tanggal, kode_akun, keperluan, nominal, dibuat_oleh, riwayat)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      [bidang, Number(tanggal.slice(0, 4)), tanggal, kodeUtama, keperluan, totalNominal, oleh, jejak(oleh, "dibuat")],
+    );
+    const hasil = rows[0];
+    await simpanRincianTx(koneksi, hasil.id, daftarRincian);
+    return hasil;
+  });
 }
 
 // Semua fungsi pengubah di bawah mengembalikan null kalau statusnya sudah berubah.
-async function ubah(id, { tanggal, kode_akun, keperluan, nominal, oleh }) {
-  return satuBaris(
-    `UPDATE uang_muka SET tanggal = $2, tahun = $3, kode_akun = $4, keperluan = $5, nominal = $6,
-            riwayat = riwayat || $7::jsonb, diubah_pada = now()
-      WHERE id = $1 AND status IN ('draft', 'dikembalikan') RETURNING id`,
-    [id, tanggal, Number(tanggal.slice(0, 4)), kode_akun, keperluan, nominal, jejak(oleh, "diubah")],
-  );
+async function ubah(id, { tanggal, kode_akun, keperluan, nominal, sumber_dana = "RM", rincian = null, oleh }) {
+  const daftarRincian = normalisasiRincianSimpan({ kode_akun, nominal, sumber_dana, rincian });
+  const kodeUtama = daftarRincian[0]?.kode_akun || kode_akun;
+  const totalNominal = daftarRincian.reduce((a, r) => a + r.nominal, 0);
+  return dalamTransaksi(async (koneksi) => {
+    const { rows } = await koneksi.query(
+      `UPDATE uang_muka SET tanggal = $2, tahun = $3, kode_akun = $4, keperluan = $5, nominal = $6,
+              riwayat = riwayat || $7::jsonb, diubah_pada = now()
+        WHERE id = $1 AND status IN ('draft', 'dikembalikan') RETURNING id`,
+      [id, tanggal, Number(tanggal.slice(0, 4)), kodeUtama, keperluan, totalNominal, jejak(oleh, "diubah")],
+    );
+    const hasil = rows[0] || null;
+    if (!hasil) return null;
+    await simpanRincianTx(koneksi, hasil.id, daftarRincian);
+    return hasil;
+  });
 }
 
 async function ajukan(id, op) {
@@ -200,12 +306,40 @@ async function lepasSpj(id, spjId) {
   );
 }
 
-// Uang muka berjalan yang mengurangi sisa pagu. Bagian yang SPJ-nya sudah
-// dihubungkan tidak dihitung lagi karena sudah masuk realisasi.
+// Uang muka berjalan yang mengurangi sisa pagu (dihitung per akun).
+// Bagian yang SPJ-nya sudah dihubungkan pada akun sama tidak dihitung lagi
+// karena sudah masuk realisasi.
 async function terikatPagu({ tahun, bidang = null }) {
   return semuaBaris(
-    `SELECT u.bidang, u.kode_akun, sum(GREATEST(u.nominal - COALESCE(x.total_spj, 0), 0))::bigint AS nilai ${DARI}
-      WHERE u.tahun = $1 AND ($2::text IS NULL OR u.bidang = $2) AND u.status IN ('diajukan', 'disetujui', 'cair')
+    `WITH aktif AS (
+       SELECT u.id, u.bidang, u.kode_akun, u.nominal
+         FROM uang_muka u
+        WHERE u.tahun = $1
+          AND ($2::text IS NULL OR u.bidang = $2)
+          AND u.status IN ('diajukan', 'disetujui', 'cair')
+     ),
+     rencana AS (
+       SELECT a.id AS uang_muka_id, a.bidang, r.kode_akun, sum(r.nominal)::bigint AS nominal
+         FROM aktif a
+         JOIN uang_muka_rincian r ON r.uang_muka_id = a.id
+        GROUP BY 1, 2, 3
+       UNION ALL
+       SELECT a.id AS uang_muka_id, a.bidang, a.kode_akun, a.nominal::bigint AS nominal
+         FROM aktif a
+        WHERE NOT EXISTS (SELECT 1 FROM uang_muka_rincian r WHERE r.uang_muka_id = a.id)
+     ),
+     spj_per_akun AS (
+       SELECT l.uang_muka_id, s.kode_akun, sum(s.bruto)::bigint AS total_spj
+         FROM uang_muka_spj l
+         JOIN (${SQL_SPJ}) s ON s.jenis = l.jenis AND s.id = l.ref_id
+        WHERE l.uang_muka_id IN (SELECT id FROM aktif)
+        GROUP BY 1, 2
+     )
+     SELECT rc.bidang, rc.kode_akun,
+            sum(GREATEST(rc.nominal - COALESCE(sp.total_spj, 0), 0))::bigint AS nilai
+       FROM rencana rc
+       LEFT JOIN spj_per_akun sp
+              ON sp.uang_muka_id = rc.uang_muka_id AND sp.kode_akun = rc.kode_akun
       GROUP BY 1, 2`,
     [Number(tahun), bidang],
   );

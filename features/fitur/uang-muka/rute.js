@@ -65,20 +65,62 @@ function pasang(app, alat) {
     const b = body && typeof body === "object" ? body : {};
     const tanggal = teks(b.tanggal, 10);
     if (!tanggalSah(tanggal)) throw new GalatKwitansi("Tanggal tidak sah.");
-    const kode_akun = teks(b.kode_akun, 6);
-    if (!/^\d{6}$/.test(kode_akun)) throw new GalatKwitansi("Pilih kode akun.");
     const keperluan = teks(b.keperluan, 400);
-    if (!keperluan) throw new GalatKwitansi("Keperluan uang muka wajib diisi.");
-    return { tanggal, kode_akun, keperluan, nominal: periksaNominal(b.nominal, "Nominal uang muka", GalatKwitansi) };
+    if (!keperluan) throw new GalatKwitansi("Nama kegiatan / keperluan uang muka wajib diisi.");
+    const sumber_dana = b.sumber_dana === "PNBP" ? "PNBP" : "RM";
+
+    let rincian;
+    if (Array.isArray(b.rincian)) {
+      if (!b.rincian.length) throw new GalatKwitansi("Tambahkan minimal 1 baris rincian akun uang muka.");
+      if (b.rincian.length > 50) throw new GalatKwitansi("Maksimal 50 baris rincian per pengajuan uang muka.");
+      rincian = b.rincian.map((item, idx) => {
+        const r = item && typeof item === "object" ? item : {};
+        const kode_akun = teks(r.kode_akun, 6);
+        if (!/^\d{6}$/.test(kode_akun)) {
+          throw new GalatKwitansi(`Pilih kode akun 6 digit pada baris DP #${idx + 1}.`);
+        }
+        const jenis = teks(r.jenis, 80);
+        const uraian = teks(r.uraian, 300);
+        const nominal = periksaNominal(r.nominal, `Nominal DP #${idx + 1}`, GalatKwitansi);
+        return { kode_akun, jenis, uraian, nominal, sumber_dana };
+      });
+    } else {
+      const kode_akun = teks(b.kode_akun, 6);
+      if (!/^\d{6}$/.test(kode_akun)) throw new GalatKwitansi("Pilih kode akun.");
+      const nominal = periksaNominal(b.nominal, "Nominal uang muka", GalatKwitansi);
+      rincian = [{ kode_akun, jenis: "", uraian: "", nominal, sumber_dana }];
+    }
+
+    const kode_akun = rincian[0].kode_akun;
+    const nominal = rincian.reduce((a, r) => a + r.nominal, 0);
+    return { tanggal, sumber_dana, kode_akun, keperluan, nominal, rincian };
   }
 
-  // Hanya dicek kalau pagu akunnya sudah diisi admin.
-  async function periksaPagu(bidang, { tanggal, kode_akun, nominal }) {
+  // Hanya dicek kalau pagu akunnya sudah diisi admin. Cek diakumulasi per akun.
+  async function periksaPagu(bidang, { tanggal, kode_akun, nominal, rincian }) {
     const akun = await dbPagu.akunBidang({ tahun: Number(tanggal.slice(0, 4)), bidang });
-    const a = akun.find((x) => x.kode === kode_akun);
-    if (a?.pagu > 0 && nominal > a.sisa) {
-      throw new GalatKwitansi(`Uang muka ${rupiah(nominal)} melebihi sisa pagu akun ${kode_akun} (${rupiah(a.sisa)}).`);
+    const perAkun = new Map();
+    const daftar = Array.isArray(rincian) && rincian.length ? rincian : [{ kode_akun, nominal }];
+    for (const r of daftar) {
+      const kode = String(r.kode_akun || "").trim();
+      if (!kode) continue;
+      perAkun.set(kode, (perAkun.get(kode) || 0) + (Number(r.nominal) || 0));
     }
+    for (const [kode, jumlah] of perAkun) {
+      const a = akun.find((x) => x.kode === kode);
+      if (a?.pagu > 0 && jumlah > a.sisa) {
+        throw new GalatKwitansi(`Uang muka akun ${kode} sebesar ${rupiah(jumlah)} melebihi sisa pagu (${rupiah(a.sisa)}).`);
+      }
+    }
+  }
+
+  function daftarAkunUm(baris) {
+    if (Array.isArray(baris?.daftar_akun) && baris.daftar_akun.length) return baris.daftar_akun;
+    if (Array.isArray(baris?.rincian) && baris.rincian.length) {
+      return [...new Set(baris.rincian.map((r) => String(r.kode_akun || "").trim()).filter(Boolean))];
+    }
+    const utama = String(baris?.kode_akun || "").trim();
+    return utama ? [utama] : [];
   }
 
   // Pilihan akun beserta sisa pagu bidangnya.
@@ -175,14 +217,14 @@ function pasang(app, alat) {
     if (baris.spj.some((s) => s.status_ppk !== "disetujui")) {
       throw new GalatKwitansi("Semua SPJ yang terhubung harus disetujui PPK dulu.");
     }
-    const akunUm = String(baris.kode_akun || "").trim();
+    const akunSet = new Set(daftarAkunUm(baris));
     const spjBedaAkun = baris.spj.find((s) => {
       const akunSpj = String(s.kode_akun || "").trim();
-      return akunUm && akunSpj && akunSpj !== akunUm;
+      return akunSet.size > 0 && akunSpj && !akunSet.has(akunSpj);
     });
     if (spjBedaAkun) {
       throw new GalatKwitansi(
-        `Kode akun SPJ (${spjBedaAkun.kode_akun}) berbeda dengan kode akun uang muka (${akunUm}).`,
+        `Kode akun SPJ (${spjBedaAkun.kode_akun}) tidak termasuk dalam akun uang muka (${[...akunSet].join(", ")}).`,
       );
     }
     const selisih = Number(baris.total_spj || 0) - Number(baris.nominal || 0);
@@ -216,10 +258,12 @@ function pasang(app, alat) {
     const ref_id = Number(req.body?.ref_id);
     const spj = (await db.spjTersedia(baris.bidang)).find((s) => s.jenis === jenis && s.ref_id === ref_id);
     if (!spj) throw new GalatKwitansi("SPJ tidak ditemukan atau sudah terhubung ke uang muka lain.");
-    const akunUm = String(baris.kode_akun || "").trim();
+    const akunSet = new Set(daftarAkunUm(baris));
     const akunSpj = String(spj.kode_akun || "").trim();
-    if (akunUm && akunSpj && akunUm !== akunSpj) {
-      throw new GalatKwitansi(`Kode akun SPJ (${akunSpj}) berbeda dengan kode akun uang muka (${akunUm}).`);
+    if (akunSet.size > 0 && akunSpj && !akunSet.has(akunSpj)) {
+      throw new GalatKwitansi(
+        `Kode akun SPJ (${akunSpj}) tidak termasuk dalam akun uang muka (${[...akunSet].join(", ")}).`,
+      );
     }
     pastikan(
       await db.tambahSpj(baris.id, { jenis, ref_id, oleh: req.operator.nama }),

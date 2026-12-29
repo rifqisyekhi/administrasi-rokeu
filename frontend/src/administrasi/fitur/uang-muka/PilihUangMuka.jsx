@@ -37,10 +37,18 @@ export default function PilihUangMuka({
     };
   }, []);
 
+  const akunDari = (u) => {
+    if (Array.isArray(u.daftar_akun) && u.daftar_akun.length) return u.daftar_akun.map(String);
+    if (Array.isArray(u.rincian) && u.rincian.length) {
+      return [...new Set(u.rincian.map((r) => String(r.kode_akun || "")).filter(Boolean))];
+    }
+    return u.kode_akun ? [String(u.kode_akun)] : [];
+  };
+
   const pilihan = useMemo(
     () =>
       daftar.filter(
-        (u) => u.status === "cair" && (!kodeAkun || String(u.kode_akun || "") === String(kodeAkun)),
+        (u) => u.status === "cair" && (!kodeAkun || akunDari(u).includes(String(kodeAkun))),
       ),
     [daftar, kodeAkun],
   );
@@ -70,7 +78,7 @@ export default function PilihUangMuka({
         <option value="">Tanpa uang muka</option>
         {pilihan.map((u) => (
           <option key={u.id} value={String(u.id)}>
-            {u.kode_akun} — {u.keperluan} ({rupiah(u.nominal)})
+            {akunDari(u).join(", ")} — {u.keperluan} ({rupiah(u.nominal)})
           </option>
         ))}
       </select>
@@ -81,7 +89,7 @@ export default function PilihUangMuka({
       )}
       {terpilih && !kodeAkun && (
         <p className="text-xs text-emerald-700 font-semibold mt-1">
-          Kode akun mengikuti uang muka ({terpilih.kode_akun}) dan terkunci.
+          Kode akun mengikuti uang muka ({akunDari(terpilih).join(", ")}) dan terkunci.
         </p>
       )}
     </div>
