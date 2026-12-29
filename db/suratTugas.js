@@ -73,7 +73,7 @@ async function daftar({ bidang = null, tahun = null } = {}) {
   return semuaBaris(
     `SELECT ${KOLOM_RINGKAS} ${DARI}
       ${syarat.length ? "WHERE " + syarat.join(" AND ") : ""}
-      ORDER BY st.tanggal_mulai DESC, st.id DESC`,
+      ORDER BY st.id DESC`,
     nilai,
   );
 }

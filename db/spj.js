@@ -44,7 +44,7 @@ const kolomAkun = (x) =>
          substring(t.isian->>'akun' FROM '52[0-9]{4}'),
          '${x.akun}')`;
 
-// Kolom: jenis, id, bidang, tanggal (teks yyyy-mm-dd), uraian, kode_akun, bruto, pajak, netto.
+// Kolom: jenis, id, bidang, tanggal (teks yyyy-mm-dd), uraian, kode_akun, bruto, pajak, netto, dibuat_pada.
 const SQL_SPJ = Object.entries(JENIS)
   .map(([jenis, asal]) => {
     const x = { akun: "521119", ...TAMBAHAN[jenis] };
@@ -55,7 +55,8 @@ const SQL_SPJ = Object.entries(JENIS)
     SELECT '${jenis}'::text AS jenis, t.id::bigint AS id, ${j.bidang || "t.bidang"} AS bidang,
            to_char(${j.tanggal}, 'YYYY-MM-DD') AS tanggal, (${j.uraian})::text AS uraian,
            ${kolomAkun(j)}::text AS kode_akun,
-           ${total}::bigint AS bruto, ${pajak}::bigint AS pajak, (${total} - ${pajak})::bigint AS netto
+           ${total}::bigint AS bruto, ${pajak}::bigint AS pajak, (${total} - ${pajak})::bigint AS netto,
+           t.dibuat_pada::timestamptz AS dibuat_pada
       FROM ${j.tabel} t ${j.gabung || ""}
      WHERE (${j.aktif}) AND (${j.siap}) ${j.saring ? `AND ${j.saring}` : ""}`;
   })
@@ -71,7 +72,7 @@ async function daftar({ bidang = null, tahun = null, bulan = null, kodeAkun = nu
         AND ($2::text IS NULL OR left(s.tanggal, 4) = $2)
         AND ($3::text IS NULL OR substr(s.tanggal, 6, 2) = $3)
         AND ($4::text IS NULL OR s.kode_akun = $4)
-      ORDER BY s.tanggal DESC, s.jenis, s.id DESC`,
+      ORDER BY s.dibuat_pada DESC NULLS LAST, s.id DESC`,
     [bidang, tahun ? String(tahun) : null, bulan ? String(bulan).padStart(2, "0") : null, kodeAkun],
   );
   return baris.map(denganLabel);

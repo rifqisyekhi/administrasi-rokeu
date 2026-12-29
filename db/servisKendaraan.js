@@ -49,7 +49,7 @@ async function daftar({ tahun = null } = {}) {
   return semuaBaris(
     `SELECT ${KOLOM} ${DARI}
       ${tahun ? "WHERE EXTRACT(YEAR FROM s.tanggal_servis) = $1" : ""}
-      ORDER BY s.tanggal_servis DESC, s.id DESC`,
+      ORDER BY s.id DESC`,
     tahun ? [Number(tahun)] : [],
   );
 }

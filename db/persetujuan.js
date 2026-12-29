@@ -76,6 +76,7 @@ async function daftarDokumen({ bidang = null, tahun = null } = {}) {
     SELECT '${jenis}' AS jenis, t.id, ${kolom(j).bidang} AS bidang, ${j.uraian} AS uraian,
            to_char(${j.tanggal}, 'YYYY-MM-DD') AS tanggal, ${kolom(j).total} AS nilai,
            ${kolom(j).dibuatOleh} AS dibuat_oleh, (${j.siap}) AS siap, ${KOLOM_PENGAJUAN},
+           GREATEST(t.dibuat_pada::timestamptz, p.diajukan_pada) AS waktu,
            (SELECT string_agg(lpad(b.nomor::text, 5, '0'), ', ' ORDER BY b.nomor)
               FROM bku b WHERE b.pengajuan_id = p.id AND NOT b.batal) AS nomor_bku
       FROM ${j.tabel} t ${j.gabung || ""}
@@ -86,7 +87,7 @@ async function daftarDokumen({ bidang = null, tahun = null } = {}) {
   );
   const baris = await semuaBaris(
     `${bagian.join("\n UNION ALL ")}
-     ORDER BY tanggal DESC, jenis, id DESC`,
+     ORDER BY waktu DESC NULLS LAST, id DESC`,
     [bidang, tahun ? Number(tahun) : null],
   );
   return baris.map((b) => ({
@@ -287,7 +288,7 @@ async function daftarBku({ tahun, bidang = null }) {
             b.batal, b.alasan_batal, b.dibatalkan_oleh, b.dibatalkan_pada
        FROM bku b
       WHERE b.tahun = $1 AND ($2::text IS NULL OR b.bidang = $2)
-      ORDER BY b.nomor`,
+      ORDER BY b.nomor DESC`,
     [Number(tahun), bidang],
   );
   return baris.map((b) => ({

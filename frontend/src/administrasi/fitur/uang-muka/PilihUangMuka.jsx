@@ -53,6 +53,11 @@ export default function PilihUangMuka({
     [daftar, kodeAkun],
   );
 
+  // Belum cair: tetap terlihat, tetapi belum bisa dipilih.
+  const menunggu = daftar.filter(
+    (u) => ["diajukan", "disetujui"].includes(u.status) && (!kodeAkun || String(u.kode_akun || "") === String(kodeAkun)),
+  );
+
   const terpilih = useMemo(
     () => pilihan.find((u) => String(u.id) === String(value)) || null,
     [pilihan, value],
@@ -81,7 +86,15 @@ export default function PilihUangMuka({
             {akunDari(u).join(", ")} — {u.keperluan} ({rupiah(u.nominal)})
           </option>
         ))}
+        {menunggu.map((u) => (
+          <option key={u.id} value={String(u.id)} disabled>
+            {u.status === "diajukan" ? "Menunggu PPK" : "Belum dicairkan"}: {u.kode_akun} — {u.keperluan} ({rupiah(u.nominal)})
+          </option>
+        ))}
       </select>
+      {!terpilih && !pilihan.length && menunggu.length > 0 && (
+        <p className="text-xs font-semibold text-amber-700 mt-1">Uang muka baru bisa dipilih setelah dicairkan Bendahara.</p>
+      )}
       {gagal && (
         <p className="text-xs font-semibold text-rose-600 mt-1">
           Daftar uang muka gagal dimuat.
