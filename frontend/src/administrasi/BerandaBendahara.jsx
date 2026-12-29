@@ -12,8 +12,8 @@ import { PAGU_CONTOH, UANG_MUKA_CONTOH } from "./bendaharaContoh";
 //
 // Dipilih oleh Beranda.jsx saat yang login berperan bendahara. Hanya
 // tampilan, tanpa tombol aksi. Data dari server:
-//   GET api/kwitansi/uang-muka?tahun=  → kartu tindakan & posisi uang muka
-//   GET api/kwitansi/pagu?tahun=       → realisasi per bulan, per bidang, pagu
+//   GET api/kwitansi/uang-muka?tahun=  → kartu tindakan, posisi uang muka, rekap per bidang
+//   GET api/kwitansi/pagu?tahun=       → realisasi per bulan, per bidang, pagu, rekap per bidang
 // Kalau server tidak menjawab (pratinjau tanpa login) atau pagu belum diisi
 // admin, kartu itu memakai bendaharaContoh.js.
 
@@ -472,6 +472,88 @@ function DonatPagu({ pagu, realisasi, uangMuka, tahun, contoh }) {
   );
 }
 
+// ---------- Tabel rekap per bidang ----------
+// Selisih dihitung dari uang muka yang sudah cair dan sudah punya SPJ, tapi
+// belum diselesaikan Bendahara: SPJ > uang muka = kurang bayar (belum dibayar
+// Bendahara), SPJ < uang muka = lebih bayar (belum dikembalikan Operator).
+// Setelah diselesaikan, selisihnya dianggap beres.
+function rekapBidang(perBidang, baris) {
+  const urutan = [...new Set([...perBidang.map((b) => b.bidang), ...baris.map((u) => u.bidang)])];
+  return urutan.map((bidang) => {
+    const p = perBidang.find((b) => b.bidang === bidang);
+    const dicairkan = baris.filter((u) => u.bidang === bidang && ["cair", "selesai"].includes(u.status));
+    const berjalan = dicairkan.filter((u) => u.status === "cair");
+    const selisih = berjalan.filter((u) => u.jumlah_spj > 0).map((u) => Number(u.total_spj) - Number(u.nominal));
+    const belumDibayar = jumlahkan(selisih.filter((s) => s > 0), (s) => s);
+    const belumDikembalikan = -jumlahkan(selisih.filter((s) => s < 0), (s) => s);
+    // Tanpa uang muka yang dicairkan berarti tidak ada tunggakan: Lunas.
+    const status = berjalan.some((u) => !u.jumlah_spj)
+      ? "Belum SPJ"
+      : belumDibayar || belumDikembalikan
+        ? "Belum lunas"
+        : "Lunas";
+    return { bidang, p, dicairkan: jumlahkan(dicairkan, (u) => u.nominal), belumDibayar, belumDikembalikan, status };
+  });
+}
+
+const WARNA_STATUS = {
+  Lunas: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  "Belum lunas": "bg-rose-50 text-rose-700 border-rose-200",
+  "Belum SPJ": "bg-amber-50 text-amber-700 border-amber-200",
+};
+
+function RekapBidang({ perBidang, uangMuka, tahun, contoh }) {
+  const baris = rekapBidang(perBidang, uangMuka);
+  const kepala = "py-3 px-3 font-bold align-bottom";
+  const angka = "py-3 px-3 whitespace-nowrap text-right tabular-nums";
+  const uang = (n) => (n > 0 ? rupiah(n) : "—");
+  const sub = (teks) => <span className="block text-[11px] font-semibold text-slate-400">{teks}</span>;
+
+  return (
+    <section>
+      <h3 className="text-[15px] font-extrabold mb-2.5">Rekap per bidang {tahun}{contoh && <TandaContoh />}</h3>
+      <div className={`${kelasKartu} overflow-x-auto`}>
+        {baris.length ? (
+          <table className="w-full text-sm min-w-[900px]">
+            <thead>
+              <tr className="text-slate-500 border-b border-mist bg-paper/40">
+                <th className={`${kepala} w-12`}>No</th>
+                <th className={kepala}>Bidang</th>
+                <th className={`${kepala} text-right`}>Total pagu</th>
+                <th className={`${kepala} text-right`}>Realisasi SPJ</th>
+                <th className={`${kepala} text-right`}>Sisa pagu</th>
+                <th className={`${kepala} text-right`}>Uang muka dicairkan</th>
+                <th className={`${kepala} text-right`}>Sisa uang muka belum dibayar{sub("kurang bayar")}</th>
+                <th className={`${kepala} text-right`}>Uang muka belum dikembalikan{sub("lebih bayar")}</th>
+                <th className={kepala}>Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-mist/60">
+              {baris.map((b, i) => (
+                <tr key={b.bidang} className="hover:bg-paper/40">
+                  <td className="py-3 px-3 text-slate-500 tabular-nums">{i + 1}</td>
+                  <td className="py-3 px-3 font-bold">{b.bidang}</td>
+                  <td className={angka}>{b.p ? rupiah(b.p.pagu) : "—"}</td>
+                  <td className={angka}>{b.p ? rupiah(b.p.realisasi) : "—"}</td>
+                  <td className={`${angka} font-bold`}>{b.p ? rupiah(b.p.sisa) : "—"}</td>
+                  <td className={angka}>{uang(b.dicairkan)}</td>
+                  <td className={`${angka} ${b.belumDibayar ? "font-bold text-rose-700" : ""}`}>{uang(b.belumDibayar)}</td>
+                  <td className={`${angka} ${b.belumDikembalikan ? "font-bold text-rose-700" : ""}`}>{uang(b.belumDikembalikan)}</td>
+                  <td className="py-3 px-3 whitespace-nowrap">
+                    <span className={`inline-flex text-[11px] font-bold px-2 py-0.5 rounded-lg border ${WARNA_STATUS[b.status]}`}>{b.status}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p className="py-10 px-4 text-center text-sm font-semibold text-slate-400">Belum ada data pagu maupun uang muka tahun ini.</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export default function BerandaBendahara() {
   const tahun = hariIni().slice(0, 4);
   const tanggalPanjang = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "long", year: "numeric" }).format(new Date());
@@ -520,6 +602,13 @@ export default function BerandaBendahara() {
         ) : (
           <>
             <PerluTindakan ringkas={ringkas} contoh={!uangMuka} />
+
+            <RekapBidang
+              contoh={!uangMuka || paguContoh}
+              perBidang={dataPagu.perBidang || []}
+              uangMuka={uangMuka || UANG_MUKA_CONTOH}
+              tahun={tahun}
+            />
 
             <section>
               <h3 className="text-[15px] font-extrabold mb-2.5">Uang muka dan belanja {tahun}</h3>

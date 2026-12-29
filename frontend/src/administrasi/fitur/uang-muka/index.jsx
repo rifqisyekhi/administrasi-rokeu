@@ -12,6 +12,7 @@ import {
   Loader2,
   Lock,
   Plus,
+  Printer,
   RotateCcw,
   Save,
   Search,
@@ -20,7 +21,7 @@ import {
   Unlink,
   XCircle,
 } from "lucide-react";
-import { apiKwitansi } from "../../../services/sesiKwitansi";
+import { apiKwitansi, bukaPdf } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
 import { angka, hariIni, kelasInput, kelasSaring, rupiah, tgl } from "../../bersama/alat";
 import { Halaman, InputRupiah, KartuRingkas, Medan, PesanGalat, Toast } from "../../bersama/Komponen";
@@ -1375,6 +1376,10 @@ function FormDetail({ operator }) {
                     await apiKwitansi({ url: `${ALAMAT}/${id}/cair`, method: "POST", body: {} });
                     kabari("Uang muka dicairkan");
                     muat();
+                    // Tanda terima langsung dibuka untuk ditandatangani penerima.
+                    await bukaPdf({ url: `${ALAMAT}/${id}/tanda-terima` }).catch((e) =>
+                      setGalat(`Uang muka sudah dicairkan, tetapi tanda terima gagal dibuka: ${e.message}`),
+                    );
                   });
                 }}
                 className={`w-full py-2.5 px-4 rounded-xl bg-brand hover:bg-navy text-white text-xs font-bold cursor-pointer ${TERKUNCI}`}
@@ -1403,6 +1408,12 @@ function FormDetail({ operator }) {
                       await apiKwitansi({ url: `${ALAMAT}/${id}/selesai`, method: "POST", body: {} });
                       kabari("Pertanggungjawaban uang muka selesai");
                       muat();
+                      // Kurang/lebih bayar: tanda terima langsung dibuka. Nihil tidak punya.
+                      if (selisihSpj !== 0) {
+                        await bukaPdf({ url: `${ALAMAT}/${id}/tanda-terima?jenis=selisih` }).catch((e) =>
+                          setGalat(`Pertanggungjawaban sudah selesai, tetapi tanda terima gagal dibuka: ${e.message}`),
+                        );
+                      }
                     });
                   }}
                   className="w-full py-2.5 px-4 rounded-xl bg-navy disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-bold cursor-pointer"
@@ -1410,6 +1421,28 @@ function FormDetail({ operator }) {
                   Selesaikan Pertanggungjawaban
                 </button>
               </div>
+          )}
+
+          {!baru && ["cair", "selesai"].includes(detail?.status) && bendahara && (
+            <button
+              type="button"
+              onClick={() => bukaPdf({ url: `${ALAMAT}/${id}/tanda-terima` }).catch((e) => setGalat(e.message || "Gagal membuka tanda terima"))}
+              className="w-full py-2.5 px-4 rounded-xl border border-mist bg-white hover:bg-paper text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" /> Cetak Tanda Terima Pencairan
+            </button>
+          )}
+
+          {!baru && detail?.status === "selesai" && selisihSpj !== 0 && bendahara && (
+            <button
+              type="button"
+              onClick={() =>
+                bukaPdf({ url: `${ALAMAT}/${id}/tanda-terima?jenis=selisih` }).catch((e) => setGalat(e.message || "Gagal membuka tanda terima"))
+              }
+              className="w-full py-2.5 px-4 rounded-xl border border-mist bg-white hover:bg-paper text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" /> Cetak Tanda Terima {selisihSpj > 0 ? "Kurang Bayar" : "Lebih Bayar"}
+            </button>
           )}
 
           {!baru && detail?.status === "selesai" && bendahara && (

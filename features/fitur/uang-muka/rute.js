@@ -13,13 +13,14 @@ const { ajuanSendiri } = require("../../../db/persetujuan");
 const { bidangSpj } = require("../../../db/spj");
 const { teks, periksaNominal, tanggalSah } = require("../../isianSpby");
 const { POLA_SUBKOMPONEN, akunDalamUm, labelAkun, labelSpjUm, labelUm } = require("../../mak");
+const { isiTandaTerima, tulisTandaTerima } = require("./tandaTerima");
 
 const rupiah = (n) => "Rp " + (Number(n) || 0).toLocaleString("id-ID");
 const pesanBedaAkun = (um, spj) => `Kode akun SPJ (${labelSpjUm(um, spj)}) tidak termasuk dalam akun uang muka (${labelUm(um)}).`;
 const tahunSah = (v) => (/^\d{4}$/.test(String(v || "")) ? Number(v) : null);
 
 function pasang(app, alat) {
-  const { auth, GalatKwitansi, balasGalat } = alat;
+  const { auth, GalatKwitansi, balasGalat, pejabat } = alat;
   const alamat = "/api/kwitansi/uang-muka";
   db.pastikanSkema();
 
@@ -160,6 +161,27 @@ function pasang(app, alat) {
   app.get(`${alamat}/:id/spj-tersedia`, auth.wajibLogin, rute("Gagal memuat daftar SPJ", async (req, res) => {
     const baris = await ambil(req, res);
     if (baris) res.json(await db.spjTersedia(baris.bidang));
+  }));
+
+  // Tanda terima untuk ditandatangani saat uang berpindah tangan:
+  //   tanpa ?jenis      uang muka yang dicairkan (status cair/selesai)
+  //   ?jenis=selisih    kurang/lebih bayar setelah pertanggungjawaban selesai
+  app.get(`${alamat}/:id/tanda-terima`, auth.wajibLogin, rute("Gagal membuat tanda terima", async (req, res) => {
+    const baris = await ambil(req, res);
+    if (!baris) return;
+    const jenis = req.query.jenis === "selisih" ? "selisih" : "cair";
+    if (jenis === "cair" && !["cair", "selesai"].includes(baris.status)) {
+      throw new GalatKwitansi("Tanda terima baru ada setelah uang muka dicairkan.");
+    }
+    if (jenis === "selisih" && baris.status !== "selesai") {
+      throw new GalatKwitansi("Tanda terima kurang/lebih bayar baru ada setelah pertanggungjawaban selesai.");
+    }
+    const isi = isiTandaTerima(baris, jenis, pejabat?.bendahara);
+    if (!isi) throw new GalatKwitansi("Total SPJ sama dengan uang muka (nihil), jadi tidak ada uang yang dibayar atau dikembalikan.");
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `inline; filename="Tanda_Terima_${isi.judul.replace(/ /g, "_")}_Uang_Muka_${baris.id}.pdf"`);
+    res.setHeader("Cache-Control", "no-store");
+    tulisTandaTerima({ um: baris, isi, streamRes: res });
   }));
 
   app.post(alamat, auth.wajibLogin, auth.wajibOperator, rute("Gagal menyimpan uang muka", async (req, res) => {
