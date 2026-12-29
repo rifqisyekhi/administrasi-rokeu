@@ -10,9 +10,13 @@
 const db = require("../../../db/uangMuka");
 const dbPagu = require("../../../db/paguAnggaran");
 const { ajuanSendiri } = require("../../../db/persetujuan");
+const { bidangSpj } = require("../../../db/spj");
 const { teks, periksaNominal, tanggalSah } = require("../../isianSpby");
+const { POLA_SUBKOMPONEN, akunCocok, labelAkun } = require("../../mak");
 
 const rupiah = (n) => "Rp " + (Number(n) || 0).toLocaleString("id-ID");
+const pesanBedaAkun = (um, spj) =>
+  `Kode akun SPJ (${um.subkomponen ? labelAkun(spj) : spj.kode_akun}) berbeda dengan kode akun uang muka (${labelAkun(um)}).`;
 const tahunSah = (v) => (/^\d{4}$/.test(String(v || "")) ? Number(v) : null);
 
 function pasang(app, alat) {
@@ -67,25 +71,37 @@ function pasang(app, alat) {
     if (!tanggalSah(tanggal)) throw new GalatKwitansi("Tanggal tidak sah.");
     const kode_akun = teks(b.kode_akun, 6);
     if (!/^\d{6}$/.test(kode_akun)) throw new GalatKwitansi("Pilih kode akun.");
+    const subkomponen = teks(b.subkomponen, 40);
+    if (subkomponen && !POLA_SUBKOMPONEN.test(subkomponen)) throw new GalatKwitansi("Kode subkomponen tidak sah.");
     const keperluan = teks(b.keperluan, 400);
     if (!keperluan) throw new GalatKwitansi("Keperluan uang muka wajib diisi.");
-    return { tanggal, kode_akun, keperluan, nominal: periksaNominal(b.nominal, "Nominal uang muka", GalatKwitansi) };
+    return { tanggal, subkomponen, kode_akun, keperluan, nominal: periksaNominal(b.nominal, "Nominal uang muka", GalatKwitansi) };
   }
 
-  // Hanya dicek kalau pagu akunnya sudah diisi admin.
-  async function periksaPagu(bidang, { tanggal, kode_akun, nominal }) {
-    const akun = await dbPagu.akunBidang({ tahun: Number(tanggal.slice(0, 4)), bidang });
-    const a = akun.find((x) => x.kode === kode_akun);
-    if (a?.pagu > 0 && nominal > a.sisa) {
-      throw new GalatKwitansi(`Uang muka ${rupiah(nominal)} melebihi sisa pagu akun ${kode_akun} (${rupiah(a.sisa)}).`);
+  // Begitu pagu bidang ini mulai diisi, uang muka harus memakai akun yang
+  // ada pagunya dan tidak melebihi sisanya.
+  async function periksaPagu(bidang, { tanggal, subkomponen, kode_akun, nominal }) {
+    const pagu = await dbPagu.paguBidang({ tahun: Number(tanggal.slice(0, 4)), bidang });
+    if (!pagu.length) return;
+    const a = pagu.find((x) => x.subkomponen === subkomponen && x.kode_akun === kode_akun);
+    if (!a) throw new GalatKwitansi("Akun ini belum ada pagunya. Pilih akun lain.");
+    if (nominal > a.sisa) {
+      throw new GalatKwitansi(`Uang muka ${rupiah(nominal)} melebihi sisa pagu akun ${labelAkun(a)} (${rupiah(a.sisa)}).`);
     }
   }
 
-  // Pilihan akun beserta sisa pagu bidangnya.
+  // Pilihan akun beserta sisa pagu bidangnya. `pagu` kosong = pagu bidang itu
+  // belum diisi, form memakai daftar `akun`. Admin yang membetulkan SPJ
+  // mengirim jenis dan ref_id supaya bidangnya mengikuti dokumennya.
   app.get(`${alamat}/referensi`, auth.wajibLogin, rute("Gagal memuat referensi uang muka", async (req, res) => {
     const op = req.operator;
-    const bidang = auth.lihatSemua(op) ? teks(req.query.bidang, 20) || null : op.bidang;
-    res.json({ akun: await dbPagu.akunBidang({ tahun: tahunSah(req.query.tahun) || new Date().getFullYear(), bidang }) });
+    let bidang = op.bidang;
+    if (auth.lihatSemua(op)) {
+      const refId = /^\d{1,15}$/.test(String(req.query.ref_id || "")) ? Number(req.query.ref_id) : 0;
+      bidang = teks(req.query.bidang, 20) || (refId ? await bidangSpj(teks(req.query.jenis, 60), refId) : null);
+    }
+    const tahun = tahunSah(req.query.tahun) || new Date().getFullYear();
+    res.json({ akun: dbPagu.daftarAkun(), pagu: bidang ? await dbPagu.paguBidang({ tahun, bidang }) : [] });
   }));
 
   app.get(alamat, auth.wajibLogin, rute("Gagal memuat daftar uang muka", async (req, res) => {
@@ -100,7 +116,7 @@ function pasang(app, alat) {
     if (!jenis || !refId) return res.json({ terhubung: false });
     const t = await db.tautanSpj(jenis, refId);
     if (!t || !auth.bolehBidang(req.operator, t.bidang)) return res.json({ terhubung: false });
-    res.json({ terhubung: true, uang_muka_id: t.uang_muka_id, kode_akun: t.kode_akun });
+    res.json({ terhubung: true, uang_muka_id: t.uang_muka_id, kode_akun: t.kode_akun, subkomponen: t.subkomponen });
   }));
 
   app.get(`${alamat}/:id`, auth.wajibLogin, rute("Gagal memuat uang muka", async (req, res) => {
@@ -175,16 +191,8 @@ function pasang(app, alat) {
     if (baris.spj.some((s) => s.status_ppk !== "disetujui")) {
       throw new GalatKwitansi("Semua SPJ yang terhubung harus disetujui PPK dulu.");
     }
-    const akunUm = String(baris.kode_akun || "").trim();
-    const spjBedaAkun = baris.spj.find((s) => {
-      const akunSpj = String(s.kode_akun || "").trim();
-      return akunUm && akunSpj && akunSpj !== akunUm;
-    });
-    if (spjBedaAkun) {
-      throw new GalatKwitansi(
-        `Kode akun SPJ (${spjBedaAkun.kode_akun}) berbeda dengan kode akun uang muka (${akunUm}).`,
-      );
-    }
+    const spjBedaAkun = baris.spj.find((s) => !akunCocok(baris, s));
+    if (spjBedaAkun) throw new GalatKwitansi(pesanBedaAkun(baris, spjBedaAkun));
     const selisih = Number(baris.total_spj || 0) - Number(baris.nominal || 0);
     const catatanSelisih =
       selisih > 0
@@ -223,11 +231,7 @@ function pasang(app, alat) {
     const ref_id = Number(req.body?.ref_id);
     const spj = (await db.spjTersedia(baris.bidang)).find((s) => s.jenis === jenis && s.ref_id === ref_id);
     if (!spj) throw new GalatKwitansi("SPJ tidak ditemukan atau sudah terhubung ke uang muka lain.");
-    const akunUm = String(baris.kode_akun || "").trim();
-    const akunSpj = String(spj.kode_akun || "").trim();
-    if (akunUm && akunSpj && akunUm !== akunSpj) {
-      throw new GalatKwitansi(`Kode akun SPJ (${akunSpj}) berbeda dengan kode akun uang muka (${akunUm}).`);
-    }
+    if (!akunCocok(baris, spj)) throw new GalatKwitansi(pesanBedaAkun(baris, spj));
     pastikan(
       await db.tambahSpj(baris.id, { jenis, ref_id, oleh: req.operator.nama }),
       "SPJ hanya bisa dihubungkan ke uang muka yang sudah cair dan belum selesai.",

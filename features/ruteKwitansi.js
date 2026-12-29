@@ -368,6 +368,7 @@ function pasangRuteKwitansi(app) {
   });
 
   // Pagu, realisasi SPJ, dan sisa anggaran. Operator hanya bidangnya.
+  // Pengisiannya di features/fitur/pagu-anggaran/rute.js.
   app.get("/api/kwitansi/pagu", auth.wajibLogin, async (req, res) => {
     try {
       const tahun = /^\d{4}$/.test(String(req.query.tahun || "")) ? Number(req.query.tahun) : new Date().getFullYear();
@@ -375,22 +376,6 @@ function pasangRuteKwitansi(app) {
       res.json(await dbPagu.ringkasAnggaran({ tahun, bidang }));
     } catch (err) {
       balasGalat(res, err, "Gagal memuat pagu anggaran");
-    }
-  });
-
-  app.put("/api/kwitansi/pagu", auth.wajibLogin, auth.wajibAdmin, async (req, res) => {
-    try {
-      const { tahun, bidang, kode_akun, uraian, pagu } = req.body || {};
-      if (!/^20\d{2}$/.test(String(tahun || ""))) throw new GalatKwitansi("Tahun tidak sah.");
-      if (!auth.BIDANG.includes(bidang)) throw new GalatKwitansi("Bidang tidak sah.");
-      if (!/^\d{6}$/.test(String(kode_akun || ""))) throw new GalatKwitansi("Kode akun harus 6 digit.");
-      if (!Number.isSafeInteger(pagu) || pagu < 0) throw new GalatKwitansi("Pagu harus angka bulat, minimal 0.");
-      res.json(await dbPagu.simpanPagu({
-        tahun: Number(tahun), bidang, kode_akun: String(kode_akun), uraian: String(uraian || "").trim().slice(0, 200),
-        pagu, oleh: req.operator.nama,
-      }));
-    } catch (err) {
-      balasGalat(res, err, "Gagal menyimpan pagu anggaran");
     }
   });
 

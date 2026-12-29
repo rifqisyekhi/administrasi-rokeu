@@ -16,6 +16,7 @@ import { jalur } from "../../jalur";
 import InputTanggal from "../../bersama/InputTanggal";
 import { AkunLengkap } from "../../bersama/PilihAkun";
 import PilihUangMuka from "../uang-muka/PilihUangMuka";
+import { gantiKodeAkun } from "../uang-muka/pakaiUangMuka";
 
 // =========================================================
 // FORM KONSUMSI
@@ -189,6 +190,7 @@ export default function FormKonsumsi({ operator }) {
   const [statusTersimpan, setStatusTersimpan] = useState("");
   const [memuat, setMemuat] = useState(!baru);
   const [uangMukaId, setUangMukaId] = useState("");
+  const [uangMuka, setUangMuka] = useState(null);
   const [tersimpanId, setTersimpanId] = useState(null);
   const [menyimpan, setMenyimpan] = useState(false);
   const [galat, setGalat] = useState("");
@@ -265,17 +267,15 @@ export default function FormKonsumsi({ operator }) {
   const kosongkanForm = () => {
     setForm(FORM_KOSONG(bidangTetap || (baru ? "" : form.bidang)));
     setUangMukaId("");
+    setUangMuka(null);
     setTersimpanId(null);
     kabari("Form dikosongkan ke isian default");
   };
 
   const pilihUangMuka = (val, item) => {
     setUangMukaId(val);
-    if (item?.kode_akun) {
-      const bagian = String(form.akun || AKUN_BAWAAN).split(" — ")[0].trim().split(".");
-      const awalan = bagian.length === 9 ? bagian.slice(0, 8).join(".") : "026.01.WA.2158.EBA.994.002.A";
-      setField("akun", `${awalan}.${item.kode_akun}`);
-    }
+    setUangMuka(item);
+    if (item?.kode_akun) setField("akun", gantiKodeAkun(form.akun, AKUN_BAWAAN, item));
   };
 
   // Isian yang dikirim ke server (tanpa angka hasil hitung — server menghitung sendiri)
@@ -464,7 +464,8 @@ export default function FormKonsumsi({ operator }) {
                   <AkunLengkap
                     value={form.akun}
                     bawaan={AKUN_BAWAAN}
-                    disabled={Boolean(baru && uangMukaId)}
+                    tanggal={form.tanggal_kegiatan}
+                    um={baru ? uangMuka : null}
                     onChange={(v) => setField("akun", v)}
                   />
 

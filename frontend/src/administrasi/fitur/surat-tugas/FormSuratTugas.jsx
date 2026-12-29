@@ -5,6 +5,7 @@ import { apiTU } from "../../../services/ApiTU";
 import { apiKwitansi, bukaPdf } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
 import InputTanggal from "../../bersama/InputTanggal";
+import { AkunPerdin } from "../../bersama/PilihAkun";
 
 // =========================================================
 // FORM SURAT TUGAS (BARU / UBAH)
@@ -133,7 +134,7 @@ export default function FormSuratTugas({ operator }) {
   };
   const gantiJenis = (jenis) =>
     setForm((f) => {
-      const akunCocok = ref?.akun.find((a) => a.kode === f.akun)?.jenis === jenis;
+      const akunCocok = ref?.akun.find((a) => a.kode.slice(-6) === f.akun.slice(-6))?.jenis === jenis;
       return { ...f, jenis, akun: akunCocok ? f.akun : ref?.akun.find((a) => a.jenis === jenis)?.kode || "" };
     });
 
@@ -284,14 +285,13 @@ export default function FormSuratTugas({ operator }) {
                 ))}
               </div>
               <div className="grid sm:grid-cols-2 gap-4">
-                <Medan wajib label="Kode akun" petunjuk={form.akun && `Kode lengkap: ${form.akun}`} className="sm:col-span-2">
-                  <select className={kelasInput} value={form.akun} onChange={(e) => ubah("akun", e.target.value)}>
-                    <option value="">— Pilih akun —</option>
-                    {akunTersedia.map((a) => (
-                      <option key={a.kode} value={a.kode}>{a.kode.split(".").pop()} — {a.uraian}</option>
-                    ))}
-                  </select>
-                </Medan>
+                <AkunPerdin
+                  className="sm:col-span-2"
+                  value={form.akun}
+                  daftar={akunTersedia}
+                  tanggal={form.tanggal_selesai}
+                  onChange={(akun) => ubah("akun", akun)}
+                />
                 <Medan wajib label="Dalam rangka" className="sm:col-span-2" petunjuk='Nama kegiatan, tanpa awalan "dalam rangka". Dipakai di Menimbang dan Untuk.'>
                   <textarea rows={2} className={kelasInput} value={form.maksud} onChange={(e) => ubah("maksud", e.target.value)} />
                 </Medan>

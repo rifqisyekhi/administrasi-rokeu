@@ -584,8 +584,8 @@ export default function FormLangganan({ operator }) {
                     className="sm:col-span-2"
                     value={um.id}
                     onChange={(val, item) => {
-                      um.pilih(val);
-                      if (item) setForm((f) => ({ ...f, ...lengkapiSegmenIsian({ akun: gantiKodeAkun(f.akun, AKUN_BAWAAN[0].kode, item.kode_akun) }, awalanAkun) }));
+                      um.pilih(val, item);
+                      if (item) setForm((f) => ({ ...f, ...lengkapiSegmenIsian({ akun: gantiKodeAkun(f.akun, AKUN_BAWAAN[0].kode, item) }, awalanAkun) }));
                     }}
                   />
                 )}
@@ -593,7 +593,9 @@ export default function FormLangganan({ operator }) {
                   className="sm:col-span-2"
                   value={form.akun}
                   bawaan={AKUN_BAWAAN[0].kode}
-                  disabled={bendahara || !!um.id}
+                  tanggal={form.tanggal_bayar}
+                  um={um.item}
+                  disabled={bendahara}
                   onChange={(akun) => setForm((f) => ({ ...f, ...lengkapiSegmenIsian({ akun }, awalanAkun) }))}
                 />
 

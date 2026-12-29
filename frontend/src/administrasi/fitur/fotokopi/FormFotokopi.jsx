@@ -407,8 +407,8 @@ export default function FormFotokopi({ operator }) {
                     <PilihUangMuka
                       value={um.id}
                       onChange={(val, item) => {
-                        um.pilih(val);
-                        if (item) setField("akun", gantiKodeAkun(form.akun, AKUN_BAWAAN, item.kode_akun));
+                        um.pilih(val, item);
+                        if (item) setField("akun", gantiKodeAkun(form.akun, AKUN_BAWAAN, item));
                       }}
                     />
                   )}
@@ -417,7 +417,9 @@ export default function FormFotokopi({ operator }) {
                   <AkunLengkap
                     value={form.akun}
                     bawaan={AKUN_BAWAAN}
-                    disabled={terkunci || !!um.id}
+                    tanggal={form.tanggal_kegiatan}
+                    um={um.item}
+                    disabled={terkunci}
                     onChange={(v) => setField("akun", v)}
                   />
 

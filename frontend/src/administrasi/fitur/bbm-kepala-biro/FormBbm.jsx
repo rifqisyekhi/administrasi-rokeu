@@ -703,8 +703,8 @@ export default function FormBbm({ operator }) {
                     className="@lg:col-span-2"
                     value={um.id}
                     onChange={(val, item) => {
-                      um.pilih(val);
-                      if (item) setForm((f) => ({ ...f, akun: gantiKodeAkun(f.akun, AKUN_BAWAAN[0].kode, item.kode_akun), kegiatan_mak: "", kode_akun: "" }));
+                      um.pilih(val, item);
+                      if (item) setForm((f) => ({ ...f, akun: gantiKodeAkun(f.akun, AKUN_BAWAAN[0].kode, item), kegiatan_mak: "", kode_akun: "" }));
                     }}
                   />
                 )}
@@ -713,7 +713,9 @@ export default function FormBbm({ operator }) {
                   className="@lg:col-span-2"
                   value={form.akun}
                   bawaan={AKUN_BAWAAN[0].kode}
-                  disabled={bendahara || !!um.id}
+                  tanggal={form.tanggal_bayar}
+                  um={um.item}
+                  disabled={bendahara}
                   onChange={(akun) => setForm((f) => ({ ...f, akun, kegiatan_mak: "", kode_akun: "" }))}
                 />
 

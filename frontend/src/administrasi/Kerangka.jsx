@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import logoKemnaker from "../assets/logo-kemnaker.png";
-import { Check, ChevronDown, ChevronsUpDown, ClipboardCheck, FileSpreadsheet, FileUp, FolderOpen, LayoutDashboard, Loader2, LogOut, Menu, PanelLeftClose, ShieldCheck, SlidersHorizontal, Split, Store } from "lucide-react";
+import { Check, ChevronDown, ChevronsUpDown, ClipboardCheck, FolderOpen, Landmark, LayoutDashboard, Loader2, LogOut, Menu, PanelLeftClose, ShieldCheck, SlidersHorizontal, Store, Wallet } from "lucide-react";
 import { gantiPeran } from "../services/sesiKwitansi";
 import { menuSpj, menuUntuk, namaPersetujuan, susunOperator } from "./menu";
 import { DASAR, jalur } from "./jalur";
@@ -15,8 +15,7 @@ const MENU_PERSETUJUAN = { path: jalur("persetujuan"), Ikon: ClipboardCheck, pis
 const MENU_AKSES = { path: jalur("kelola-akses"), label: "Kelola Akses", Ikon: ShieldCheck, pisah: true };
 // Sub-menu lipat di bawah Unggah POK (khusus admin).
 const SUB_MENU_POK = [
-  { path: jalur("unggah-pok"), label: "Unggah POK", Ikon: FileSpreadsheet, akhir: true },
-  { path: jalur("unggah-pok", "batas-rm"), label: "Batas RM", Ikon: Split },
+  { path: jalur("unggah-pok"), label: "Pagu Anggaran", Ikon: Landmark, akhir: true },
   { path: jalur("unggah-pok", "batas-gup"), label: "Atur Batas GUP", Ikon: SlidersHorizontal },
   { path: jalur("unggah-pok", "rekanan"), label: "Data Rekanan", Ikon: Store },
 ];
@@ -157,7 +156,7 @@ export default function KerangkaAdministrasi({ operator, keluar, children }) {
   const punyaPok = admin && fitur.some((m) => m.slug === "unggah-pok");
   const subPok = punyaPok ? SUB_MENU_POK : [];
   const menuPok = punyaPok
-    ? [{ path: jalur("unggah-pok"), label: "POK & FA", Ikon: FileUp, anak: subPok }]
+    ? [{ path: jalur("unggah-pok"), label: "Anggaran", Ikon: Wallet, anak: subPok }]
     : [];
   // PPK membuka Persetujuan lebih dulu, jadi menunya di atas.
   const menuAtas = admin

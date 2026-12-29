@@ -116,6 +116,13 @@ const AKUN = [
   { kode: "026.01.WA.2158.EBA.994.002.A.524119", uraian: "Belanja Perjalanan Dinas Paket Meeting Luar Kota (contoh)", jenis: "luar" },
 ];
 
+// Akun dari pagu: subkomponennya bebas asal akunnya akun perjalanan dinas.
+function cariAkun(kode) {
+  const m = /^026\.01\.WA\.(.+)\.(\d{6})$/.exec(String(kode || ""));
+  const a = m && POLA_SUBKOMPONEN.test(m[1]) && AKUN.find((x) => x.kode.endsWith(`.${m[2]}`));
+  return a ? { ...a, kode: String(kode) } : null;
+}
+
 // NIP selalu dicetak rapat tanpa spasi: "198001012005011001".
 // Data lama dan isian .env kadang berformat "19870323 201503 1 002".
 const nipRapat = (v) => String(v ?? "").replace(/\s+/g, "");
@@ -127,6 +134,7 @@ const nipRapat = (v) => String(v ?? "").replace(/\s+/g, "");
 const { cariRute, pilihanKota } = require("./kwitansiTransportDarat");
 const { tanpaGelar } = require("./tanpaGelar");
 const { pejabat } = require("./pejabat");
+const { POLA_SUBKOMPONEN } = require("./mak");
 
 class GalatKwitansi extends Error {}
 
@@ -156,7 +164,7 @@ function hitungKegiatan(input = {}) {
   const provinsi = PROVINSI.find((p) => p.nama === (jenis === "dalam" ? PROVINSI_ASAL : input.provinsi));
   if (!provinsi) throw new GalatKwitansi("Pilih provinsi tujuan.");
 
-  const akun = AKUN.find((a) => a.kode === input.akun);
+  const akun = cariAkun(input.akun);
   if (!akun) throw new GalatKwitansi("Pilih akun.");
 
   const berangkat = tanggalSah(input.tanggal_berangkat);
@@ -355,4 +363,4 @@ function referensi() {
   };
 }
 
-module.exports = { PROVINSI, TINGKAT, AKUN, hitungKegiatan, referensi, GalatKwitansi };
+module.exports = { PROVINSI, TINGKAT, cariAkun, hitungKegiatan, referensi, GalatKwitansi };

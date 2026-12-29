@@ -318,8 +318,8 @@ function Form({ operator }) {
                 className="sm:col-span-2"
                 value={um.id}
                 onChange={(val, item) => {
-                  um.pilih(val);
-                  if (item) ubah("kode_akun", item.kode_akun);
+                  um.pilih(val, item);
+                  if (item) setForm((f) => ({ ...f, kode_akun: item.kode_akun, kegiatan: item.subkomponen || f.kegiatan }));
                 }}
               />
             )}
@@ -327,7 +327,9 @@ function Form({ operator }) {
               className="sm:col-span-2"
               kegiatan={form.kegiatan}
               kode={form.kode_akun}
-              disabled={bendahara || !!um.id}
+              tanggal={form.tanggal}
+              um={um.item}
+              disabled={bendahara}
               ubahKegiatan={(v) => ubah("kegiatan", v)}
               ubahKode={(v) => ubah("kode_akun", v)}
             />

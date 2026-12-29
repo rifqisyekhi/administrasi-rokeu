@@ -1,53 +1,91 @@
 import { useEffect, useId, useState } from "react";
-import { useLocation } from "react-router-dom";
 import { apiKwitansi } from "../../services/sesiKwitansi";
 import { kelasInput } from "./alat";
+import { labelAkun, subkomponenDari, teksPagu, useDokumenDibuka, usePagu } from "./pagu";
 
 // =========================================================
 // PILIH KODE AKUN (SEMUA FORM SPJ)
 // =========================================================
 //
-// Operator cukup memilih akun 6 angka; daftarnya sama dengan menu Uang Muka.
-// Kode kegiatan di depannya terisi sendiri dan hanya dibuka lewat "Ubah
-// kegiatan".
+// Kalau pagu bidangnya sudah diisi admin, pilihannya subkomponen + akun yang
+// ada pagunya beserta sisanya. Kalau belum, operator memilih akun 6 angka dan
+// kode kegiatan di depannya terisi sendiri ("Ubah kegiatan" untuk menggantinya).
 //   AkunLengkap  isian satu teks "026.01.WA.2158.EBA.994.002.A.521119"
 //   AkunKegiatan isian terpisah: kegiatan "2158.EBA.994" dan akun "521119"
+//   AkunPerdin   seperti AkunLengkap, hanya akun perjalanan dinas
+// `tanggal` menentukan tahun pagunya; `um` = uang muka yang dipilih di form.
 
 const AWALAN = "026.01.WA.2158";
 const POLA_KEGIATAN = /^[A-Z0-9]{2,5}\.[A-Z0-9]{2,5}\.[A-Z0-9]{2,5}\.[A-Z0-9]{1,4}$/;
 
-function Pilihan({ kode, ubahKode, kegiatan, ubahKegiatan, contoh, salah, cetak, disabled, className = "" }) {
+// Pilihan yang ada pagunya, dikelompokkan per subkomponen.
+export function SelectPagu({ pagu, subkomponen, kode, pilih, tampilkanLama, ...lain }) {
+  const nilai = `${subkomponen}|${kode}`;
+  const ada = pagu.some((p) => `${p.subkomponen}|${p.kode_akun}` === nilai);
+  const kelompok = [...new Set(pagu.map((p) => p.subkomponen))];
+  const lama = !ada && kode && tampilkanLama;
+  return (
+    <select
+      {...lain}
+      className={kelasInput}
+      value={ada || lama ? nilai : ""}
+      onChange={(e) => {
+        const [s, k] = e.target.value.split("|");
+        pilih(s, k);
+      }}
+    >
+      {!ada && !lama && <option value="">— Pilih akun —</option>}
+      {lama && <option value={nilai}>{labelAkun({ subkomponen, kode_akun: kode })} · belum ada pagunya</option>}
+      {kelompok.map((s) => {
+        const isi = pagu.filter((p) => p.subkomponen === s);
+        return (
+          <optgroup key={s} label={isi[0].nama || s}>
+            {isi.map((p) => (
+              <option key={p.kode_akun} value={`${s}|${p.kode_akun}`}>
+                {teksPagu(p)}
+              </option>
+            ))}
+          </optgroup>
+        );
+      })}
+    </select>
+  );
+}
+
+function Pilihan({ subkomponen, kode, ubahKode, pilihPagu, kosongkan, kegiatan, ubahKegiatan, contoh, salah, cetak, tanggal, um, saring, disabled, className = "" }) {
   const nomor = useId();
-  const { pathname } = useLocation();
-  const [daftar, setDaftar] = useState([]);
-  const [gagal, setGagal] = useState(false);
+  const { jenis, refId } = useDokumenDibuka();
+  const { akun: semuaAkun, pagu: semuaPagu, gagal } = usePagu({ tanggal, jenis, refId });
   const [buka, setBuka] = useState(false);
   const [tautanUm, setTautanUm] = useState(null);
 
   useEffect(() => {
+    if (!refId) return;
     let usang = false;
-    apiKwitansi({ url: "api/kwitansi/uang-muka/referensi" })
-      .then((r) => !usang && setDaftar(r.akun))
-      .catch(() => !usang && setGagal(true));
-    return () => {
-      usang = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    const m = /\/administrasi\/([a-z0-9-]+)\/(\d+)\/?$/.exec(pathname);
-    if (!m) return;
-    let usang = false;
-    const q = new URLSearchParams({ jenis: m[1], ref_id: m[2] });
+    const q = new URLSearchParams({ jenis, ref_id: refId });
     apiKwitansi({ url: `api/kwitansi/uang-muka/tautan?${q}` })
       .then((r) => !usang && setTautanUm(r?.terhubung ? r : null))
       .catch(() => !usang && setTautanUm(null));
     return () => {
       usang = true;
     };
-  }, [pathname]);
+  }, [jenis, refId]);
 
-  const terkunci = Boolean(disabled || tautanUm);
+  const daftar = saring || semuaAkun;
+  const pakaiPagu = semuaPagu.length > 0;
+  // Uang muka lama hanya punya kode akun, jadi subkomponennya masih dipilih.
+  const terhubung = um || (refId ? tautanUm : null);
+  const terkunci = Boolean(disabled || (terhubung && (terhubung.subkomponen || !pakaiPagu)));
+  const pagu = semuaPagu.filter(
+    (p) => (!saring || saring.some((a) => a.kode === p.kode_akun)) && (!terhubung || terkunci || p.kode_akun === terhubung.kode_akun),
+  );
+  const terpilih = pagu.find((p) => p.subkomponen === subkomponen && p.kode_akun === kode);
+
+  // Akun bawaan form baru yang tidak ada pagunya tidak ikut tersimpan.
+  const buangBawaan = Boolean(kosongkan && pakaiPagu && !refId && !terkunci && kode && !terpilih);
+  useEffect(() => {
+    if (buangBawaan) kosongkan();
+  }, [buangBawaan, kosongkan]);
 
   // Akun tersimpan yang tidak ada di daftar tetap tampil apa adanya.
   const pilihan = !kode || daftar.some((a) => a.kode === kode) ? daftar : [{ kode, uraian: "" }, ...daftar];
@@ -57,31 +95,47 @@ function Pilihan({ kode, ubahKode, kegiatan, ubahKegiatan, contoh, salah, cetak,
       <label htmlFor={`${nomor}-akun`} className="block text-xs font-bold text-slate-600 mb-1.5">
         Kode akun <span className="text-rose-500">*</span>
       </label>
-      <select id={`${nomor}-akun`} className={kelasInput} value={kode} disabled={terkunci} onChange={(e) => ubahKode(e.target.value)}>
-        {!kode && <option value="">— Pilih akun —</option>}
-        {pilihan.map((a) => (
-          <option key={a.kode} value={a.kode}>
-            {a.uraian ? `${a.kode} — ${a.uraian}` : a.kode}
-          </option>
-        ))}
-      </select>
-      {tautanUm && (
+      {pakaiPagu ? (
+        <SelectPagu
+          id={`${nomor}-akun`}
+          pagu={pagu}
+          subkomponen={subkomponen}
+          kode={kode}
+          pilih={pilihPagu}
+          tampilkanLama={Boolean(refId || terkunci)}
+          disabled={terkunci}
+        />
+      ) : (
+        <select id={`${nomor}-akun`} className={kelasInput} value={kode} disabled={terkunci} onChange={(e) => ubahKode(e.target.value)}>
+          {!kode && <option value="">— Pilih akun —</option>}
+          {pilihan.map((a) => (
+            <option key={a.kode} value={a.kode}>
+              {a.uraian ? `${a.kode} — ${a.uraian}` : a.kode}
+            </option>
+          ))}
+        </select>
+      )}
+      {pakaiPagu && !pagu.length && <p className="text-xs font-semibold text-amber-700 mt-1">Belum ada akun yang cocok di pagu bidang ini.</p>}
+      {refId && tautanUm && terkunci && (
         <p className="text-xs font-semibold text-amber-700 mt-1">
-          Kode akun terkunci karena SPJ ini sudah terhubung ke Uang Muka #{tautanUm.uang_muka_id} ({tautanUm.kode_akun}).
+          Kode akun terkunci karena SPJ ini sudah terhubung ke Uang Muka #{tautanUm.uang_muka_id} ({labelAkun(tautanUm)}).
         </p>
       )}
       {gagal && <p className="text-xs font-semibold text-rose-600 mt-1">Daftar akun gagal dimuat. Muat ulang halaman untuk memilih akun lain.</p>}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-xs text-slate-500">
-        <span className="min-w-0 break-all">
-          Kode lengkap: <span className="font-semibold tabular-nums">{cetak}</span>
-        </span>
-        {!terkunci && (
-          <button type="button" onClick={() => setBuka(!buka)} aria-expanded={buka} className="font-bold text-brand hover:underline cursor-pointer">
-            {buka ? "Tutup" : "Ubah kegiatan"}
-          </button>
-        )}
-      </div>
-      {buka && !terkunci && (
+      {(!pakaiPagu || terpilih || terkunci || refId) && kode && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-xs text-slate-500">
+          <span className="min-w-0 break-words">
+            {terpilih?.nama && <span className="block">{terpilih.nama}</span>}
+            Kode lengkap: <span className="font-semibold tabular-nums break-all">{cetak}</span>
+          </span>
+          {!terkunci && !pakaiPagu && ubahKegiatan && (
+            <button type="button" onClick={() => setBuka(!buka)} aria-expanded={buka} className="font-bold text-brand hover:underline cursor-pointer">
+              {buka ? "Tutup" : "Ubah kegiatan"}
+            </button>
+          )}
+        </div>
+      )}
+      {buka && !terkunci && !pakaiPagu && (
         <div className="mt-2">
           <label htmlFor={`${nomor}-kegiatan`} className="block text-xs font-bold text-slate-600 mb-1.5">
             Kode kegiatan
@@ -95,6 +149,8 @@ function Pilihan({ kode, ubahKode, kegiatan, ubahKegiatan, contoh, salah, cetak,
     </div>
   );
 }
+
+const lengkap = (subkomponen, kode) => `026.01.WA.${subkomponen}.${kode}`;
 
 export function AkunLengkap({ value, bawaan, onChange, ...lain }) {
   const pecah = (teks) => String(teks || "").split(" — ")[0].trim().split(".");
@@ -116,8 +172,10 @@ export function AkunLengkap({ value, bawaan, onChange, ...lain }) {
   return (
     <Pilihan
       {...lain}
+      subkomponen={`2158.${kegiatan}`}
       kode={kode}
       ubahKode={(k) => onChange(`${AWALAN}.${kegiatan}.${k}`)}
+      pilihPagu={(s, k) => onChange(lengkap(s, k))}
       kegiatan={ketik ?? kegiatan}
       ubahKegiatan={ubahKegiatan}
       contoh="EBA.994.002.A"
@@ -128,18 +186,41 @@ export function AkunLengkap({ value, bawaan, onChange, ...lain }) {
 }
 
 export function AkunKegiatan({ kegiatan, kode, ubahKegiatan, ubahKode, ...lain }) {
-  // Sama dengan susunAkunLengkap di pdf.js tiap fitur.
-  const k = String(kegiatan || "2158.EBA.994").trim();
-  const depan = /^\d{3}\./.test(k) ? k : `026.01.WA.${k}.002.A`;
+  // Sama dengan akunLengkap di features/mak.js.
+  const k = String(kegiatan || "").trim();
+  const depan = /^\d{3}\./.test(k) ? k : `026.01.WA.${subkomponenDari(k)}`;
   return (
     <Pilihan
       {...lain}
+      subkomponen={subkomponenDari(k)}
       kode={kode || ""}
       ubahKode={ubahKode}
+      pilihPagu={(s, a) => {
+        ubahKegiatan(s);
+        ubahKode(a);
+      }}
+      kosongkan={() => ubahKode("")}
       kegiatan={kegiatan || ""}
       ubahKegiatan={ubahKegiatan}
       contoh="2158.EBA.994"
       cetak={`${depan}.${kode || "…"}`}
+    />
+  );
+}
+
+// `daftar` = akun perjalanan dinas dari server: [{ kode lengkap, uraian }].
+export function AkunPerdin({ value, daftar, onChange, ...lain }) {
+  const bagian = String(value || "").split(".");
+  const kode = bagian.length === 9 ? bagian[8] : "";
+  return (
+    <Pilihan
+      {...lain}
+      saring={daftar.map((a) => ({ kode: a.kode.split(".").pop(), uraian: a.uraian }))}
+      subkomponen={bagian.slice(3, 8).join(".")}
+      kode={kode}
+      ubahKode={(k) => onChange(daftar.find((a) => a.kode.endsWith(`.${k}`))?.kode || "")}
+      pilihPagu={(s, k) => onChange(lengkap(s, k))}
+      cetak={value}
     />
   );
 }

@@ -13,7 +13,7 @@
 // Orang" (Word) Biro Keuangan: 1–2 orang ditulis di badan surat, lebih dari
 // 2 orang "Nama-nama terlampir" + lampiran daftar pegawai.
 
-const { PROVINSI, AKUN, GalatKwitansi } = require("./kwitansiTarif");
+const { PROVINSI, cariAkun, GalatKwitansi } = require("./kwitansiTarif");
 const { tanggalPanjang } = require("./spbyServisPdf");
 
 const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
@@ -112,7 +112,7 @@ function periksaSuratTugas(input = {}) {
   }
 
   const akun = teks(input.akun, 120);
-  if (!AKUN.some((a) => a.kode === akun)) throw new GalatKwitansi("Pilih akun.");
+  if (!cariAkun(akun)) throw new GalatKwitansi("Pilih akun.");
 
   // Satu-satunya butir Dasar yang diisi: undangan/nota dinas kegiatan.
   const undangan = teks(input.undangan, 600).replace(/^\.+$/, "");

@@ -2,10 +2,10 @@
 // AKSES DATA PAGU & REALISASI ANGGARAN
 // =========================================================
 //
-// Lihat db/018-pagu-anggaran.sql. Pagu diisi admin dan tidak pernah
-// diisi otomatis: kalau belum ada, pagunya 0. Realisasi dijumlah dari SPJ
-// yang tersimpan (db/spj.js). Tidak ada cadangan: galat Postgres
-// dilempar ke pemanggil.
+// Lihat db/024-pagu-subkomponen.sql. Pagu per bidang + subkomponen + akun,
+// diisi admin dan tidak pernah diisi otomatis: kalau belum ada, pagunya 0.
+// Realisasi dijumlah dari SPJ yang tersimpan (db/spj.js). Tidak ada
+// cadangan: galat Postgres dilempar ke pemanggil.
 
 const fs = require("fs");
 const path = require("path");
@@ -13,7 +13,7 @@ const { kueri, satuBaris, semuaBaris } = require("./kolam");
 const { SQL_SPJ } = require("./spj");
 const dbUm = require("./uangMuka");
 
-const BERKAS_SKEMA = path.join(__dirname, "018-pagu-anggaran.sql");
+const BERKAS_SKEMA = path.join(__dirname, "024-pagu-subkomponen.sql");
 
 const URAIAN_AKUN = {
   "521111": "Belanja Keperluan Perkantoran",
@@ -28,36 +28,40 @@ const URAIAN_AKUN = {
   "523129": "Belanja Pemeliharaan Peralatan dan Mesin Lainnya",
   "524111": "Belanja Perjalanan Dinas Biasa",
   "524113": "Belanja Perjalanan Dinas Dalam Kota",
+  "524114": "Belanja Perjalanan Dinas Paket Meeting Dalam Kota",
+  "524119": "Belanja Perjalanan Dinas Paket Meeting Luar Kota",
 };
 
 async function pastikanSkema() {
   try {
     await kueri(await fs.promises.readFile(BERKAS_SKEMA, "utf8"));
-    console.log("[PAGU] Tabel pagu_anggaran siap.");
+    console.log("[PAGU] Tabel pagu_subkomponen siap.");
     return true;
   } catch (err) {
     console.error(
-      "[PAGU] Migrasi db/018-pagu-anggaran.sql gagal:",
+      "[PAGU] Migrasi db/024-pagu-subkomponen.sql gagal:",
       err?.message || err,
-      "\n       Jalankan tangan: psql -h 127.0.0.1 -U siska -d db_siska -w -v ON_ERROR_STOP=1 -f db/018-pagu-anggaran.sql",
+      "\n       Jalankan tangan: psql -h 127.0.0.1 -U siska -d db_siska -w -v ON_ERROR_STOP=1 -f db/024-pagu-subkomponen.sql",
     );
     return false;
   }
 }
 
 // bidang null = semua bidang.
+//   akun     dijumlah per kode akun, untuk dashboard
+//   rincian  per bidang + subkomponen + akun; id null = belum ada pagunya
 async function ringkasAnggaran({ tahun, bidang = null }) {
   const th = Number(tahun);
   const [pagu, realisasi, uangMuka] = await Promise.all([
     semuaBaris(
-      "SELECT bidang, kode_akun, uraian, pagu FROM pagu_anggaran WHERE tahun = $1 AND ($2::text IS NULL OR bidang = $2)",
+      "SELECT id, bidang, subkomponen, nama, kode_akun, uraian, pagu FROM pagu_subkomponen WHERE tahun = $1 AND ($2::text IS NULL OR bidang = $2)",
       [th, bidang],
     ),
     semuaBaris(
-      `SELECT s.bidang, s.kode_akun, substr(s.tanggal, 6, 2)::int AS bulan, sum(s.bruto)::bigint AS nilai
+      `SELECT s.bidang, s.subkomponen, s.kode_akun, substr(s.tanggal, 6, 2)::int AS bulan, sum(s.bruto)::bigint AS nilai
          FROM (${SQL_SPJ}) s
         WHERE left(s.tanggal, 4) = $1 AND ($2::text IS NULL OR s.bidang = $2)
-        GROUP BY 1, 2, 3`,
+        GROUP BY 1, 2, 3, 4`,
       [String(th), bidang],
     ),
     dbUm.terikatPagu({ tahun: th, bidang }),
@@ -65,6 +69,7 @@ async function ringkasAnggaran({ tahun, bidang = null }) {
 
   const perAkun = new Map();
   const perBidang = new Map();
+  const perRincian = new Map();
   const bulanan = Array(12).fill(0);
   const tambah = (b, kolom, nilai) => {
     const n = Number(nilai) || 0;
@@ -72,6 +77,16 @@ async function ringkasAnggaran({ tahun, bidang = null }) {
       perAkun.set(b.kode_akun, { kode: b.kode_akun, uraian: URAIAN_AKUN[b.kode_akun] || b.kode_akun, pagu: 0, realisasi: 0, uangMuka: 0 });
     }
     if (!perBidang.has(b.bidang)) perBidang.set(b.bidang, { bidang: b.bidang, pagu: 0, realisasi: 0, uangMuka: 0 });
+    const kunci = [b.bidang, b.subkomponen, b.kode_akun].join("|");
+    if (!perRincian.has(kunci)) {
+      perRincian.set(kunci, {
+        id: null, bidang: b.bidang, subkomponen: b.subkomponen, nama: "", kode_akun: b.kode_akun,
+        uraian: URAIAN_AKUN[b.kode_akun] || "", pagu: 0, realisasi: 0, uangMuka: 0,
+      });
+    }
+    const r = perRincian.get(kunci);
+    if (b.id) Object.assign(r, { id: Number(b.id), nama: b.nama, uraian: b.uraian || r.uraian });
+    r[kolom] += n;
     perAkun.get(b.kode_akun)[kolom] += n;
     perBidang.get(b.bidang)[kolom] += n;
   };
@@ -97,31 +112,64 @@ async function ringkasAnggaran({ tahun, bidang = null }) {
     uangMuka: jumlah("uangMuka"),
     sisa: jumlah("sisa"),
     akun,
+    rincian: [...perRincian.values()]
+      .map(denganSisa)
+      .sort((a, b) => [a.bidang, a.subkomponen, a.kode_akun].join("|").localeCompare([b.bidang, b.subkomponen, b.kode_akun].join("|"))),
     perBidang: [...perBidang.values()].map(denganSisa),
     bulanan,
   };
 }
 
-// Semua akun yang dikenal beserta sisa pagunya, untuk pilihan di form.
-async function akunBidang({ tahun, bidang }) {
-  const { akun } = await ringkasAnggaran({ tahun, bidang });
-  const ada = new Set(akun.map((a) => a.kode));
-  const kosong = Object.entries(URAIAN_AKUN)
-    .filter(([kode]) => !ada.has(kode))
-    .map(([kode, uraian]) => ({ kode, uraian, pagu: 0, realisasi: 0, uangMuka: 0, sisa: 0 }));
-  return [...akun, ...kosong].sort((a, b) => a.kode.localeCompare(b.kode));
+// Akun yang dikenal, untuk pilihan di form.
+const daftarAkun = () => Object.entries(URAIAN_AKUN).map(([kode, uraian]) => ({ kode, uraian }));
+
+// Baris pagu satu bidang beserta sisanya. Kosong = pagunya belum diisi.
+async function paguBidang({ tahun, bidang }) {
+  return (await ringkasAnggaran({ tahun, bidang })).rincian.filter((r) => r.id);
 }
 
-async function simpanPagu({ tahun, bidang, kode_akun, uraian, pagu, oleh }) {
-  return satuBaris(
-    `INSERT INTO pagu_anggaran (tahun, bidang, kode_akun, uraian, pagu, diubah_oleh)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     ON CONFLICT (tahun, bidang, kode_akun) DO UPDATE
-       SET pagu = EXCLUDED.pagu, uraian = COALESCE(NULLIF(EXCLUDED.uraian, ''), pagu_anggaran.uraian),
-           diubah_oleh = EXCLUDED.diubah_oleh, diubah_pada = now()
-     RETURNING *`,
-    [tahun, bidang, kode_akun, uraian || "", pagu, oleh],
+// false kalau pagu bidang itu sudah mulai diisi tetapi akun ini tidak ada di dalamnya.
+async function akunBolehDipakai({ tahun, bidang, subkomponen, kode_akun }) {
+  const b = await satuBaris(
+    `SELECT count(*)::int AS ada, count(*) FILTER (WHERE subkomponen = $3 AND kode_akun = $4)::int AS cocok
+       FROM pagu_subkomponen WHERE tahun = $1 AND bidang = $2`,
+    [Number(tahun), bidang, subkomponen, kode_akun],
   );
+  return !b.ada || b.cocok > 0;
 }
 
-module.exports = { pastikanSkema, ringkasAnggaran, akunBidang, simpanPagu };
+// Nama subkomponen sama di semua barisnya.
+const samakanNama = (b) =>
+  kueri("UPDATE pagu_subkomponen SET nama = $3 WHERE tahun = $1 AND subkomponen = $2 AND nama <> $3", [b.tahun, b.subkomponen, b.nama]);
+
+// null kalau bidang + subkomponen + akun itu sudah ada.
+async function tambahPagu({ tahun, bidang, subkomponen, nama, kode_akun, uraian, pagu, oleh }) {
+  const b = await satuBaris(
+    `INSERT INTO pagu_subkomponen (tahun, bidang, subkomponen, nama, kode_akun, uraian, pagu, diubah_oleh)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     ON CONFLICT (tahun, bidang, subkomponen, kode_akun) DO NOTHING RETURNING *`,
+    [tahun, bidang, subkomponen, nama, kode_akun, uraian, pagu, oleh],
+  );
+  if (b) await samakanNama(b);
+  return b;
+}
+
+async function satuPagu(id) {
+  return satuBaris("SELECT * FROM pagu_subkomponen WHERE id = $1", [id]);
+}
+
+async function ubahPagu(id, { nama, uraian, pagu, oleh }) {
+  const b = await satuBaris(
+    `UPDATE pagu_subkomponen SET nama = $2, uraian = $3, pagu = $4, diubah_oleh = $5, diubah_pada = now()
+      WHERE id = $1 RETURNING *`,
+    [id, nama, uraian, pagu, oleh],
+  );
+  if (b) await samakanNama(b);
+  return b;
+}
+
+const hapusPagu = (id) => satuBaris("DELETE FROM pagu_subkomponen WHERE id = $1 RETURNING id", [id]);
+
+module.exports = {
+  pastikanSkema, ringkasAnggaran, daftarAkun, paguBidang, akunBolehDipakai, tambahPagu, satuPagu, ubahPagu, hapusPagu,
+};

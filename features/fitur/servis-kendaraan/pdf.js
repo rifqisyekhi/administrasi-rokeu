@@ -12,6 +12,7 @@ const PDFDocument = require("pdfkit");
 const { pasangFont, halamanSpby, halamanLampiran, terbilangRupiah, tanggalPanjang } = require("../../spbyServisPdf");
 const { bufferFoto } = require("../../isianSpby");
 const { tanpaGelar } = require("../../tanpaGelar");
+const { akunLengkap: akunLengkapDari, kegiatanSpby } = require("../../mak");
 
 const FONT_DIR = path.join(__dirname, "..", "..", "..", "assets", "fonts");
 const ISI = "Tahoma";
@@ -50,13 +51,6 @@ function susunUraian({ jenis, nama_kendaraan: nama, plat }) {
   );
 }
 
-function susunAkunLengkap(kegiatan, akun) {
-  const k = String(kegiatan || "2158.EBA.994").trim();
-  const a = String(akun || "523129").trim();
-  if (/^\d{3}\./.test(k)) return `${k}.${a}`;
-  return `026.01.WA.${k}.002.A.${a}`;
-}
-
 function halamanKwitansiServis(doc, servis, { pejabat, kegiatan, akun }) {
   doc.addPage({ size: "A4", layout: "portrait", margins: { top: 40, bottom: 40, left: 45, right: 45 } });
   doc.lineWidth(0.8).rect(24, 24, doc.page.width - 48, doc.page.height - 48).stroke();
@@ -66,7 +60,7 @@ function halamanKwitansiServis(doc, servis, { pejabat, kegiatan, akun }) {
   const tgl = servis.tanggal_servis || new Date().toISOString().slice(0, 10);
   const thn = tgl.slice(0, 4) || "2026";
   const totalBiaya = Number(servis.biaya) || 0;
-  const akunLengkap = susunAkunLengkap(kegiatan, akun);
+  const akunLengkap = akunLengkapDari(kegiatan, akun || "523129");
 
   doc.font(JUDUL_KWITANSI).fontSize(20).text("KWITANSI", x, 32, { width: w, align: "center", underline: true });
   let y = doc.y + 2;
@@ -186,7 +180,7 @@ function tulisServisPdf(servis, { pejabat, kegiatan, akun }, tujuan) {
     biaya: servis.biaya,
     bengkel: servis.bengkel,
     uraianPembayaran: susunUraian(servis),
-    kegiatan,
+    kegiatan: kegiatanSpby(kegiatan),
     akun,
     bendahara: pejabat.bendahara,
     ppk: pejabat.ppk,

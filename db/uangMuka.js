@@ -17,8 +17,9 @@ const fs = require("fs");
 const path = require("path");
 const { kueri, satuBaris, semuaBaris } = require("./kolam");
 const { SQL_SPJ, denganLabel } = require("./spj");
+const { BAWAAN } = require("../features/mak");
 
-const BERKAS_SKEMA = path.join(__dirname, "019-uang-muka.sql");
+const BERKAS_SKEMA = ["019-uang-muka.sql", "025-uang-muka-subkomponen.sql"].map((f) => path.join(__dirname, f));
 
 const DARI = `
   FROM uang_muka u
@@ -30,7 +31,7 @@ const DARI = `
 `;
 const KOLOM = `
   u.id, u.bidang, u.tahun, to_char(u.tanggal, 'YYYY-MM-DD') AS tanggal,
-  u.kode_akun, u.keperluan, u.nominal, u.status, u.catatan_ppk, u.dibuat_oleh,
+  u.subkomponen, u.kode_akun, u.keperluan, u.nominal, u.status, u.catatan_ppk, u.dibuat_oleh,
   u.diajukan_oleh, u.diajukan_id, u.diajukan_pada, u.diputus_oleh, u.diputus_pada, u.riwayat,
   u.dibuat_pada, u.diubah_pada,
   COALESCE(x.total_spj, 0)::bigint AS total_spj, COALESCE(x.jumlah_spj, 0) AS jumlah_spj
@@ -38,12 +39,12 @@ const KOLOM = `
 
 async function pastikanSkema() {
   try {
-    await kueri(await fs.promises.readFile(BERKAS_SKEMA, "utf8"));
+    for (const f of BERKAS_SKEMA) await kueri(await fs.promises.readFile(f, "utf8"));
     console.log("[UANG MUKA] Tabel uang_muka siap.");
     return true;
   } catch (err) {
     console.error(
-      "[UANG MUKA] Migrasi db/019-uang-muka.sql gagal:",
+      "[UANG MUKA] Migrasi db/019-uang-muka.sql atau 025-uang-muka-subkomponen.sql gagal:",
       err?.message || err,
       "\n            Jalankan tangan: psql -h 127.0.0.1 -U siska -d db_siska -w -v ON_ERROR_STOP=1 -f db/019-uang-muka.sql",
     );
@@ -68,7 +69,7 @@ async function satu(id) {
   const um = await satuBaris(`SELECT ${KOLOM} ${DARI} WHERE u.id = $1`, [id]);
   if (!um) return null;
   const spj = await semuaBaris(
-    `SELECT l.id, s.jenis, s.id AS ref_id, s.uraian, s.tanggal, s.kode_akun, s.bruto AS nilai,
+    `SELECT l.id, s.jenis, s.id AS ref_id, s.uraian, s.tanggal, s.subkomponen, s.kode_akun, s.bruto AS nilai,
             COALESCE(p.status, 'belum') AS status_ppk, p.catatan AS catatan_ppk,
             (SELECT string_agg(lpad(b.nomor::text, 5, '0'), ', ' ORDER BY b.nomor)
                FROM bku b WHERE b.pengajuan_id = p.id AND NOT b.batal) AS nomor_bku
@@ -81,21 +82,21 @@ async function satu(id) {
   return { ...um, spj: spj.map(denganLabel) };
 }
 
-async function buat({ bidang, tanggal, kode_akun, keperluan, nominal, oleh }) {
+async function buat({ bidang, tanggal, subkomponen = "", kode_akun, keperluan, nominal, oleh }) {
   return satuBaris(
-    `INSERT INTO uang_muka (bidang, tahun, tanggal, kode_akun, keperluan, nominal, dibuat_oleh, riwayat)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-    [bidang, Number(tanggal.slice(0, 4)), tanggal, kode_akun, keperluan, nominal, oleh, jejak(oleh, "dibuat")],
+    `INSERT INTO uang_muka (bidang, tahun, tanggal, kode_akun, keperluan, nominal, dibuat_oleh, riwayat, subkomponen)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+    [bidang, Number(tanggal.slice(0, 4)), tanggal, kode_akun, keperluan, nominal, oleh, jejak(oleh, "dibuat"), subkomponen],
   );
 }
 
 // Semua fungsi pengubah di bawah mengembalikan null kalau statusnya sudah berubah.
-async function ubah(id, { tanggal, kode_akun, keperluan, nominal, oleh }) {
+async function ubah(id, { tanggal, subkomponen = "", kode_akun, keperluan, nominal, oleh }) {
   return satuBaris(
     `UPDATE uang_muka SET tanggal = $2, tahun = $3, kode_akun = $4, keperluan = $5, nominal = $6,
-            riwayat = riwayat || $7::jsonb, diubah_pada = now()
+            subkomponen = $8, riwayat = riwayat || $7::jsonb, diubah_pada = now()
       WHERE id = $1 AND status IN ('draft', 'dikembalikan') RETURNING id`,
-    [id, tanggal, Number(tanggal.slice(0, 4)), kode_akun, keperluan, nominal, jejak(oleh, "diubah")],
+    [id, tanggal, Number(tanggal.slice(0, 4)), kode_akun, keperluan, nominal, jejak(oleh, "diubah"), subkomponen],
   );
 }
 
@@ -162,7 +163,7 @@ async function hapus(id) {
 // SPJ bidang ini yang belum dihubungkan ke uang muka mana pun.
 async function spjTersedia(bidang) {
   const baris = await semuaBaris(
-    `SELECT s.jenis, s.id AS ref_id, s.tanggal, s.uraian, s.kode_akun, s.bruto AS nilai FROM (${SQL_SPJ}) s
+    `SELECT s.jenis, s.id AS ref_id, s.tanggal, s.uraian, s.subkomponen, s.kode_akun, s.bruto AS nilai FROM (${SQL_SPJ}) s
       WHERE s.bidang = $1
         AND NOT EXISTS (SELECT 1 FROM uang_muka_spj l WHERE l.jenis = s.jenis AND l.ref_id = s.id)
       ORDER BY s.dibuat_pada DESC NULLS LAST, s.id DESC`,
@@ -173,7 +174,7 @@ async function spjTersedia(bidang) {
 
 async function tautanSpj(jenis, refId) {
   return satuBaris(
-    `SELECT u.id AS uang_muka_id, u.kode_akun, u.bidang
+    `SELECT u.id AS uang_muka_id, u.subkomponen, u.kode_akun, u.bidang
        FROM uang_muka_spj l
        JOIN uang_muka u ON u.id = l.uang_muka_id
       WHERE l.jenis = $1 AND l.ref_id = $2`,
@@ -204,9 +205,10 @@ async function lepasSpj(id, spjId) {
 // dihubungkan tidak dihitung lagi karena sudah masuk realisasi.
 async function terikatPagu({ tahun, bidang = null }) {
   return semuaBaris(
-    `SELECT u.bidang, u.kode_akun, sum(GREATEST(u.nominal - COALESCE(x.total_spj, 0), 0))::bigint AS nilai ${DARI}
+    `SELECT u.bidang, COALESCE(NULLIF(u.subkomponen, ''), '${BAWAAN}') AS subkomponen, u.kode_akun,
+            sum(GREATEST(u.nominal - COALESCE(x.total_spj, 0), 0))::bigint AS nilai ${DARI}
       WHERE u.tahun = $1 AND ($2::text IS NULL OR u.bidang = $2) AND u.status IN ('diajukan', 'disetujui', 'cair')
-      GROUP BY 1, 2`,
+      GROUP BY 1, 2, 3`,
     [Number(tahun), bidang],
   );
 }

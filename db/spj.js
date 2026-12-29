@@ -9,8 +9,9 @@
 // Hanya SPJ yang aktif dan sudah siap (perjalanan dinas yang masih di
 // tahap uang muka belum dihitung).
 
-const { semuaBaris } = require("./kolam");
+const { satuBaris, semuaBaris } = require("./kolam");
 const { JENIS } = require("../features/persetujuanJenis");
+const { BAWAAN } = require("../features/mak");
 
 // Akun dan pajak tidak seragam antar fitur.
 //   akun   kode akun kalau isian tidak memuatnya
@@ -25,6 +26,7 @@ const TAMBAHAN = {
   // punya baris spby_servis. Tabel ini tidak punya kolom isian.
   "servis-kendaraan": {
     akun: "523129",
+    kolomKegiatan: "w.kegiatan",
     gabung: "LEFT JOIN spby_servis w ON w.servis_id = t.id",
     saring: "",
   },
@@ -44,7 +46,19 @@ const kolomAkun = (x) =>
          substring(t.isian->>'akun' FROM '52[0-9]{4}'),
          '${x.akun}')`;
 
-// Kolom: jenis, id, bidang, tanggal (teks yyyy-mm-dd), uraian, kode_akun, bruto, pajak, netto, dibuat_pada.
+// Kode sampai subkomponen, mis. 2158.EBA.956.051.A. Aturannya sama dengan
+// bacaAkun di features/mak.js.
+const kolomSubkomponen = (x) => {
+  const kegiatan = x.kolomKegiatan || "t.isian->>'kegiatan'";
+  const penuh = x.kolomKegiatan ? "" : `substring(t.isian->>'akun' FROM '([0-9]{4}(?:\\.[A-Z0-9]{2,5}){3}\\.[A-Z0-9]{1,4})\\.5[0-9]{5}'),`;
+  return `COALESCE(${penuh}
+         substring(${kegiatan} FROM '^(?:026\\.01\\.WA\\.)?(2158(?:\\.[A-Z0-9]{2,5}){3}\\.[A-Z0-9]{1,4})$'),
+         substring(${kegiatan} FROM '^([0-9]{4}\\.[A-Z0-9]{2,5}\\.[A-Z0-9]{2,5})$') || '.002.A',
+         '${BAWAAN}')`;
+};
+
+// Kolom: jenis, id, bidang, tanggal (teks yyyy-mm-dd), uraian, kode_akun,
+// subkomponen, bruto, pajak, netto, dibuat_pada.
 const SQL_SPJ = Object.entries(JENIS)
   .map(([jenis, asal]) => {
     const x = { akun: "521119", ...TAMBAHAN[jenis] };
@@ -54,7 +68,7 @@ const SQL_SPJ = Object.entries(JENIS)
     return `
     SELECT '${jenis}'::text AS jenis, t.id::bigint AS id, ${j.bidang || "t.bidang"} AS bidang,
            to_char(${j.tanggal}, 'YYYY-MM-DD') AS tanggal, (${j.uraian})::text AS uraian,
-           ${kolomAkun(j)}::text AS kode_akun,
+           ${kolomAkun(j)}::text AS kode_akun, ${kolomSubkomponen(j)}::text AS subkomponen,
            ${total}::bigint AS bruto, ${pajak}::bigint AS pajak, (${total} - ${pajak})::bigint AS netto,
            t.dibuat_pada::timestamptz AS dibuat_pada
       FROM ${j.tabel} t ${j.gabung || ""}
@@ -78,4 +92,9 @@ async function daftar({ bidang = null, tahun = null, bulan = null, kodeAkun = nu
   return baris.map(denganLabel);
 }
 
-module.exports = { SQL_SPJ, denganLabel, daftar };
+async function satu(jenis, refId) {
+  return satuBaris(`SELECT s.* FROM (${SQL_SPJ}) s WHERE s.jenis = $1 AND s.id = $2`, [jenis, refId]);
+}
+const bidangSpj = async (jenis, refId) => (await satu(jenis, refId))?.bidang || null;
+
+module.exports = { SQL_SPJ, denganLabel, daftar, satu, bidangSpj };

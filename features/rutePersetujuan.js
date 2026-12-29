@@ -17,7 +17,10 @@ const auth = require("./kwitansiAuth");
 const db = require("../db/persetujuan");
 const dbUm = require("../db/uangMuka");
 const dbPeriksa = require("../db/pemeriksaanPpk");
+const dbPagu = require("../db/paguAnggaran");
+const dbSpj = require("../db/spj");
 const { JENIS } = require("./persetujuanJenis");
+const { bacaAkun, akunCocok, labelAkun } = require("./mak");
 
 const teks = (v, max) => String(v ?? "").trim().replace(/\s+/g, " ").slice(0, max);
 const idSah = (v) => (/^\d+$/.test(String(v || "")) ? Number(v) : null);
@@ -35,8 +38,9 @@ function balas(res, err, umum) {
 //   POST       /api/kwitansi/<slug>/:id/(batal|batalkan|pulihkan|selesaikan|kembali-uang-muka)
 // Perjalanan dinas memakai alamat lama /api/kwitansi/perjalanan/:id.
 const ALAMAT_JENIS = { perjalanan: "perjalanan-dinas" };
+const ALAMAT_SPJ = ["perjalanan", ...Object.keys(JENIS).filter((j) => j !== "perjalanan-dinas")].join("|");
 const POLA_UBAH = new RegExp(
-  `^/api/kwitansi/(${["perjalanan", ...Object.keys(JENIS).filter((j) => j !== "perjalanan-dinas")].join("|")})` +
+  `^/api/kwitansi/(${ALAMAT_SPJ})` +
     "/(\\d+)(?:/(batal|batalkan|pulihkan|selesaikan|kembali-uang-muka))?/?$",
 );
 
@@ -49,22 +53,39 @@ function penjagaKunci(req, res, next) {
   auth.wajibLogin(req, res, () => kunciPersetujuan(ALAMAT_JENIS[m[1]] || m[1], Number(m[2]))(req, res, next));
 }
 
-function ambilKodeAkunBody(body) {
-  if (!body || typeof body !== "object") return "";
-  const isian = body.isian && typeof body.isian === "object" ? body.isian : {};
-  const kandidat = [
-    isian.akun_kode,
-    isian.kode_akun,
-    isian.akun,
-    body.akun_kode,
-    body.kode_akun,
-    body.akun,
-  ];
-  for (const val of kandidat) {
-    const cocok = String(val || "").match(/\b5\d{5}\b/);
-    if (cocok) return cocok[0];
-  }
-  return "";
+// SPJ baru harus memakai akun yang ada pagunya, begitu pagu bidang itu
+// mulai diisi. Diperiksa lagi saat diajukan, karena SPJ bisa diubah.
+const pesanTanpaPagu = (jenis) =>
+  `Akun SPJ ini belum ada pagunya. Pilih akun lain di ${jenis === "perjalanan-dinas" ? "Surat Tugas" : "form SPJ"}-nya.`;
+// Akun perjalanan dinas dipilih di surat tugasnya.
+const TANGGAL_SPJ = {
+  "surat-tugas": "tanggal_selesai",
+  konsumsi: "tanggal_kegiatan",
+  fotokopi: "tanggal_kegiatan",
+  "honor-narasumber": "tanggal_kegiatan",
+  "langganan-aplikasi": "tanggal_bayar",
+  "bbm-kepala-biro": "tanggal_bayar",
+  "servis-kendaraan": "tanggal_servis",
+};
+const POLA_BARU = new RegExp(`^/api/kwitansi/(${ALAMAT_SPJ.replace("perjalanan", "surat-tugas")})/?$`);
+
+function penjagaPagu(req, res, next) {
+  const m = req.method === "POST" && POLA_BARU.exec(req.path);
+  if (!m) return next();
+  auth.wajibLogin(req, res, async () => {
+    try {
+      const op = req.operator;
+      if (op.peran !== "operator") return next(); // ditolak rute aslinya
+      const isian = req.body?.isian || {};
+      const tanggal = String(isian[TANGGAL_SPJ[m[1]] || "tanggal"] || "");
+      const tahun = /^\d{4}/.exec(tanggal)?.[0] || new Date().getFullYear();
+      if (await dbPagu.akunBolehDipakai({ tahun, bidang: op.bidang, ...bacaAkun(isian) })) return next();
+      res.status(400).json({ error: "Pilih akun yang ada pagunya." });
+    } catch (err) {
+      if (err?.code === "42P01") return next();
+      balas(res, err, "Gagal memeriksa pagu");
+    }
+  });
 }
 
 function kunciPersetujuan(jenis, id) {
@@ -79,10 +100,10 @@ function kunciPersetujuan(jenis, id) {
       }
       if (req.method === "PUT") {
         const tautan = await dbUm.tautanSpj(jenis, id).catch(() => null);
-        const akunBaru = ambilKodeAkunBody(req.body);
-        if (tautan && akunBaru && akunBaru !== String(tautan.kode_akun || "").trim()) {
+        const akunBaru = bacaAkun(req.body?.isian || req.body);
+        if (tautan && akunBaru.kode_akun && !akunCocok(tautan, akunBaru)) {
           return res.status(409).json({
-            error: `Kode akun (${akunBaru}) tidak dapat diubah karena SPJ ini sudah terhubung ke Uang Muka #${tautan.uang_muka_id} (${tautan.kode_akun}).`,
+            error: `Kode akun (${tautan.subkomponen ? labelAkun(akunBaru) : akunBaru.kode_akun}) tidak dapat diubah karena SPJ ini sudah terhubung ke Uang Muka #${tautan.uang_muka_id} (${labelAkun(tautan)}).`,
           });
         }
       }
@@ -99,6 +120,7 @@ function kunciPersetujuan(jenis, id) {
 function pasangRutePersetujuan(app) {
   db.pastikanSkema();
   app.use(penjagaKunci);
+  app.use(penjagaPagu);
   const alamat = "/api/kwitansi/persetujuan";
 
   app.get(alamat, auth.wajibLogin, async (req, res) => {
@@ -143,6 +165,10 @@ function pasangRutePersetujuan(app) {
       const jenis = teks(req.body?.jenis, 50);
       const id = idSah(req.body?.id);
       if (!JENIS[jenis] || !id) throw new db.GalatPersetujuan("Dokumen yang diajukan tidak sah.");
+      const spj = await dbSpj.satu(jenis, id);
+      if (spj && spj.bidang === req.operator.bidang && !(await dbPagu.akunBolehDipakai({ ...spj, tahun: spj.tanggal.slice(0, 4) }))) {
+        throw new db.GalatPersetujuan(pesanTanpaPagu(jenis));
+      }
       const hasil = await db.ajukan(jenis, id, req.operator);
       console.log(`[PERSETUJUAN] ${req.operator.nama} mengajukan ${jenis} #${id} ke PPK.`);
       res.json(hasil);

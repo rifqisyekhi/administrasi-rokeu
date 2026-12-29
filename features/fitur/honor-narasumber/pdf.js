@@ -7,6 +7,7 @@ const path = require("path");
 const PDFDocument = require("pdfkit");
 const { pasangFont, halamanSpby, terbilangRupiah, tanggalPanjang } = require("../../spbyServisPdf");
 const { tanpaGelar } = require("../../tanpaGelar");
+const { akunLengkap: akunLengkapDari, kegiatanSpby } = require("../../mak");
 
 const FONT_DIR = path.join(__dirname, "..", "..", "..", "assets", "fonts");
 const ISI = "Tahoma";
@@ -53,7 +54,7 @@ function halamanKwitansiHonor(doc, { isian, hitungan, pejabat }) {
   const w = doc.page.width - doc.page.margins.left - doc.page.margins.right;
   const tgl = isian.tanggal_spby || isian.tanggal_kegiatan;
   const thn = String(tgl || "2026").slice(0, 4);
-  const akunLengkap = `026.01.WA.${isian.kegiatan || "2158.EBA.994"}.002.A.${isian.kode_akun || "522151"}`;
+  const akunLengkap = akunLengkapDari(isian.kegiatan || "2158.EBA.994", isian.kode_akun || "522151");
 
   doc.font(JUDUL_KWITANSI).fontSize(20).text("KWITANSI", x, 32, { width: w, align: "center", underline: true });
   let y = doc.y + 2;
@@ -254,7 +255,7 @@ function tulisHonorPdf({ isian, hitungan, pejabat, streamRes }) {
     biaya: hitungan.total,
     bengkel: isian.penerima?.[0]?.nama ? `${isian.penerima[0].nama}${hitungan.penerima.length > 1 ? " dkk." : ""}` : "Tim / Narasumber",
     uraianPembayaran: susunUraian(isian),
-    kegiatan: isian.kegiatan || "2158.EBA.994",
+    kegiatan: kegiatanSpby(isian.kegiatan || "2158.EBA.994"),
     akun: isian.kode_akun || "522151",
     bendahara: pejabat.bendahara,
     ppk: pejabat.ppk,

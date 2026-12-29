@@ -1,6 +1,6 @@
 // Fitur Uang Muka: pengajuan uang muka ke PPK (cek sisa pagu) & tautan SPJ.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { CheckCircle2, Link2, Loader2, Lock, Plus, RotateCcw, Send, Trash2, Unlink, Wallet, XCircle } from "lucide-react";
 import { apiKwitansi } from "../../../services/sesiKwitansi";
@@ -9,6 +9,8 @@ import { angka, hariIni, kelasInput, kelasSaring, rupiah, tgl } from "../../bers
 import { Halaman, InputRupiah, KartuRingkas, Medan, PesanGalat, Toast } from "../../bersama/Komponen";
 import { konfirmasi, mintaIsian } from "../../bersama/Dialog";
 import InputTanggal from "../../bersama/InputTanggal";
+import { SelectPagu } from "../../bersama/PilihAkun";
+import { labelAkun, usePagu } from "../../bersama/pagu";
 
 const ALAMAT = "api/kwitansi/uang-muka";
 const STATUS_PPK = {
@@ -170,7 +172,7 @@ function Daftar({ operator }) {
                         <td className="py-3 px-4 whitespace-nowrap">{tgl(d.tanggal)}</td>
                         <td className="py-3 px-4 font-bold">{d.bidang}</td>
                         <td className="py-3 px-4 min-w-48 col-nama font-semibold">{d.keperluan}</td>
-                        <td className="py-3 px-4 font-mono text-xs">{d.kode_akun}</td>
+                        <td className="py-3 px-4 font-mono text-xs">{labelAkun(d)}</td>
                         <td className="py-3 px-4 whitespace-nowrap text-right font-bold tabular-nums">{rupiah(d.nominal)}</td>
                         <td className="py-3 px-4 whitespace-nowrap text-right tabular-nums">
                           {siapDipakai ? (
@@ -229,12 +231,12 @@ function FormDetail({ operator }) {
   const navigate = useNavigate();
   const [form, setForm] = useState({
     tanggal: hariIni(),
+    subkomponen: "",
     kode_akun: "521119",
     keperluan: "",
     nominal: "",
   });
   const [detail, setDetail] = useState(null);
-  const [akunList, setAkunList] = useState([]);
   const [spjTersedia, setSpjTersedia] = useState([]);
   const [pilihanSpj, setPilihanSpj] = useState("");
   const [galat, setGalat] = useState("");
@@ -258,7 +260,7 @@ function FormDetail({ operator }) {
       .then(([d, sedia]) => {
         if (usang) return;
         setDetail(d);
-        setForm({ tanggal: d.tanggal, kode_akun: d.kode_akun, keperluan: d.keperluan, nominal: String(d.nominal) });
+        setForm({ tanggal: d.tanggal, subkomponen: d.subkomponen, kode_akun: d.kode_akun, keperluan: d.keperluan, nominal: String(d.nominal) });
         setSpjTersedia(sedia);
       })
       .catch((e) => !usang && setGalat(e.message || "Gagal memuat data"));
@@ -269,20 +271,13 @@ function FormDetail({ operator }) {
 
   // Sisa pagu mengikuti tahun dan bidang uang muka ini. Dipisah dari data
   // di atas supaya mengganti tanggal tidak menghapus isian form.
-  const tahunPagu = form.tanggal.slice(0, 4);
-  const bidangPagu = baru ? operator.bidang : detail?.bidang;
-  useEffect(() => {
-    if (!tahunPagu || !bidangPagu) return;
-    let usang = false;
-    apiKwitansi({ url: `${ALAMAT}/referensi?${new URLSearchParams({ tahun: tahunPagu, bidang: bidangPagu })}` })
-      .then((r) => !usang && setAkunList(r.akun))
-      .catch((e) => !usang && setGalat(e.message || "Gagal memuat sisa pagu"));
-    return () => {
-      usang = true;
-    };
-  }, [tahunPagu, bidangPagu, putaran]);
-
-  const infoAkun = useMemo(() => akunList.find((a) => a.kode === form.kode_akun), [akunList, form.kode_akun]);
+  const { akun: akunList, pagu, gagal: paguGagal } = usePagu({
+    tanggal: form.tanggal,
+    bidang: (baru ? operator.bidang : detail?.bidang) || "",
+    putaran,
+  });
+  const pakaiPagu = pagu.length > 0;
+  const infoAkun = pagu.find((p) => p.subkomponen === form.subkomponen && p.kode_akun === form.kode_akun);
   const bisaEdit = operator.peran === "operator" && (baru || ["draft", "dikembalikan"].includes(detail?.status));
 
   const jalankan = async (nama, fn) => {
@@ -370,22 +365,30 @@ function FormDetail({ operator }) {
           <section className="bg-white rounded-3xl border border-mist shadow-2xs p-5 sm:p-6 space-y-4">
             <div className="grid sm:grid-cols-2 gap-4">
               <Medan wajib label="Kode akun" className="sm:col-span-2">
-                <select
-                  disabled={!bisaEdit}
-                  className={kelasInput}
-                  value={form.kode_akun}
-                  onChange={(e) => setForm((f) => ({ ...f, kode_akun: e.target.value }))}
-                >
-                  {akunList.length ? (
-                    akunList.map((a) => (
+                {pakaiPagu ? (
+                  <SelectPagu
+                    pagu={pagu}
+                    subkomponen={form.subkomponen}
+                    kode={form.kode_akun}
+                    pilih={(subkomponen, kode_akun) => setForm((f) => ({ ...f, subkomponen, kode_akun }))}
+                    tampilkanLama={!baru}
+                    disabled={!bisaEdit}
+                  />
+                ) : (
+                  <select
+                    disabled={!bisaEdit}
+                    className={kelasInput}
+                    value={form.kode_akun}
+                    onChange={(e) => setForm((f) => ({ ...f, subkomponen: "", kode_akun: e.target.value }))}
+                  >
+                    {!akunList.some((a) => a.kode === form.kode_akun) && <option value={form.kode_akun}>{form.kode_akun}</option>}
+                    {akunList.map((a) => (
                       <option key={a.kode} value={a.kode}>
                         {a.kode} — {a.uraian}
                       </option>
-                    ))
-                  ) : (
-                    <option value={form.kode_akun}>{form.kode_akun}</option>
-                  )}
-                </select>
+                    ))}
+                  </select>
+                )}
               </Medan>
               <Medan wajib label="Keperluan" className="sm:col-span-2">
                 <textarea
@@ -520,11 +523,13 @@ function FormDetail({ operator }) {
           <h3 className="text-sm font-extrabold flex items-center gap-2">
             <Wallet className="w-4 h-4 text-brand" /> Cek Sisa Pagu & Aksi
           </h3>
-          {infoAkun && (
+          {paguGagal && <p className="text-xs font-semibold text-rose-600">Sisa pagu gagal dimuat. Muat ulang halaman.</p>}
+          {!paguGagal && (!pakaiPagu || infoAkun || !baru) && (
             <div className="p-3 rounded-2xl bg-paper/60 border border-mist text-xs space-y-1">
-              <p className="font-bold text-navy">Akun {infoAkun.kode}</p>
-              {infoAkun.pagu > 0 ? (
+              <p className="font-bold text-navy break-words">Akun {labelAkun(form)}</p>
+              {infoAkun ? (
                 <>
+                  {infoAkun.nama && <p className="text-slate-500">{infoAkun.nama}</p>}
                   <p className="text-slate-500">Pagu: {rupiah(infoAkun.pagu)}</p>
                   <p className="text-slate-500">Realisasi + uang muka: {rupiah(infoAkun.realisasi + infoAkun.uangMuka)}</p>
                   <p className={`font-black ${bisaEdit && infoAkun.sisa < Number(form.nominal || 0) ? "text-rose-600" : "text-emerald-700"}`}>

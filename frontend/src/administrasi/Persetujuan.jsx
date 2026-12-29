@@ -5,6 +5,7 @@ import { apiKwitansi } from "../services/sesiKwitansi";
 import { Halaman, KartuRingkas, PesanGalat, Toast } from "./bersama/Komponen";
 import { konfirmasi, mintaIsian } from "./bersama/Dialog";
 import { hariIni, kelasSaring, rupiah, tgl, tglWaktu } from "./bersama/alat";
+import { labelAkun } from "./bersama/pagu";
 import { jalur } from "./jalur";
 import { namaPersetujuan } from "./menu";
 
@@ -72,11 +73,11 @@ function BahanPeriksa({ d }) {
           <p>Tidak dihubungkan ke uang muka.</p>
         ))}
       {!a.pagu ? (
-        <p>Pagu akun {a.kode_akun} belum diisi.</p>
+        <p>Pagu akun {labelAkun(a)} belum diisi.</p>
       ) : a.sisa < 0 ? (
-        <p className="font-bold text-rose-700">Melebihi pagu akun {a.kode_akun} sebesar {rupiah(-a.sisa)}.</p>
+        <p className="font-bold text-rose-700">Melebihi pagu akun {labelAkun(a)} sebesar {rupiah(-a.sisa)}.</p>
       ) : (
-        <p>Sisa pagu akun {a.kode_akun} setelah ini: <span className="font-bold text-emerald-700">{rupiah(a.sisa)}</span></p>
+        <p>Sisa pagu akun {labelAkun(a)} setelah ini: <span className="font-bold text-emerald-700">{rupiah(a.sisa)}</span></p>
       )}
     </div>
   );
@@ -212,7 +213,7 @@ export default function Persetujuan({ operator }) {
   const setujui = async (d) => {
     const peringatan =
       d.anggaran?.pagu > 0 && d.anggaran.sisa < 0
-        ? `Perhatian: melebihi pagu akun ${d.anggaran.kode_akun} sebesar ${rupiah(-d.anggaran.sisa)}.`
+        ? `Perhatian: melebihi pagu akun ${labelAkun(d.anggaran)} sebesar ${rupiah(-d.anggaran.sisa)}.`
         : "";
     if (d.isUangMuka) {
       const ok = await konfirmasi({

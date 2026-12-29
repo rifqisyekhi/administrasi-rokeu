@@ -16,6 +16,7 @@
 // admin/bendahara semua bidang, bendahara tidak bisa mengubah. Surat tugas
 // baru hanya dibuat operator; bidangnya otomatis bidang operator itu.
 
+const { bacaAkun, akunCocok, labelAkun } = require("./mak");
 const auth = require("./kwitansiAuth");
 const { hitungKegiatan, GalatKwitansi } = require("./kwitansiTarif");
 const { periksaSuratTugas, gabungKePerjalanan, referensiSuratTugas, polaNomor, dipaBawaan } = require("./suratTugas");
@@ -59,9 +60,10 @@ async function alasanTerkunci(perjalananId, akunBaru) {
     return "Perjalanan dinas dari surat tugas ini sudah disetujui PPK dan punya Nomor BKU. Minta PPK membatalkan persetujuannya dulu.";
   }
   const tautan = await dbUm.tautanSpj("perjalanan-dinas", perjalananId);
-  const kode = /\b5\d{5}\b/.exec(String(akunBaru || ""))?.[0];
-  if (tautan && kode && kode !== tautan.kode_akun) {
-    return `Kode akun tidak bisa diganti ke ${kode} karena perjalanan dinasnya terhubung ke Uang Muka #${tautan.uang_muka_id} (${tautan.kode_akun}).`;
+  const baru = bacaAkun({ akun: akunBaru });
+  if (tautan && baru.kode_akun && !akunCocok(tautan, baru)) {
+    const label = tautan.subkomponen ? labelAkun(baru) : baru.kode_akun;
+    return `Kode akun tidak bisa diganti ke ${label} karena perjalanan dinasnya terhubung ke Uang Muka #${tautan.uang_muka_id} (${labelAkun(tautan)}).`;
   }
   return "";
 }

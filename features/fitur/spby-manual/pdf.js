@@ -7,6 +7,7 @@ const path = require("path");
 const PDFDocument = require("pdfkit");
 const { pasangFont, halamanSpby, halamanLampiran, terbilangRupiah, tanggalPanjang } = require("../../spbyServisPdf");
 const { tanpaGelar } = require("../../tanpaGelar");
+const { akunLengkap: akunLengkapDari, kegiatanSpby } = require("../../mak");
 
 const FONT_DIR = path.join(__dirname, "..", "..", "..", "assets", "fonts");
 const ISI = "Tahoma";
@@ -36,13 +37,6 @@ function namaSebaris(doc, teks, x, y, w, ukuran = 9.5) {
   doc.fontSize(ukuran);
 }
 
-function susunAkunLengkap(kegiatan, kodeAkun) {
-  const k = String(kegiatan || "2158.EBA.994").trim();
-  const a = String(kodeAkun || "").trim();
-  if (/^\d{3}\./.test(k)) return a ? `${k}.${a}` : k;
-  return a ? `026.01.WA.${k}.002.A.${a}` : `026.01.WA.${k}.002.A`;
-}
-
 function halamanKwitansi(doc, { isian, uraian, pejabat }) {
   doc.addPage({ size: "A4", layout: "portrait", margins: { top: 40, bottom: 40, left: 45, right: 45 } });
   doc.lineWidth(0.8).rect(24, 24, doc.page.width - 48, doc.page.height - 48).stroke();
@@ -52,7 +46,7 @@ function halamanKwitansi(doc, { isian, uraian, pejabat }) {
   const tgl = isian.tanggal || new Date().toISOString().slice(0, 10);
   const thn = tgl.slice(0, 4) || "2026";
   const totalBiaya = Number(isian.nominal) || 0;
-  const akunLengkap = susunAkunLengkap(isian.kegiatan, isian.kode_akun);
+  const akunLengkap = akunLengkapDari(isian.kegiatan, isian.kode_akun);
 
   doc.font(JUDUL_KWITANSI).fontSize(20).text("KWITANSI", x, 32, { width: w, align: "center", underline: true });
   let y = doc.y + 2;
@@ -175,7 +169,7 @@ function tulisPdf({ isian, uraian, fotos, pejabat, streamRes }) {
     biaya: isian.nominal,
     bengkel: isian.kepada,
     uraianPembayaran: uraian,
-    kegiatan: isian.kegiatan,
+    kegiatan: kegiatanSpby(isian.kegiatan),
     akun: isian.kode_akun,
     bendahara: pejabat.bendahara,
     ppk: pejabat.ppk,

@@ -128,10 +128,10 @@ export const MENU_ADMINISTRASI = [
   },
   {
     slug: "unggah-pok",
-    label: "Unggah POK",
+    label: "Pagu Anggaran",
     Ikon: FileUp,
     pisah: true,
-    keterangan: "Unggah POK dan FA Detail sebagai sumber pagu. Masih data contoh.",
+    keterangan: "Pagu per bidang, subkomponen, dan akun.",
     peran: ["admin"],
     Halaman: UnggahPok,
   },

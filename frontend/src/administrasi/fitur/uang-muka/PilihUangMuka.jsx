@@ -1,19 +1,21 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { apiKwitansi } from "../../../services/sesiKwitansi";
 import { kelasInput, rupiah } from "../../bersama/alat";
+import { labelAkun } from "../../bersama/pagu";
 
 // =========================================================
 // PILIH UANG MUKA CAIR (DIPASANG DI FORM SPJ BARU)
 // =========================================================
 //
 // Menampilkan daftar uang muka berstatus "cair" milik bidang yang login,
-// ditambah pilihan "Tanpa uang muka". Opsional `kodeAkun` menyaring hanya
-// uang muka dengan kode akun tertentu (mis. 523129 untuk Servis Kendaraan).
+// ditambah pilihan "Tanpa uang muka". Opsional `kodeAkun` dan `subkomponen`
+// menyaring hanya uang muka dengan akun itu (dipakai Perjalanan Dinas).
 
 export default function PilihUangMuka({
   value = "",
   onChange,
   kodeAkun = "",
+  subkomponen = "",
   disabled = false,
   className = "",
 }) {
@@ -37,18 +39,19 @@ export default function PilihUangMuka({
     };
   }, []);
 
-  const pilihan = useMemo(
+  const cocok = useMemo(
     () =>
       daftar.filter(
-        (u) => u.status === "cair" && (!kodeAkun || String(u.kode_akun || "") === String(kodeAkun)),
+        (u) =>
+          (!kodeAkun || String(u.kode_akun || "") === String(kodeAkun)) &&
+          (!subkomponen || !u.subkomponen || u.subkomponen === subkomponen),
       ),
-    [daftar, kodeAkun],
+    [daftar, kodeAkun, subkomponen],
   );
+  const pilihan = useMemo(() => cocok.filter((u) => u.status === "cair"), [cocok]);
 
   // Belum cair: tetap terlihat, tetapi belum bisa dipilih.
-  const menunggu = daftar.filter(
-    (u) => ["diajukan", "disetujui"].includes(u.status) && (!kodeAkun || String(u.kode_akun || "") === String(kodeAkun)),
-  );
+  const menunggu = cocok.filter((u) => ["diajukan", "disetujui"].includes(u.status));
 
   const terpilih = useMemo(
     () => pilihan.find((u) => String(u.id) === String(value)) || null,
@@ -75,12 +78,12 @@ export default function PilihUangMuka({
         <option value="">Tanpa uang muka</option>
         {pilihan.map((u) => (
           <option key={u.id} value={String(u.id)}>
-            {u.kode_akun} — {u.keperluan} ({rupiah(u.nominal)})
+            {labelAkun(u)} — {u.keperluan} ({rupiah(u.nominal)})
           </option>
         ))}
         {menunggu.map((u) => (
           <option key={u.id} value={String(u.id)} disabled>
-            {u.status === "diajukan" ? "Menunggu PPK" : "Belum dicairkan"}: {u.kode_akun} — {u.keperluan} ({rupiah(u.nominal)})
+            {u.status === "diajukan" ? "Menunggu PPK" : "Belum dicairkan"}: {labelAkun(u)} — {u.keperluan} ({rupiah(u.nominal)})
           </option>
         ))}
       </select>
@@ -94,7 +97,7 @@ export default function PilihUangMuka({
       )}
       {terpilih && !kodeAkun && (
         <p className="text-xs text-emerald-700 font-semibold mt-1">
-          Kode akun mengikuti uang muka ({terpilih.kode_akun}) dan terkunci.
+          Kode akun mengikuti uang muka ({labelAkun(terpilih)}) dan terkunci.
         </p>
       )}
     </div>

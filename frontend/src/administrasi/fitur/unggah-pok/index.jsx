@@ -3,23 +3,20 @@ import { useLocation } from "react-router-dom";
 import {
   AlertCircle,
   CheckCircle2,
-  FileSpreadsheet,
   Info,
+  Landmark,
   SlidersHorizontal,
-  Split,
   Store,
   X,
 } from "lucide-react";
 import {
   BATAS_GUP_AWAL,
-  DATA_AKUN_AWAL,
   DATA_REKANAN_AWAL,
   RIWAYAT_GUP_AWAL,
-  RIWAYAT_POK_AWAL,
   TAHUN_PILIHAN,
 } from "./dataContoh";
-import TabPokFa from "./TabPokFa";
-import TabBagiAkun from "./TabBagiAkun";
+import TabPagu from "./TabPagu";
+import { hariIni } from "../../bersama/alat";
 import TabRekanan from "./TabRekanan";
 import TabBatasGup from "./TabBatasGup";
 
@@ -27,24 +24,16 @@ import TabBatasGup from "./TabBatasGup";
 // PENGATURAN ANGGARAN & MASTER ADMIN (KHUSUS ADMIN)
 // =========================================================
 //
-// Navigasi 4 sub-menu ada di sidebar utama di bawah grup "Unggah POK":
-//   1. /administrasi/unggah-pok            → Unggah POK (POK & FA Detail)
-//   2. /administrasi/unggah-pok/batas-rm   → Batas RM (alokasi akun per bagian)
-//   3. /administrasi/unggah-pok/batas-gup  → Atur Batas GUP (RM dan PNBP)
-//   4. /administrasi/unggah-pok/rekanan    → Data Rekanan (vendor, NPWP & rekening)
-//
-// Seluruh data masih berupa data contoh untuk purwarupa tampilan.
+// Navigasi sub-menu ada di sidebar utama di bawah grup "Anggaran":
+//   1. /administrasi/unggah-pok            → Pagu Anggaran (tersimpan di server)
+//   2. /administrasi/unggah-pok/batas-gup  → Atur Batas GUP (masih data contoh)
+//   3. /administrasi/unggah-pok/rekanan    → Data Rekanan (masih data contoh)
 
 const INFO_HALAMAN = {
   pok: {
-    judul: "Unggah POK",
-    ket: "Unggah POK & FA Detail dari SAKTI sebagai sumber pagu dan realisasi",
-    Ikon: FileSpreadsheet,
-  },
-  "batas-rm": {
-    judul: "Batas RM",
-    ket: "Pembagian akun anggaran dan alokasi pagu per bagian (PA, AKLAP, BMN, TU, PTUK)",
-    Ikon: Split,
+    judul: "Pagu Anggaran",
+    ket: "Pagu per bidang, subkomponen, dan akun",
+    Ikon: Landmark,
   },
   "batas-gup": {
     judul: "Atur Batas GUP",
@@ -65,9 +54,7 @@ export default function UnggahPok({ operator }) {
   const halaman = INFO_HALAMAN[tabAktif];
   const IkonHalaman = halaman.Ikon;
 
-  const [tahun, setTahun] = useState("2026");
-  const [daftarAkun, setDaftarAkun] = useState(DATA_AKUN_AWAL);
-  const [riwayatPok, setRiwayatPok] = useState(RIWAYAT_POK_AWAL);
+  const [tahun, setTahun] = useState(() => hariIni().slice(0, 4));
   const [rekanan, setRekanan] = useState(DATA_REKANAN_AWAL);
   const [batasGup, setBatasGup] = useState(BATAS_GUP_AWAL);
   const [riwayatGup, setRiwayatGup] = useState(RIWAYAT_GUP_AWAL);
@@ -116,13 +103,15 @@ export default function UnggahPok({ operator }) {
       </header>
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 space-y-6">
-        <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800">
-          <Info className="w-4 h-4 shrink-0 mt-0.5" />
-          <span>
-            Semua isi halaman ini masih data contoh. Berkas dan perubahan yang Anda masukkan belum disimpan, dan hilang
-            saat halaman dimuat ulang.
-          </span>
-        </div>
+        {tabAktif !== "pok" && (
+          <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800">
+            <Info className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>
+              Semua isi halaman ini masih data contoh. Perubahan yang Anda masukkan belum disimpan, dan hilang saat
+              halaman dimuat ulang.
+            </span>
+          </div>
+        )}
 
         {/* Notifikasi aksi */}
         {kabarAktif && (
@@ -154,22 +143,7 @@ export default function UnggahPok({ operator }) {
 
         {/* Isi halaman sesuai sub-menu sidebar */}
         {tabAktif === "pok" && (
-          <TabPokFa
-            tahun={tahun}
-            operator={operator}
-            daftarAkun={daftarAkun}
-            riwayat={riwayatPok}
-            setRiwayat={setRiwayatPok}
-            tampilKabar={tampilKabar}
-          />
-        )}
-
-        {tabAktif === "batas-rm" && (
-          <TabBagiAkun
-            daftarAkun={daftarAkun}
-            setDaftarAkun={setDaftarAkun}
-            tampilKabar={tampilKabar}
-          />
+          <TabPagu key={tahun} tahun={tahun} tampilKabar={tampilKabar} />
         )}
 
         {tabAktif === "batas-gup" && (

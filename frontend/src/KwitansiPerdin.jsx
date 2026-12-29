@@ -20,6 +20,7 @@ import {
   ScrollText,
 } from "lucide-react";
 import InputTanggal from "./administrasi/bersama/InputTanggal";
+import { AkunPerdin } from "./administrasi/bersama/PilihAkun";
 import PilihUangMuka from "./administrasi/fitur/uang-muka/PilihUangMuka";
 import { usePakaiUangMuka } from "./administrasi/fitur/uang-muka/pakaiUangMuka";
 import { konfirmasi } from "./administrasi/bersama/Dialog";
@@ -266,7 +267,7 @@ export default function KwitansiPerdin({ operator }) {
     const jenis = pilihan === "luar" ? "luar" : "dalam";
     if (jenis !== form.jenis) um.pilih("");
     setForm((f) => {
-      const akunCocok = ref?.akun.find((a) => a.kode === f.akun)?.jenis === jenis;
+      const akunCocok = ref?.akun.find((a) => a.kode.slice(-6) === f.akun.slice(-6))?.jenis === jenis;
       return {
         ...f,
         jenis,
@@ -524,21 +525,21 @@ export default function KwitansiPerdin({ operator }) {
               </p>
 
               <div className="grid sm:grid-cols-2 gap-4">
-                <Medan wajib={!kunciST} label="Kode akun" petunjuk={form.akun && `Kode lengkap: ${form.akun}`} className="sm:col-span-2">
-                  <select className={kelasInput} value={form.akun} disabled={kunciST || !!um.id} onChange={(e) => ubah("akun", e.target.value)}>
-                    <option value="">— Pilih akun —</option>
-                    {akunTersedia.map((a) => (
-                      <option key={a.kode} value={a.kode}>
-                        {a.kode.split(".").pop()} — {a.uraian}
-                      </option>
-                    ))}
-                  </select>
-                </Medan>
+                <AkunPerdin
+                  className="sm:col-span-2"
+                  value={form.akun}
+                  daftar={akunTersedia}
+                  tanggal={form.tanggal_kembali}
+                  um={um.item}
+                  disabled={kunciST}
+                  onChange={(akun) => ubah("akun", akun)}
+                />
 
                 {bisaPilihUm && (
                   <PilihUangMuka
                     className="sm:col-span-2"
                     kodeAkun={form.akun.split(".").pop()}
+                    subkomponen={form.akun.split(".").slice(3, 8).join(".")}
                     value={um.id}
                     onChange={um.pilih}
                   />

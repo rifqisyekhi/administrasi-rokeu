@@ -4,7 +4,7 @@
 //
 // Melengkapi antrean persetujuan dengan yang perlu dilihat PPK sebelum
 // menyetujui:
-//   anggaran    { kode_akun, pagu, sisa } — sisa pagu akun itu. Pengajuan
+//   anggaran    { subkomponen, kode_akun, pagu, sisa } — sisa pagu akun itu. Pengajuan
 //               yang menunggu sudah ikut dihitung (lihat db/paguAnggaran.js),
 //               jadi ini sisa SETELAH disetujui.
 //   uang_muka   { id, nominal, total_spj, jumlah_spj } — hanya SPJ yang
@@ -14,13 +14,14 @@
 const { semuaBaris } = require("./kolam");
 const { SQL_SPJ } = require("./spj");
 const dbPagu = require("./paguAnggaran");
+const { BAWAAN } = require("../features/mak");
 
 async function spjMenunggu(bidang) {
   return semuaBaris(
     `WITH s AS (${SQL_SPJ}),
           t AS (SELECT l.uang_muka_id, sum(s.bruto)::bigint AS total_spj, count(*)::int AS jumlah_spj
                   FROM uang_muka_spj l JOIN s ON s.jenis = l.jenis AND s.id = l.ref_id GROUP BY 1)
-     SELECT s.jenis, s.id, s.bidang, left(s.tanggal, 4)::int AS tahun, s.kode_akun,
+     SELECT s.jenis, s.id, s.bidang, left(s.tanggal, 4)::int AS tahun, s.subkomponen, s.kode_akun,
             u.id AS um_id, u.nominal, t.total_spj, t.jumlah_spj
        FROM s
        JOIN pengajuan_spj p ON p.jenis = s.jenis AND p.ref_id = s.id AND p.status = 'diajukan'
@@ -39,11 +40,12 @@ async function lengkapi({ dokumen, uangMuka, bidang = null }) {
 
   // Pagu dibaca sekali untuk tiap pasangan tahun dan bidang.
   const pagu = new Map();
-  const anggaran = async ({ tahun, bidang: b, kode_akun }) => {
+  const anggaran = async ({ tahun, bidang: b, subkomponen: sub, kode_akun }) => {
+    const subkomponen = sub || BAWAAN; // uang muka lama
     const kunci = `${tahun}-${b}`;
-    if (!pagu.has(kunci)) pagu.set(kunci, (await dbPagu.ringkasAnggaran({ tahun, bidang: b })).akun);
-    const a = pagu.get(kunci).find((x) => x.kode === kode_akun);
-    return { kode_akun, pagu: a?.pagu || 0, sisa: a?.sisa || 0 };
+    if (!pagu.has(kunci)) pagu.set(kunci, (await dbPagu.ringkasAnggaran({ tahun, bidang: b })).rincian);
+    const a = pagu.get(kunci).find((x) => x.subkomponen === subkomponen && x.kode_akun === kode_akun);
+    return { subkomponen, kode_akun, pagu: a?.pagu || 0, sisa: a?.sisa || 0 };
   };
 
   const hasilDokumen = [];
