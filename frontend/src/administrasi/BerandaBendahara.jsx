@@ -486,13 +486,12 @@ function rekapBidang(perBidang, baris) {
     const selisih = berjalan.filter((u) => u.jumlah_spj > 0).map((u) => Number(u.total_spj) - Number(u.nominal));
     const belumDibayar = jumlahkan(selisih.filter((s) => s > 0), (s) => s);
     const belumDikembalikan = -jumlahkan(selisih.filter((s) => s < 0), (s) => s);
-    const status = !dicairkan.length
-      ? null
-      : berjalan.some((u) => !u.jumlah_spj)
-        ? "Belum SPJ"
-        : belumDibayar || belumDikembalikan
-          ? "Belum lunas"
-          : "Lunas";
+    // Tanpa uang muka yang dicairkan berarti tidak ada tunggakan: Lunas.
+    const status = berjalan.some((u) => !u.jumlah_spj)
+      ? "Belum SPJ"
+      : belumDibayar || belumDikembalikan
+        ? "Belum lunas"
+        : "Lunas";
     return { bidang, p, dicairkan: jumlahkan(dicairkan, (u) => u.nominal), belumDibayar, belumDikembalikan, status };
   });
 }
@@ -515,12 +514,13 @@ function RekapBidang({ perBidang, uangMuka, tahun, contoh }) {
       <h3 className="text-[15px] font-extrabold mb-2.5">Rekap per bidang {tahun}{contoh && <TandaContoh />}</h3>
       <div className={`${kelasKartu} overflow-x-auto`}>
         {baris.length ? (
-          <table className="w-full text-sm min-w-[920px]">
+          <table className="w-full text-sm min-w-[1040px]">
             <thead>
               <tr className="text-slate-500 border-b border-mist bg-paper/40">
                 <th className={`${kepala} w-12`}>No</th>
                 <th className={kepala}>Bidang</th>
                 <th className={`${kepala} text-right`}>Total pagu</th>
+                <th className={`${kepala} text-right`}>Realisasi SPJ</th>
                 <th className={`${kepala} text-right`}>Sisa pagu</th>
                 <th className={`${kepala} text-right`}>Uang muka dicairkan</th>
                 <th className={`${kepala} text-right`}>Sisa uang muka belum dibayar{sub("kurang bayar")}</th>
@@ -534,16 +534,13 @@ function RekapBidang({ perBidang, uangMuka, tahun, contoh }) {
                   <td className="py-3 px-4 text-slate-500 tabular-nums">{i + 1}</td>
                   <td className="py-3 px-4 font-bold">{b.bidang}</td>
                   <td className={angka}>{b.p ? rupiah(b.p.pagu) : "—"}</td>
+                  <td className={angka}>{b.p ? rupiah(b.p.realisasi) : "—"}</td>
                   <td className={`${angka} font-bold`}>{b.p ? rupiah(b.p.sisa) : "—"}</td>
                   <td className={angka}>{uang(b.dicairkan)}</td>
                   <td className={`${angka} ${b.belumDibayar ? "font-bold text-rose-700" : ""}`}>{uang(b.belumDibayar)}</td>
                   <td className={`${angka} ${b.belumDikembalikan ? "font-bold text-rose-700" : ""}`}>{uang(b.belumDikembalikan)}</td>
                   <td className="py-3 px-4 whitespace-nowrap">
-                    {b.status ? (
-                      <span className={`inline-flex text-[11px] font-bold px-2 py-0.5 rounded-lg border ${WARNA_STATUS[b.status]}`}>{b.status}</span>
-                    ) : (
-                      <span className="text-slate-400">—</span>
-                    )}
+                    <span className={`inline-flex text-[11px] font-bold px-2 py-0.5 rounded-lg border ${WARNA_STATUS[b.status]}`}>{b.status}</span>
                   </td>
                 </tr>
               ))}
