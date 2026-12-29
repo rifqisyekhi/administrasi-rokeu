@@ -16,6 +16,12 @@
 //     500.000, 42 nihil. 43 sudah cair tapi belum ada SPJ, jadi tidak ikut.
 //   Posisi uang muka: 10 uang muka, Rp 45.060.000. 39 (dikembalikan) dan
 //     49 (draft) tidak dihitung.
+//   Rekap per bidang (dicairkan · belum dibayar · belum dikembalikan · status):
+//     TU 2.500.000 · — · — · Belum SPJ (43)
+//     AKLAP 3.000.000 · — · — · Lunas (38 selesai)
+//     PTUK 6.000.000 · — · 500.000 · Belum lunas (41)
+//     PA 8.000.000 · 1.250.000 · — · Belum lunas (40)
+//     BMN 4.200.000 · — · — · Lunas (42 nihil)
 
 const TAHUN = 2026;
 
