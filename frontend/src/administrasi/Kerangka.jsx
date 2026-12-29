@@ -13,10 +13,10 @@ const MENU_DASBOR = { path: DASAR, label: "Dashboard", Ikon: LayoutDashboard, ak
 const MENU_PERSETUJUAN = { path: jalur("persetujuan"), Ikon: ClipboardCheck, pisah: true };
 // Khusus admin, di bawah daftar fitur.
 const MENU_AKSES = { path: jalur("kelola-akses"), label: "Kelola Akses", Ikon: ShieldCheck, pisah: true };
-// Sub-menu lipat di bawah Unggah POK (khusus admin).
+// Sub-menu lipat di bawah POK & FA (khusus admin, sesuai Fase A & data referensi).
 const SUB_MENU_POK = [
-  { path: jalur("unggah-pok"), label: "Unggah POK", Ikon: FileSpreadsheet, akhir: true },
-  { path: jalur("unggah-pok", "batas-rm"), label: "Batas RM", Ikon: Split },
+  { path: jalur("unggah-pok"), label: "Unggah POK & FA", Ikon: FileSpreadsheet, akhir: true },
+  { path: jalur("unggah-pok", "petakan-akun"), label: "Petakan Akun", Ikon: Split },
   { path: jalur("unggah-pok", "batas-gup"), label: "Atur Batas GUP", Ikon: SlidersHorizontal },
   { path: jalur("unggah-pok", "rekanan"), label: "Data Rekanan", Ikon: Store },
 ];

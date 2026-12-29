@@ -27,33 +27,33 @@ import TabBatasGup from "./TabBatasGup";
 // PENGATURAN ANGGARAN & MASTER ADMIN (KHUSUS ADMIN)
 // =========================================================
 //
-// Navigasi 4 sub-menu ada di sidebar utama di bawah grup "Unggah POK":
-//   1. /administrasi/unggah-pok            → Unggah POK (POK & FA Detail)
-//   2. /administrasi/unggah-pok/batas-rm   → Batas RM (alokasi akun per bagian)
-//   3. /administrasi/unggah-pok/batas-gup  → Atur Batas GUP (RM dan PNBP)
-//   4. /administrasi/unggah-pok/rekanan    → Data Rekanan (vendor, NPWP & rekening)
+// Navigasi 4 sub-menu ada di sidebar utama di bawah grup "POK & FA":
+//   1. /administrasi/unggah-pok              → Unggah POK & FA Detail
+//   2. /administrasi/unggah-pok/petakan-akun → Petakan Akun ke Bagian (PA, AKLAP, BMN, TU, PTUK)
+//   3. /administrasi/unggah-pok/batas-gup    → Atur Batas GUP (RM dan PNBP)
+//   4. /administrasi/unggah-pok/rekanan      → Data Rekanan (referensi vendor, NPWP & rekening)
 //
 // Seluruh data masih berupa data contoh untuk purwarupa tampilan.
 
 const INFO_HALAMAN = {
   pok: {
-    judul: "Unggah POK",
-    ket: "Unggah POK & FA Detail dari SAKTI sebagai sumber pagu dan realisasi",
+    judul: "Unggah POK & FA Detail",
+    ket: "Data anggaran setahun dari SAKTI (program, kegiatan, KRO, RO, komponen, akun, rincian, dan saldo awal realisasi)",
     Ikon: FileSpreadsheet,
   },
-  "batas-rm": {
-    judul: "Batas RM",
-    ket: "Pembagian akun anggaran dan alokasi pagu per bagian (PA, AKLAP, BMN, TU, PTUK)",
+  "petakan-akun": {
+    judul: "Petakan Akun ke Bagian",
+    ket: "Menentukan bagian (PA, AKLAP, BMN, TU, PTUK) yang boleh memakai tiap akun beserta alokasi pagunya",
     Ikon: Split,
   },
   "batas-gup": {
     judul: "Atur Batas GUP",
-    ket: "Pengaturan batas Uang Persediaan (UP) dan revolving GUP RM & PNBP",
+    ket: "Batas nilai per pengajuan batch GUP ke SAKTI untuk sumber dana RM dan PNBP",
     Ikon: SlidersHorizontal,
   },
   rekanan: {
     judul: "Data Rekanan",
-    ket: "Master penyedia / vendor, NPWP, dan rekening penerima SPBY",
+    ket: "Data referensi penyedia / vendor, NPWP, dan rekening penerima SPBY",
     Ikon: Store,
   },
 };
@@ -61,7 +61,7 @@ const INFO_HALAMAN = {
 export default function UnggahPok({ operator }) {
   const { pathname } = useLocation();
   const segmen = pathname.replace(/\/$/, "").split("/").pop();
-  const tabAktif = segmen in INFO_HALAMAN ? segmen : "pok";
+  const tabAktif = segmen === "batas-rm" ? "petakan-akun" : segmen in INFO_HALAMAN ? segmen : "pok";
   const halaman = INFO_HALAMAN[tabAktif];
   const IkonHalaman = halaman.Ikon;
 
@@ -164,7 +164,7 @@ export default function UnggahPok({ operator }) {
           />
         )}
 
-        {tabAktif === "batas-rm" && (
+        {tabAktif === "petakan-akun" && (
           <TabBagiAkun
             daftarAkun={daftarAkun}
             setDaftarAkun={setDaftarAkun}

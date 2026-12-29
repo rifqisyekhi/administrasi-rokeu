@@ -1,12 +1,17 @@
 // =========================================================
-// DATA CONTOH & UTILITAS — PENGATURAN ADMIN ANGGARAN
+// DATA CONTOH & UTILITAS — PERSIAPAN ANGGARAN ADMIN
 // =========================================================
 //
-// Semua data di sini hanyalah data contoh untuk purwarupa tampilan
+// Mengikuti Proses Bisnis Pengelolaan Keuangan (Fase A & Fase D):
+//   - Lima bagian: PA, AKLAP, BMN, TU, PTUK
+//   - Rumus sisa pagu: Pagu POK − (Dana terikat uang muka + Realisasi bersih SPTB)
+//   - Batas GUP per pengajuan batch (contoh spesifikasi: RM Rp 200 jt, PNBP Rp 100 jt)
+//
+// Semua angka di sini hanyalah data contoh untuk purwarupa tampilan
 // (bukan data DIPA/POK, rekanan, atau rekening asli).
 
 export const TAHUN_PILIHAN = ["2027", "2026", "2025"];
-export const DAFTAR_BAGIAN = ["TU", "AKLAP", "BMN", "PA", "PTUK"];
+export const DAFTAR_BAGIAN = ["PA", "AKLAP", "BMN", "TU", "PTUK"];
 
 export const KATEGORI_REKANAN = [
   "Restoran / Katering",
@@ -20,80 +25,129 @@ export const KATEGORI_REKANAN = [
 export const DATA_AKUN_AWAL = [
   {
     id: 1,
+    program: "WA",
+    kegiatan: "2158",
+    kro: "EBA",
+    ro: "994",
+    komponen: "002",
     mak: "2158.EBA.994.002.A.521119",
     kodeAkun: "521119",
     uraian: "Belanja Barang Operasional Lainnya",
+    rincian: "Konsumsi rapat, penggandaan, dan keperluan operasional biro",
     sumber: "RM",
     pagu: 180_000_000,
-    realisasi: 158_400_000,
-    blokir: 5_000_000,
-    alokasi: { TU: 60_000_000, AKLAP: 35_000_000, BMN: 35_000_000, PA: 25_000_000, PTUK: 25_000_000 },
+    saldoAwalRealisasi: 42_000_000,
+    danaTerikat: 12_500_000,
+    realisasi: 145_900_000,
+    alokasi: { PA: 25_000_000, AKLAP: 35_000_000, BMN: 35_000_000, TU: 60_000_000, PTUK: 25_000_000 },
   },
   {
     id: 2,
+    program: "WA",
+    kegiatan: "2158",
+    kro: "EBA",
+    ro: "994",
+    komponen: "002",
     mak: "2158.EBA.994.002.A.521811",
     kodeAkun: "521811",
     uraian: "Belanja Barang Persediaan Barang Konsumsi",
+    rincian: "ATK, komputer supplies, dan bahan persediaan kantor",
     sumber: "RM",
     pagu: 120_000_000,
+    saldoAwalRealisasi: 28_000_000,
+    danaTerikat: 8_000_000,
     realisasi: 74_200_000,
-    blokir: 0,
     alokasi: { TU: 120_000_000 },
   },
   {
     id: 3,
+    program: "WA",
+    kegiatan: "2158",
+    kro: "EBA",
+    ro: "994",
+    komponen: "002",
     mak: "2158.EBA.994.002.A.522119",
     kodeAkun: "522119",
     uraian: "Belanja Langganan Daya dan Jasa Lainnya",
+    rincian: "Langganan aplikasi daring dan layanan kerja digital",
     sumber: "RM",
     pagu: 60_000_000,
+    saldoAwalRealisasi: 12_000_000,
+    danaTerikat: 0,
     realisasi: 41_400_000,
-    blokir: 0,
     alokasi: { TU: 60_000_000 },
   },
   {
     id: 4,
+    program: "WA",
+    kegiatan: "2158",
+    kro: "EBA",
+    ro: "994",
+    komponen: "002",
     mak: "2158.EBA.994.002.A.522141",
     kodeAkun: "522141",
     uraian: "Belanja Sewa",
+    rincian: "Sewa mesin fotokopi dan perangkat pendukung rapat",
     sumber: "PNBP",
     pagu: 45_000_000,
-    realisasi: 39_600_000,
-    blokir: 0,
+    saldoAwalRealisasi: 15_000_000,
+    danaTerikat: 2_500_000,
+    realisasi: 37_100_000,
     alokasi: { TU: 45_000_000 },
   },
   {
     id: 5,
+    program: "WA",
+    kegiatan: "2158",
+    kro: "EBA",
+    ro: "994",
+    komponen: "002",
     mak: "2158.EBA.994.002.A.523121",
     kodeAkun: "523121",
     uraian: "Belanja Pemeliharaan Peralatan dan Mesin",
+    rincian: "Servis kendaraan dinas, BBM Kepala Biro, dan pemeliharaan komputer",
     sumber: "RM",
     pagu: 123_000_000,
+    saldoAwalRealisasi: 25_000_000,
+    danaTerikat: 10_000_000,
     realisasi: 82_460_000,
-    blokir: 10_000_000,
-    alokasi: { TU: 100_000_000, BMN: 23_000_000 },
+    alokasi: { BMN: 23_000_000, TU: 100_000_000 },
   },
   {
     id: 6,
+    program: "WA",
+    kegiatan: "2158",
+    kro: "EBA",
+    ro: "994",
+    komponen: "002",
     mak: "2158.EBA.994.002.A.524111",
     kodeAkun: "524111",
     uraian: "Belanja Perjalanan Dinas Biasa",
+    rincian: "Tiket, hotel, taksi, dan uang harian perjalanan dinas luar kota",
     sumber: "RM",
     pagu: 640_000_000,
+    saldoAwalRealisasi: 175_000_000,
+    danaTerikat: 35_000_000,
     realisasi: 412_500_000,
-    blokir: 30_000_000,
-    alokasi: { TU: 120_000_000, AKLAP: 160_000_000, BMN: 170_000_000, PA: 110_000_000, PTUK: 80_000_000 },
+    alokasi: { PA: 110_000_000, AKLAP: 160_000_000, BMN: 170_000_000, TU: 120_000_000, PTUK: 80_000_000 },
   },
   {
     id: 7,
+    program: "WA",
+    kegiatan: "2158",
+    kro: "EBA",
+    ro: "994",
+    komponen: "002",
     mak: "2158.EBA.994.002.A.524113",
     kodeAkun: "524113",
     uraian: "Belanja Perjalanan Dinas Dalam Kota",
+    rincian: "Transport dan uang harian rapat/koordinasi dalam kota",
     sumber: "PNBP",
     pagu: 182_000_000,
+    saldoAwalRealisasi: 40_000_000,
+    danaTerikat: 7_500_000,
     realisasi: 114_300_000,
-    blokir: 0,
-    alokasi: { TU: 50_000_000, AKLAP: 40_000_000, BMN: 42_000_000 },
+    alokasi: { AKLAP: 40_000_000, BMN: 42_000_000, TU: 50_000_000 },
   },
 ];
 
@@ -106,7 +160,7 @@ export const RIWAYAT_POK_AWAL = [
     waktuUnggah: "14 Des 2026, 09.15",
     oleh: "Admin Biro",
     baris: 7,
-    total: 922_860_000,
+    total: 907_860_000,
     status: "Aktif",
   },
   {
@@ -191,28 +245,27 @@ export const DATA_REKANAN_AWAL = [
   },
 ];
 
+// Contoh batas per pengajuan batch GUP sesuai dokumen Proses Bisnis (halaman 7):
+//   GUP RM   = Rp 200.000.000
+//   GUP PNBP = Rp 100.000.000
 export const BATAS_GUP_AWAL = {
   rm: {
     sumber: "RM",
-    judul: "Rupiah Murni (RM)",
-    totalUp: 150_000_000,
-    terpakaiContoh: 94_500_000,
-    minimalPersenGup: 50,
-    ambangPeringatan: 80,
-    maksPerSpby: 50_000_000,
-    hariPengingat: 25,
-    catatan: "Revolving GUP RM minimal 50% terpakai paling lambat 1 bulan sekali.",
+    judul: "GUP Rupiah Murni (RM)",
+    batasPengajuan: 200_000_000,
+    terpakaiBatchContoh: 124_500_000,
+    jumlahSptbContoh: 8,
+    dasarHitung: "bruto",
+    catatan: "Batas nilai per pengajuan batch GUP sumber dana RM ke SAKTI.",
   },
   pnbp: {
     sumber: "PNBP",
-    judul: "PNBP (Penerimaan Negara Bukan Pajak)",
-    totalUp: 60_000_000,
-    terpakaiContoh: 31_200_000,
-    minimalPersenGup: 50,
-    ambangPeringatan: 80,
-    maksPerSpby: 25_000_000,
-    hariPengingat: 25,
-    catatan: "Mengikuti batas pencairan maksimal MP PNBP yang tersedia di SAKTI.",
+    judul: "GUP PNBP",
+    batasPengajuan: 100_000_000,
+    terpakaiBatchContoh: 58_200_000,
+    jumlahSptbContoh: 4,
+    dasarHitung: "bruto",
+    catatan: "Batas nilai per pengajuan batch GUP sumber dana PNBP ke SAKTI.",
   },
 };
 
@@ -222,14 +275,14 @@ export const RIWAYAT_GUP_AWAL = [
     waktu: "10 Des 2026, 11.20",
     oleh: "Admin Biro",
     sumber: "RM",
-    ringkasan: "Total UP Rp 150 jt • Min. GUP 50% • Maks. SPBY Rp 50 jt",
+    ringkasan: "Batas per pengajuan batch GUP RM Rp 200 jt • Dasar nilai bruto",
   },
   {
     id: 200,
     waktu: "10 Des 2026, 11.22",
     oleh: "Admin Biro",
     sumber: "PNBP",
-    ringkasan: "Total UP Rp 60 jt • Min. GUP 50% • Maks. SPBY Rp 25 jt",
+    ringkasan: "Batas per pengajuan batch GUP PNBP Rp 100 jt • Dasar nilai bruto",
   },
 ];
 

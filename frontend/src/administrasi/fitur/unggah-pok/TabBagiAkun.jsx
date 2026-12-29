@@ -94,7 +94,12 @@ export default function TabBagiAkun({ daftarAkun, setDaftarAkun, tampilKabar }) 
       {/* Ringkasan pagu per bagian */}
       <section>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h2 className="text-sm font-extrabold">Alokasi Pagu per Bagian</h2>
+          <div>
+            <h2 className="text-sm font-extrabold">Pemetaan Akun &amp; Pagu per Bagian</h2>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Menentukan bagian mana yang boleh memakai tiap akun POK. Operator hanya melihat anggaran bagiannya sendiri.
+            </p>
+          </div>
           <span className="text-[11px] font-semibold text-slate-400">Klik kartu bagian untuk menyaring daftar akun</span>
         </div>
 
@@ -282,7 +287,18 @@ export default function TabBagiAkun({ daftarAkun, setDaftarAkun, tampilKabar }) 
                       {item.mak}
                     </td>
                     <td className="py-3 px-4 col-nama">
-                      <span className="font-bold text-navy block">{item.uraian}</span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-bold text-navy">{item.uraian}</span>
+                        <span
+                          className={`inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                            item.sumber === "RM"
+                              ? "bg-brand/10 text-brand"
+                              : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                          }`}
+                        >
+                          {item.sumber}
+                        </span>
+                      </div>
                       <div className="flex flex-wrap gap-1 mt-1.5">
                         {daftarEntri.length ? (
                           daftarEntri.map((b) => (
