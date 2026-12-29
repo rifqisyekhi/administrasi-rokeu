@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
-import { CheckCircle2, Link2, Loader2, Lock, Plus, RotateCcw, Send, Trash2, Unlink, Wallet, XCircle } from "lucide-react";
-import { apiKwitansi } from "../../../services/sesiKwitansi";
+import { CheckCircle2, FileText, Link2, Loader2, Lock, Plus, RotateCcw, Send, Trash2, Unlink, Wallet, XCircle } from "lucide-react";
+import { apiKwitansi, bukaPdf } from "../../../services/sesiKwitansi";
 import { jalur } from "../../jalur";
 import { angka, hariIni, kelasInput, kelasSaring, rupiah, tgl } from "../../bersama/alat";
 import { Halaman, InputRupiah, KartuRingkas, Medan, PesanGalat, Toast } from "../../bersama/Komponen";
@@ -208,6 +208,18 @@ function Daftar({ operator }) {
                             >
                               Buka
                             </Link>
+                            {["cair", "selesai"].includes(d.status) && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  bukaPdf({ url: `${ALAMAT}/${d.id}/pdf` }).catch((e) => setGalat(e.message || "Gagal membuka PDF"))
+                                }
+                                title="Cetak Tanda Terima PDF"
+                                className="p-1.5 rounded-xl border border-mist bg-white hover:bg-paper text-brand cursor-pointer"
+                              >
+                                <FileText className="w-4 h-4" />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -628,6 +640,18 @@ function FormDetail({ operator }) {
                 Cairkan Uang Muka
               </button>
             </div>
+          )}
+
+          {!baru && ["cair", "selesai"].includes(detail?.status) && (
+            <button
+              type="button"
+              onClick={() =>
+                bukaPdf({ url: `${ALAMAT}/${id}/pdf` }).catch((e) => setGalat(e.message || "Gagal membuka PDF"))
+              }
+              className="w-full py-2.5 px-4 rounded-xl border border-mist bg-white hover:bg-paper text-navy text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <FileText className="w-4 h-4 text-brand" /> Tanda Terima (PDF)
+            </button>
           )}
 
           {!baru && detail?.status === "cair" && bendahara && (

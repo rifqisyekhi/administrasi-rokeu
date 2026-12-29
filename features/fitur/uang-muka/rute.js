@@ -11,12 +11,13 @@ const db = require("../../../db/uangMuka");
 const dbPagu = require("../../../db/paguAnggaran");
 const { ajuanSendiri } = require("../../../db/persetujuan");
 const { teks, periksaNominal, tanggalSah } = require("../../isianSpby");
+const { tulisTandaTerimaUmPdf } = require("./pdf");
 
 const rupiah = (n) => "Rp " + (Number(n) || 0).toLocaleString("id-ID");
 const tahunSah = (v) => (/^\d{4}$/.test(String(v || "")) ? Number(v) : null);
 
 function pasang(app, alat) {
-  const { auth, GalatKwitansi, balasGalat } = alat;
+  const { auth, GalatKwitansi, balasGalat, pejabat } = alat;
   const alamat = "/api/kwitansi/uang-muka";
   db.pastikanSkema();
 
@@ -106,6 +107,18 @@ function pasang(app, alat) {
   app.get(`${alamat}/:id`, auth.wajibLogin, rute("Gagal memuat uang muka", async (req, res) => {
     const baris = await ambil(req, res);
     if (baris) res.json({ ...baris, ajuan_sendiri: ajuanSendiri(baris, req.operator) });
+  }));
+
+  app.get(`${alamat}/:id/pdf`, auth.wajibLogin, rute("Gagal membuat PDF tanda terima uang muka", async (req, res) => {
+    const baris = await ambil(req, res);
+    if (!baris) return;
+    if (!["cair", "selesai"].includes(baris.status)) {
+      throw new GalatKwitansi("Tanda terima uang muka baru bisa dicetak setelah dicairkan oleh Bendahara.");
+    }
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `inline; filename="Tanda_Terima_Uang_Muka_${baris.id}.pdf"`);
+    res.setHeader("Cache-Control", "no-store");
+    tulisTandaTerimaUmPdf({ baris, pejabat, streamRes: res });
   }));
 
   app.get(`${alamat}/:id/spj-tersedia`, auth.wajibLogin, rute("Gagal memuat daftar SPJ", async (req, res) => {
