@@ -1,19 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowRight,
   CheckCircle2,
-  Clock,
   Info,
-  Loader2,
   Coins,
   Plus,
   Wallet,
 } from "lucide-react";
 import { apiKwitansi } from "../services/sesiKwitansi";
-import { labelUm } from "./bersama/pagu";
 import { BIDANG_ANGGARAN, KEGIATAN, akunAnggaran, realisasiBulanan } from "./anggaranContoh";
-import { tgl } from "./bersama/alat";
 import { jalur } from "./jalur";
 
 // =========================================================
@@ -59,10 +54,7 @@ export default function BerandaOperator({ operator }) {
   const bidang = operator?.bidang || "TU";
 
   const [dataPagu, setDataPagu] = useState(null);
-  const [daftarPerdin, setDaftarPerdin] = useState(null);
   const [daftarUm, setDaftarUm] = useState([]);
-  const [galatPerdin, setGalatPerdin] = useState("");
-  const [kodeDipilih, setKodeDipilih] = useState("");
   const [bulanDipilih, setBulanDipilih] = useState(bulanIniIdx);
 
   useEffect(() => {
@@ -72,9 +64,6 @@ export default function BerandaOperator({ operator }) {
     apiKwitansi({ url: `api/kwitansi/pagu?${q}` })
       .then((r) => !usang && setDataPagu(r))
       .catch(() => !usang && setDataPagu(null));
-    apiKwitansi({ url: `api/kwitansi/perjalanan?tahun=${tahun}` })
-      .then((r) => !usang && (setDaftarPerdin(Array.isArray(r) ? r : []), setGalatPerdin("")))
-      .catch((e) => !usang && (setDaftarPerdin([]), setGalatPerdin(e.message || "Gagal memuat perjalanan dinas")));
     apiKwitansi({ url: `api/kwitansi/uang-muka?tahun=${tahun}` })
       .then((r) => !usang && setDaftarUm(Array.isArray(r) ? r : []))
       .catch(() => !usang && setDaftarUm([]));
@@ -83,11 +72,6 @@ export default function BerandaOperator({ operator }) {
     };
   }, [tahun, bidang]);
 
-  const umSiap = useMemo(
-    () => daftarUm.filter((u) => u.status === "cair" && Number(u.jumlah_spj || 0) === 0),
-    [daftarUm],
-  );
-
   const bidangValid = BIDANG_ANGGARAN.includes(bidang);
   const pakaiAsli = Number(dataPagu?.pagu) > 0;
   const akun = useMemo(() => {
@@ -95,10 +79,40 @@ export default function BerandaOperator({ operator }) {
     return sumber.slice().sort((a, b) => persen(b.realisasi, b.pagu) - persen(a.realisasi, a.pagu));
   }, [pakaiAsli, dataPagu, bidangValid, bidang]);
 
-  const akunAktif = useMemo(() => {
-    if (!akun.length) return null;
-    return akun.find((a) => a.kode === kodeDipilih) || akun[0];
-  }, [akun, kodeDipilih]);
+  const rekapAkun = useMemo(
+    () =>
+      akun.map((a) => {
+        // Satu uang muka bisa berisi beberapa akun, jadi dihitung dari bagian akun ini saja.
+        const umAkun = daftarUm
+          .filter((u) => u.status === "cair" && (u.rincian || []).some((r) => r.kode_akun === String(a.kode)))
+          .map((u) => ({
+            nominal: u.rincian.reduce((s, r) => s + (r.kode_akun === String(a.kode) ? Number(r.nominal) : 0), 0),
+            spj: Number((u.spj_akun || []).find((s) => s.kode_akun === String(a.kode))?.total || 0),
+          }));
+        const dicairkan = umAkun.reduce((s, u) => s + u.nominal, 0);
+        const sudahSpj = umAkun.filter((u) => u.spj > 0);
+        const kurangBayar = sudahSpj.reduce((s, u) => s + Math.max(0, u.spj - u.nominal), 0);
+        const lebihBayar = sudahSpj.reduce((s, u) => s + Math.max(0, u.nominal - u.spj), 0);
+        const belumSpj = umAkun.some((u) => !u.spj);
+        const status = belumSpj
+          ? ["Belum SPJ", "bg-amber-50 text-amber-700 border-amber-200"]
+          : kurangBayar > 0 || lebihBayar > 0
+            ? ["Menunggu Selesai", "bg-amber-50 text-amber-700 border-amber-200"]
+            : ["Lunas", "bg-emerald-50 text-emerald-700 border-emerald-200"];
+        return {
+          kode: a.kode,
+          uraian: a.uraian,
+          pagu: Number(a.pagu || 0),
+          realisasi: Number(a.realisasi || 0),
+          sisa: Number(a.sisa ?? Number(a.pagu || 0) - Number(a.realisasi || 0)),
+          dicairkan,
+          kurangBayar,
+          lebihBayar,
+          status,
+        };
+      }),
+    [akun, daftarUm],
+  );
 
   const pagu = pakaiAsli ? Number(dataPagu.pagu) || 0 : akun.reduce((a, x) => a + Number(x.pagu || 0), 0);
   const realisasi = pakaiAsli ? Number(dataPagu.realisasi) || 0 : akun.reduce((a, x) => a + Number(x.realisasi || 0), 0);
@@ -110,44 +124,6 @@ export default function BerandaOperator({ operator }) {
     [pakaiAsli, dataPagu, bidangValid, bidang],
   );
   const maxBulan = Math.max(1, ...bulanan.map((v) => Number(v) || 0));
-
-  const ringkasPerdin = useMemo(() => {
-    const aktif = (daftarPerdin || []).filter((d) => d.status === "aktif");
-    const bulanPrefix = tanggal.slice(0, 7);
-    let dalamKota = 0;
-    let luarKota = 0;
-    const hitungTujuan = new Map();
-    for (const d of aktif) {
-      const nilai = Number(d.total) || 0;
-      const jenis = d.jenis;
-      if (jenis === "dalam") dalamKota += nilai;
-      else luarKota += nilai;
-      const tujuan = String(d.kota_tujuan || "").trim();
-      if (tujuan) hitungTujuan.set(tujuan, (hitungTujuan.get(tujuan) || 0) + 1);
-    }
-    const totalBiaya = aktif.reduce((a, d) => a + (Number(d.total) || 0), 0);
-    const totalJenis = dalamKota + luarKota;
-    const pDalam = totalJenis > 0 ? Math.round((dalamKota / totalJenis) * 100) : 0;
-    const pLuar = totalJenis > 0 ? 100 - pDalam : 0;
-    const tujuanTerbanyak = [...hitungTujuan.entries()].sort((a, b) => b[1] - a[1])[0];
-    const terbaru = [...aktif].sort((a, b) => String(b.diubah_pada || "").localeCompare(String(a.diubah_pada || ""))).slice(0, 1)[0] || null;
-    return {
-      aktifCount: aktif.length,
-      bulanIni: aktif.filter((d) => String(d.tanggal_berangkat || "").startsWith(bulanPrefix)).length,
-      peserta: aktif.reduce((a, d) => a + (Number(d.jumlah_peserta) || 0), 0),
-      totalBiaya,
-      dalamKota,
-      luarKota,
-      pDalam,
-      pLuar,
-      tujuanTerbanyak,
-      terbaru,
-    };
-  }, [daftarPerdin, tanggal]);
-
-  const pAkun = akunAktif ? persen(akunAktif.realisasi, akunAktif.pagu) : 0;
-  const gayaAkun = statusSerapan(pAkun);
-  const sisaAkun = akunAktif ? Number(akunAktif.sisa ?? akunAktif.pagu - akunAktif.realisasi) || 0 : 0;
 
   return (
     <div className="min-h-screen bg-paper font-sans text-navy pb-16">
@@ -186,42 +162,6 @@ export default function BerandaOperator({ operator }) {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
-        {umSiap.length > 0 && (
-          <section className="bg-white rounded-3xl border border-emerald-200 shadow-2xs p-5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
-                  Siap dipakai
-                </span>
-                <h2 className="text-sm font-extrabold text-navy truncate">
-                  Uang muka siap dipakai ({umSiap.length})
-                </h2>
-              </div>
-              <Link to={jalur("uang-muka")} className="text-xs font-bold text-brand hover:underline inline-flex items-center gap-1 shrink-0">
-                Lihat semua <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-            <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {umSiap.map((u) => (
-                <li key={u.id}>
-                  <Link
-                    to={jalur("uang-muka", u.id)}
-                    className="block rounded-2xl border border-mist bg-paper/40 hover:bg-emerald-50/40 hover:border-emerald-200 p-3.5 transition-colors min-w-0"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-mono font-bold text-slate-500 truncate min-w-0" title={labelUm(u)}>{labelUm(u)}</span>
-                      <span className="text-xs font-black text-emerald-700 tabular-nums shrink-0">{rupiah(u.nominal)}</span>
-                    </div>
-                    <p className="text-xs sm:text-sm font-bold text-navy mt-1 truncate" title={u.keperluan}>
-                      {u.keperluan}
-                    </p>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
         {/* 4 Kartu Ringkasan */}
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white rounded-3xl border border-mist shadow-2xs p-5 min-w-0">
@@ -233,7 +173,7 @@ export default function BerandaOperator({ operator }) {
               Rp {singkat(pagu)}
             </p>
             <p className="text-xs text-slate-500 tabular-nums mt-1 truncate">
-              {rupiah(pagu)} • {KEGIATAN}
+              {rupiah(pagu)}{!pakaiAsli && ` • ${KEGIATAN}`}
             </p>
           </div>
 
@@ -280,95 +220,168 @@ export default function BerandaOperator({ operator }) {
           </div>
         </section>
 
+        {/* Rekap per Akun */}
+        {rekapAkun.length > 0 && (
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-extrabold">Rekap per akun {tahun}</h2>
+              {!pakaiAsli && (
+                <span
+                  className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap"
+                  title="Pagu tahun ini belum diisi, jadi angka pagu & realisasi pada tabel ini adalah data contoh."
+                >
+                  <Info className="w-3 h-3" /> Data contoh
+                </span>
+              )}
+            </div>
+            <div className="bg-white rounded-3xl border border-mist shadow-2xs overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs min-w-[860px]">
+                  <thead>
+                    <tr className="text-[11px] text-slate-500 border-b border-mist bg-paper/40 uppercase tracking-wide">
+                      <th className="py-3 px-2.5 font-bold">No</th>
+                      <th className="py-3 px-2.5 font-bold col-nama">Akun</th>
+                      <th className="py-3 px-2.5 font-bold text-right">Total Pagu</th>
+                      <th className="py-3 px-2.5 font-bold text-right">Realisasi SPJ</th>
+                      <th className="py-3 px-2.5 font-bold text-right">Sisa Pagu</th>
+                      <th className="py-3 px-2.5 font-bold text-right">Uang Muka Dicairkan</th>
+                      <th className="py-3 px-2.5 font-bold text-right">
+                        Sisa Uang Muka Belum Dibayar
+                        <span className="block text-[10px] font-semibold text-slate-400">Kurang Bayar</span>
+                      </th>
+                      <th className="py-3 px-2.5 font-bold text-right">
+                        Uang Muka Belum Dikembalikan
+                        <span className="block text-[10px] font-semibold text-slate-400">Lebih Bayar</span>
+                      </th>
+                      <th className="py-3 px-2.5 font-bold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-mist/60">
+                    {rekapAkun.map((r, idx) => (
+                      <tr key={r.kode} className="hover:bg-paper/40">
+                        <td className="py-3 px-2.5 tabular-nums text-slate-500">{idx + 1}</td>
+                        <td className="py-3 px-2.5 col-nama min-w-36">
+                          <span className="font-bold text-navy tabular-nums">{r.kode}</span>
+                          {r.uraian && <span className="block text-xs text-slate-500 truncate max-w-44" title={r.uraian}>{r.uraian}</span>}
+                        </td>
+                        <td className="py-3 px-2.5 text-right font-semibold tabular-nums whitespace-nowrap">{rupiah(r.pagu)}</td>
+                        <td className="py-3 px-2.5 text-right font-semibold tabular-nums whitespace-nowrap">{rupiah(r.realisasi)}</td>
+                        <td className="py-3 px-2.5 text-right font-bold text-navy tabular-nums whitespace-nowrap">{rupiah(r.sisa)}</td>
+                        <td className="py-3 px-2.5 text-right tabular-nums whitespace-nowrap">{r.dicairkan > 0 ? rupiah(r.dicairkan) : "–"}</td>
+                        <td className={`py-3 px-2.5 text-right tabular-nums whitespace-nowrap ${r.kurangBayar > 0 ? "font-bold text-rose-600" : "text-slate-400"}`}>
+                          {r.kurangBayar > 0 ? rupiah(r.kurangBayar) : "–"}
+                        </td>
+                        <td className={`py-3 px-2.5 text-right tabular-nums whitespace-nowrap ${r.lebihBayar > 0 ? "font-bold text-rose-600" : "text-slate-400"}`}>
+                          {r.lebihBayar > 0 ? rupiah(r.lebihBayar) : "–"}
+                        </td>
+                        <td className="py-3 px-2.5">
+                          <span className={`inline-block px-2.5 py-0.5 rounded-lg text-[11px] font-bold border whitespace-nowrap ${r.status[1]}`}>
+                            {r.status[0]}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        )}
+
         {/* Realisasi per Akun & Realisasi per Bulan */}
         <section className="grid grid-cols-[minmax(0,1fr)] xl:grid-cols-2 gap-6">
-          {/* Kiri: Realisasi per Akun */}
-          <div className="bg-white rounded-3xl border border-mist shadow-2xs p-5 space-y-4 min-w-0">
+          {/* Kiri: Realisasi anggaran per akun */}
+          <div className="bg-white rounded-3xl border border-mist shadow-2xs p-5 flex flex-col justify-between gap-4 min-w-0">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="text-sm font-extrabold">Realisasi per Akun</h2>
-                <p className="text-xs text-slate-500 mt-0.5">Pilih akun untuk melihat rincian anggaran</p>
+                <h2 className="text-sm font-extrabold">Realisasi anggaran per akun</h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Sisa = pagu − realisasi − uang muka berjalan
+                </p>
               </div>
-              {akunAktif && (
-                <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-lg border whitespace-nowrap ${gayaAkun.lencana}`}>
-                  {gayaAkun.label}
+              {!pakaiAsli && (
+                <span
+                  className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap shrink-0"
+                  title="Pagu tahun ini belum diisi, jadi angka ini adalah data contoh."
+                >
+                  <Info className="w-3 h-3" /> Data contoh
                 </span>
               )}
             </div>
 
-            <div>
-              <label htmlFor="pilih-akun-operator" className="block text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-1.5">
-                Pilih Kode &amp; Nama Akun
-              </label>
-              <select
-                id="pilih-akun-operator"
-                value={akunAktif?.kode || ""}
-                onChange={(e) => setKodeDipilih(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-mist bg-white text-sm font-semibold text-navy focus:outline-none focus:border-brand"
-              >
-                {akun.length ? (
-                  akun.map((a) => (
-                    <option key={a.kode} value={a.kode}>
-                      {a.kode} {a.uraian} - {persen(a.realisasi, a.pagu).toFixed(1)}%
-                    </option>
-                  ))
-                ) : (
-                  <option value="">Belum ada data akun</option>
-                )}
-              </select>
+            <div className="rounded-2xl bg-paper border border-mist px-4 py-2.5 flex items-center justify-between gap-3">
+              <span className="text-xs sm:text-sm font-bold text-navy">Sisa Pagu Total</span>
+              <span className="text-xs sm:text-sm font-extrabold tabular-nums text-navy">{rupiah(sisa)}</span>
             </div>
 
-            {akunAktif ? (
-              <div className="rounded-2xl border border-mist p-4 space-y-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-paper border border-mist text-slate-600 tabular-nums">
-                        {akunAktif.kode}
-                      </span>
-                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${gayaAkun.lencana}`}>
-                        {gayaAkun.label}
-                      </span>
-                    </div>
-                    <p className="text-sm sm:text-base font-extrabold mt-2 truncate" title={akunAktif.uraian}>
-                      {akunAktif.uraian}
-                    </p>
+            {akun.length ? (
+              <div className="flex-1 flex flex-col justify-between gap-3 min-w-0">
+                <div className="space-y-2">
+                  <div className="hidden sm:grid sm:grid-cols-[minmax(120px,1fr)_1.3fr_64px_100px] gap-2.5 text-[11px] font-bold text-slate-500 pb-2 border-b border-mist">
+                    <span>Akun</span>
+                    <span>Realisasi dari pagu</span>
+                    <span className="text-right">Terpakai</span>
+                    <span className="text-right">Sisa pagu</span>
                   </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Penyerapan</p>
-                    <p className={`text-xl sm:text-2xl font-black tabular-nums ${gayaAkun.teks}`}>{fmtPersen(pAkun)}</p>
-                  </div>
+
+                  <ul className="divide-y divide-mist/70 max-h-56 overflow-y-auto pr-1">
+                    {akun.map((a) => {
+                      const p = persen(a.realisasi, a.pagu);
+                      const gaya = statusSerapan(p);
+                      const sisaItem = Number(a.sisa ?? Number(a.pagu || 0) - Number(a.realisasi || 0));
+                      return (
+                        <li
+                          key={a.kode}
+                          className="py-2.5 first:pt-1 last:pb-1 grid grid-cols-1 sm:grid-cols-[minmax(120px,1fr)_1.3fr_64px_100px] gap-2 sm:gap-2.5 items-center"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-xs font-extrabold text-navy tabular-nums">{a.kode}</span>
+                              <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md border ${gaya.lencana}`}>
+                                {gaya.label}
+                              </span>
+                            </div>
+                            {a.uraian && (
+                              <p className="text-[11px] text-slate-500 truncate mt-0.5" title={a.uraian}>
+                                {a.uraian}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="min-w-0 space-y-1">
+                            <div className="h-2.5 rounded-full bg-mist overflow-hidden" role="presentation">
+                              <div
+                                className={`h-full rounded-full ${gaya.batang}`}
+                                style={{ width: `${Math.min(100, Math.max(0, p))}%` }}
+                              />
+                            </div>
+                            <p className="text-[10px] text-slate-500 tabular-nums truncate">
+                              Pagu: {rupiah(a.pagu)} • Realisasi: {rupiah(a.realisasi)}
+                            </p>
+                          </div>
+
+                          <div className="flex sm:block items-center justify-between text-xs sm:text-right">
+                            <span className="sm:hidden text-slate-500 font-semibold">Terpakai</span>
+                            <span className={`font-extrabold tabular-nums ${p >= 90 ? gaya.teks : "text-navy"}`}>
+                              {fmtPersen(p)}
+                            </span>
+                          </div>
+
+                          <div className="flex sm:block items-center justify-between text-xs sm:text-right">
+                            <span className="sm:hidden text-slate-500 font-semibold">Sisa pagu</span>
+                            <span className={`font-bold tabular-nums whitespace-nowrap ${p >= 90 ? gaya.teks : "text-slate-700"}`}>
+                              {rupiah(sisaItem)}
+                            </span>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="rounded-xl border border-mist p-3 min-w-0">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Pagu</p>
-                    <p className="text-sm sm:text-base font-extrabold tabular-nums mt-1 truncate">{rupiah(akunAktif.pagu)}</p>
-                  </div>
-                  <div className="rounded-xl border border-mist p-3 min-w-0">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Realisasi</p>
-                    <p className="text-sm sm:text-base font-extrabold tabular-nums mt-1 truncate">{rupiah(akunAktif.realisasi)}</p>
-                  </div>
-                  <div className="rounded-xl border border-mist p-3 min-w-0">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Sisa Pagu</p>
-                    <p className={`text-sm sm:text-base font-extrabold tabular-nums mt-1 truncate ${gayaAkun.teks}`}>
-                      {rupiah(sisaAkun)}
-                    </p>
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between text-xs font-semibold text-slate-500 mb-1.5">
-                    <span>Progres Penyerapan Anggaran</span>
-                    <span className="tabular-nums">Sisa {fmtPersen(Math.max(0, 100 - pAkun))}</span>
-                  </div>
-                  <div className="h-2.5 rounded-full bg-mist overflow-hidden" role="presentation">
-                    <div
-                      className={`h-full rounded-full ${gayaAkun.batang}`}
-                      style={{ width: `${Math.min(100, Math.max(0, pAkun))}%` }}
-                    />
-                  </div>
-                </div>
+                <p className="text-xs text-slate-500">
+                  Total <span className="font-bold text-navy tabular-nums">{akun.length} akun</span> • batang merah = penyerapan ≥ 90%
+                </p>
               </div>
             ) : (
               <p className="text-sm text-slate-400 font-semibold py-8 text-center">Belum ada rincian akun.</p>
@@ -443,114 +456,6 @@ export default function BerandaOperator({ operator }) {
             <p className="text-xs text-slate-500">
               Tertinggi: <span className="font-bold text-navy tabular-nums">Rp {singkat(maxBulan)}</span> • batang gelap = bulan ini
             </p>
-          </div>
-        </section>
-
-        {/* Baris Bawah: Ringkasan Perjalanan Dinas & Terakhir Diubah */}
-        <section className="grid grid-cols-[minmax(0,1fr)] xl:grid-cols-[1.35fr_1fr] gap-6">
-          {/* Kiri: Ringkasan Perjalanan Dinas */}
-          <div className="bg-white rounded-3xl border border-mist shadow-2xs p-5 space-y-5 min-w-0">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-sm font-extrabold">Ringkasan Perjalanan Dinas {tahun}</h2>
-              <Link to={jalur("perjalanan-dinas")} className="text-xs font-bold text-navy hover:text-brand inline-flex items-center gap-1 shrink-0">
-                Lihat semua <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-
-            {galatPerdin ? (
-              <p className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">{galatPerdin}</p>
-            ) : (
-              <>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {[
-                    ["Perjalanan Aktif", ringkasPerdin.aktifCount],
-                    ["Berangkat Bulan Ini", ringkasPerdin.bulanIni],
-                    ["Jumlah Peserta", ringkasPerdin.peserta],
-                    ["Total Biaya", `Rp ${singkat(ringkasPerdin.totalBiaya)}`],
-                  ].map(([l, v]) => (
-                    <div key={l} className="rounded-2xl border border-mist p-3.5 min-w-0">
-                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide truncate">{l}</p>
-                      <p className="text-lg sm:text-xl font-black tabular-nums mt-1.5 truncate">
-                        {daftarPerdin ? v : <Loader2 className="w-4 h-4 text-brand animate-spin" />}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-bold text-navy">Dalam Kota vs Luar Kota</span>
-                    <span className="text-slate-500">
-                      Tujuan terbanyak:{" "}
-                      <span className="font-bold text-navy">
-                        {ringkasPerdin.tujuanTerbanyak
-                          ? `${ringkasPerdin.tujuanTerbanyak[0]} (${ringkasPerdin.tujuanTerbanyak[1]}x)`
-                          : "-"}
-                      </span>
-                    </span>
-                  </div>
-                  <div className="h-2.5 rounded-full bg-mist overflow-hidden flex" role="presentation">
-                    <div className="h-full bg-navy" style={{ width: `${ringkasPerdin.pDalam}%` }} />
-                    <div className="h-full bg-brand" style={{ width: `${ringkasPerdin.pLuar}%` }} />
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                    <span className="inline-flex items-center gap-1.5 tabular-nums">
-                      <span className="w-2 h-2 rounded-full bg-navy inline-block" />
-                      Dalam kota: <strong className="text-navy">{ringkasPerdin.pDalam}%</strong> • {rupiah(ringkasPerdin.dalamKota)}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 tabular-nums">
-                      <span className="w-2 h-2 rounded-full bg-brand inline-block" />
-                      Luar kota: <strong className="text-navy">{ringkasPerdin.pLuar}%</strong> • {rupiah(ringkasPerdin.luarKota)}
-                    </span>
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-
-          {/* Kanan: Terakhir Diubah */}
-          <div className="bg-white rounded-3xl border border-mist shadow-2xs p-5 space-y-4 min-w-0">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-extrabold">Terakhir Diubah</h2>
-              <Clock className="w-4 h-4 text-slate-400 shrink-0" />
-            </div>
-
-            {!daftarPerdin ? (
-              <div className="py-8 flex justify-center">
-                <Loader2 className="w-5 h-5 text-brand animate-spin" />
-              </div>
-            ) : !ringkasPerdin.terbaru ? (
-              <p className="text-sm text-slate-400 font-semibold py-6 text-center">Belum ada perjalanan dinas tahun ini.</p>
-            ) : (
-              <div className="rounded-2xl border border-mist p-4 space-y-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-extrabold truncate">
-                      {ringkasPerdin.terbaru.maksud || "(tanpa nama kegiatan)"}
-                    </p>
-                    <p className="text-xs text-slate-500 mt-1 truncate">
-                      {ringkasPerdin.terbaru.kota_tujuan || "-"} • {tgl(ringkasPerdin.terbaru.tanggal_berangkat)} •{" "}
-                      {ringkasPerdin.terbaru.jumlah_peserta || 0} orang • {rupiah(ringkasPerdin.terbaru.total)}
-                    </p>
-                  </div>
-                  {ringkasPerdin.terbaru.tahap === "uang_muka" && (
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-paper border border-mist text-slate-600 shrink-0">
-                      Tahap uang muka
-                    </span>
-                  )}
-                </div>
-
-                <div className="pt-3 border-t border-mist flex items-center justify-between gap-3">
-                  <span className="text-sm font-black tabular-nums">{rupiah(ringkasPerdin.terbaru.total)}</span>
-                  <Link
-                    to={jalur("perjalanan-dinas", ringkasPerdin.terbaru.id)}
-                    className="text-xs font-bold text-navy hover:text-brand inline-flex items-center gap-1 shrink-0"
-                  >
-                    Buka <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
-              </div>
-            )}
           </div>
         </section>
       </main>

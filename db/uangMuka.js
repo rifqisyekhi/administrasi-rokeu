@@ -133,20 +133,35 @@ async function daftar({ bidang = null, tahun = null } = {}) {
   );
   if (!baris.length) return [];
   const ids = baris.map((b) => Number(b.id));
-  const rincianSemua = await semuaBaris(
-    `SELECT id, uang_muka_id, urutan, sumber_dana, subkomponen, kode_akun, jenis, uraian, nominal
-       FROM uang_muka_rincian
-      WHERE uang_muka_id = ANY($1::bigint[])
-      ORDER BY urutan ASC, id ASC`,
-    [ids],
-  );
+  const [rincianSemua, spjAkun] = await Promise.all([
+    semuaBaris(
+      `SELECT id, uang_muka_id, urutan, sumber_dana, subkomponen, kode_akun, jenis, uraian, nominal
+         FROM uang_muka_rincian
+        WHERE uang_muka_id = ANY($1::bigint[])
+        ORDER BY urutan ASC, id ASC`,
+      [ids],
+    ),
+    semuaBaris(
+      `SELECT l.uang_muka_id, s.kode_akun, sum(s.bruto)::bigint AS total
+         FROM uang_muka_spj l
+         JOIN (${SQL_SPJ}) s ON s.jenis = l.jenis AND s.id = l.ref_id
+        WHERE l.uang_muka_id = ANY($1::bigint[]) GROUP BY 1, 2`,
+      [ids],
+    ),
+  ]);
   const perUm = new Map();
   for (const r of rincianSemua) {
     const k = Number(r.uang_muka_id);
     if (!perUm.has(k)) perUm.set(k, []);
     perUm.get(k).push(r);
   }
-  return baris.map((u) => susunRincian(u, perUm.get(Number(u.id))));
+  // spj_akun: total SPJ terhubung per kode akun, untuk rekap di dashboard operator.
+  return baris.map((u) => ({
+    ...susunRincian(u, perUm.get(Number(u.id))),
+    spj_akun: spjAkun
+      .filter((s) => Number(s.uang_muka_id) === Number(u.id))
+      .map((s) => ({ kode_akun: s.kode_akun, total: Number(s.total) })),
+  }));
 }
 
 async function satu(id) {

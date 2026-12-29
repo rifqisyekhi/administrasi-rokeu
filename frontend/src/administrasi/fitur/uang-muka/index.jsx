@@ -1423,7 +1423,7 @@ function FormDetail({ operator }) {
               </div>
           )}
 
-          {!baru && ["cair", "selesai"].includes(detail?.status) && bendahara && (
+          {!baru && ["cair", "selesai"].includes(detail?.status) && (
             <button
               type="button"
               onClick={() => bukaPdf({ url: `${ALAMAT}/${id}/tanda-terima` }).catch((e) => setGalat(e.message || "Gagal membuka tanda terima"))}
@@ -1433,7 +1433,7 @@ function FormDetail({ operator }) {
             </button>
           )}
 
-          {!baru && detail?.status === "selesai" && selisihSpj !== 0 && bendahara && (
+          {!baru && detail?.status === "selesai" && selisihSpj !== 0 && (
             <button
               type="button"
               onClick={() =>
