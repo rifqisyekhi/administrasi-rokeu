@@ -170,7 +170,7 @@ async function satu(id) {
   const [spj, rincian] = await Promise.all([
     semuaBaris(
       `SELECT l.id, s.jenis, s.id AS ref_id, s.uraian, s.tanggal, s.subkomponen, s.kode_akun, s.bruto AS nilai,
-              COALESCE(p.status, 'belum') AS status_ppk, p.catatan AS catatan_ppk,
+              COALESCE(p.status, 'belum') AS status_ppk, p.catatan AS catatan_ppk, p.diajukan_oleh,
               (SELECT string_agg(lpad(b.nomor::text, 5, '0'), ', ' ORDER BY b.nomor)
                  FROM bku b WHERE b.pengajuan_id = p.id AND NOT b.batal) AS nomor_bku
          FROM uang_muka_spj l

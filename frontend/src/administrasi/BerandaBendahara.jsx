@@ -473,26 +473,40 @@ function DonatPagu({ pagu, realisasi, uangMuka, tahun, contoh }) {
 }
 
 // ---------- Tabel rekap per bidang ----------
-// Selisih dihitung dari uang muka yang sudah cair dan sudah punya SPJ, tapi
-// belum diselesaikan Bendahara: SPJ > uang muka = kurang bayar (belum dibayar
-// Bendahara), SPJ < uang muka = lebih bayar (belum dikembalikan Operator).
-// Setelah diselesaikan, selisihnya dianggap beres.
+// Selisih dihitung dari uang muka yang sudah dicairkan dan sudah punya SPJ:
+// SPJ > uang muka = kurang bayar (dibayar Bendahara), SPJ < uang muka = lebih
+// bayar (dikembalikan Operator). Kolom memuat total, termasuk yang sudah
+// diselesaikan, supaya uangnya tetap terlacak; yang masih berstatus cair
+// (belum diselesaikan Bendahara) ditandai "belum dibayar/dikembalikan".
 function rekapBidang(perBidang, baris) {
   const urutan = [...new Set([...perBidang.map((b) => b.bidang), ...baris.map((u) => u.bidang)])];
+  const selisihDari = (daftar) => daftar.filter((u) => u.jumlah_spj > 0).map((u) => Number(u.total_spj) - Number(u.nominal));
+  const kurang = (selisih) => jumlahkan(selisih.filter((s) => s > 0), (s) => s);
+  const lebih = (selisih) => -jumlahkan(selisih.filter((s) => s < 0), (s) => s);
   return urutan.map((bidang) => {
     const p = perBidang.find((b) => b.bidang === bidang);
     const dicairkan = baris.filter((u) => u.bidang === bidang && ["cair", "selesai"].includes(u.status));
     const berjalan = dicairkan.filter((u) => u.status === "cair");
-    const selisih = berjalan.filter((u) => u.jumlah_spj > 0).map((u) => Number(u.total_spj) - Number(u.nominal));
-    const belumDibayar = jumlahkan(selisih.filter((s) => s > 0), (s) => s);
-    const belumDikembalikan = -jumlahkan(selisih.filter((s) => s < 0), (s) => s);
+    const semua = selisihDari(dicairkan);
+    const belum = selisihDari(berjalan);
+    const belumDibayar = kurang(belum);
+    const belumDikembalikan = lebih(belum);
     // Tanpa uang muka yang dicairkan berarti tidak ada tunggakan: Lunas.
     const status = berjalan.some((u) => !u.jumlah_spj)
       ? "Belum SPJ"
       : belumDibayar || belumDikembalikan
         ? "Belum lunas"
         : "Lunas";
-    return { bidang, p, dicairkan: jumlahkan(dicairkan, (u) => u.nominal), belumDibayar, belumDikembalikan, status };
+    return {
+      bidang,
+      p,
+      dicairkan: jumlahkan(dicairkan, (u) => u.nominal),
+      kurangBayar: kurang(semua),
+      lebihBayar: lebih(semua),
+      belumDibayar,
+      belumDikembalikan,
+      status,
+    };
   });
 }
 
@@ -508,6 +522,7 @@ function RekapBidang({ perBidang, uangMuka, tahun, contoh }) {
   const angka = "py-3 px-3 whitespace-nowrap text-right tabular-nums";
   const uang = (n) => (n > 0 ? rupiah(n) : "—");
   const sub = (teks) => <span className="block text-[11px] font-semibold text-slate-400">{teks}</span>;
+  const belumBeres = "block text-[11px] font-bold text-rose-700 whitespace-normal";
 
   return (
     <section>
@@ -523,8 +538,8 @@ function RekapBidang({ perBidang, uangMuka, tahun, contoh }) {
                 <th className={`${kepala} text-right`}>Realisasi SPJ</th>
                 <th className={`${kepala} text-right`}>Sisa pagu</th>
                 <th className={`${kepala} text-right`}>Uang muka dicairkan</th>
-                <th className={`${kepala} text-right`}>Sisa uang muka belum dibayar{sub("kurang bayar")}</th>
-                <th className={`${kepala} text-right`}>Uang muka belum dikembalikan{sub("lebih bayar")}</th>
+                <th className={`${kepala} text-right`}>Kurang bayar{sub("dibayar Bendahara")}</th>
+                <th className={`${kepala} text-right`}>Lebih bayar{sub("dikembalikan Operator")}</th>
                 <th className={kepala}>Status</th>
               </tr>
             </thead>
@@ -537,8 +552,14 @@ function RekapBidang({ perBidang, uangMuka, tahun, contoh }) {
                   <td className={angka}>{b.p ? rupiah(b.p.realisasi) : "—"}</td>
                   <td className={`${angka} font-bold`}>{b.p ? rupiah(b.p.sisa) : "—"}</td>
                   <td className={angka}>{uang(b.dicairkan)}</td>
-                  <td className={`${angka} ${b.belumDibayar ? "font-bold text-rose-700" : ""}`}>{uang(b.belumDibayar)}</td>
-                  <td className={`${angka} ${b.belumDikembalikan ? "font-bold text-rose-700" : ""}`}>{uang(b.belumDikembalikan)}</td>
+                  <td className={angka}>
+                    {uang(b.kurangBayar)}
+                    {b.belumDibayar > 0 && <span className={belumBeres}>belum dibayar <span className="whitespace-nowrap">{rupiah(b.belumDibayar)}</span></span>}
+                  </td>
+                  <td className={angka}>
+                    {uang(b.lebihBayar)}
+                    {b.belumDikembalikan > 0 && <span className={belumBeres}>belum dikembalikan <span className="whitespace-nowrap">{rupiah(b.belumDikembalikan)}</span></span>}
+                  </td>
                   <td className="py-3 px-3 whitespace-nowrap">
                     <span className={`inline-flex text-[11px] font-bold px-2 py-0.5 rounded-lg border ${WARNA_STATUS[b.status]}`}>{b.status}</span>
                   </td>

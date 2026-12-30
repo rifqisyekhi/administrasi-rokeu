@@ -8,8 +8,8 @@
 //            kurang bayar = Bendahara membayar kekurangannya ke bagian,
 //            lebih bayar  = bagian mengembalikan kelebihannya ke Bendahara.
 //            Nihil tidak punya tanda terima.
-// Nama Bendahara dari Kelola Akses (alat.pejabat); nama dari bagian
-// dikosongkan untuk ditulis tangan saat serah terima.
+// Nama Bendahara dari Kelola Akses (alat.pejabat). Nama dari bagian:
+// pengaju uang muka (pencairan) dan pengaju SPJ ke PPK (kurang/lebih bayar).
 
 const fs = require("fs");
 const path = require("path");
@@ -41,13 +41,19 @@ function tanggalDari(riwayat, aksi) {
   return r?.waktu ? hariIniWIB(new Date(r.waktu)) : hariIniWIB();
 }
 
+const pengajuUm = (um) => um.diajukan_oleh || um.dibuat_oleh || "";
+// Pengaju SPJ ke PPK; beberapa orang digabung. Data lama tanpa nama: pengaju uang muka.
+const pemberiSpj = (um) =>
+  [...new Set((um.spj || []).map((s) => s.diajukan_oleh).filter(Boolean))].join(", ") || pengajuUm(um);
+
 // Isi tanda terima menurut jenisnya; null = tidak ada uang yang berpindah.
 function isiTandaTerima(um, jenis, bendahara) {
   const bp = { judul: "BP Setjen Kemnaker", nama: bendahara?.nama || "" };
-  const bagian = { judul: `Bagian ${um.bidang}`, nama: "" };
   if (jenis === "cair") {
+    const bagian = { judul: `Bagian ${um.bidang}`, nama: pengajuUm(um) };
     return { judul: "Pencairan", dari: "Bendahara Pengeluaran", jumlah: um.nominal, untuk: um.keperluan, aksi: "dicairkan bendahara", pembayar: bp, penerima: bagian };
   }
+  const bagian = { judul: `Bagian ${um.bidang}`, nama: pemberiSpj(um) };
   const selisih = Number(um.total_spj || 0) - Number(um.nominal || 0);
   const aksi = "pertanggungjawaban selesai";
   if (selisih > 0) {
