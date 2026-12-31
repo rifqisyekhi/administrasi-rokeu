@@ -33,7 +33,7 @@ function pasang(app, alat) {
     const uraian = teks(b.uraian, 200);
     if (!uraian) throw new GalatKwitansi("Nama akun wajib diisi.");
     const sumber_dana = String(b.sumber_dana || "");
-    if (!["RM", "PNBP"].includes(sumber_dana)) throw new GalatKwitansi("Pilih SD/CP: RM atau PNBP.");
+    if (!["RM", "PNBP"].includes(sumber_dana)) throw new GalatKwitansi("Pilih SD/CP: RM atau PNP.");
     const pagu = Number(String(b.pagu ?? "").trim() || NaN);
     if (!Number.isSafeInteger(pagu) || pagu <= 0 || pagu > MAKS_PAGU) throw new GalatKwitansi("Pagu wajib diisi, angka bulat lebih dari Rp 0.");
     return { nama, uraian, sumber_dana, pagu };

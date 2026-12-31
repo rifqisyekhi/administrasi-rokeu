@@ -23,6 +23,8 @@ const STATUS = {
   tanpaSd: { label: "SD/CP belum dipilih", cocok: (r) => Boolean(r.id) && !r.sumber_dana },
   belum: { label: "Pagu belum diisi", cocok: (r) => !r.id },
 };
+// Tulisan SD/CP mengikuti dokumen anggaran; yang tersimpan tetap "PNBP" seperti di Uang Muka.
+const SDCP = { RM: "RM", PNBP: "PNP" };
 const terpakai = (r) => r.realisasi + r.uangMuka;
 const sisaRupiah = (n) => (n < 0 ? `-${rupiah(-n)}` : rupiah(n));
 
@@ -67,7 +69,7 @@ export default function TabPagu({ tahun, tampilKabar }) {
       (r) => (!bidang || r.bidang === bidang) &&
         (!sub || r.subkomponen === sub) &&
         (!status || STATUS[status].cocok(r)) &&
-        (!c || `${r.subkomponen}.${r.kode_akun} ${r.nama} ${r.uraian} ${r.sumber_dana}`.toLowerCase().includes(c)),
+        (!c || `${r.subkomponen}.${r.kode_akun} ${r.nama} ${r.uraian} ${SDCP[r.sumber_dana] || ""}`.toLowerCase().includes(c)),
     );
   }, [rincian, bidang, sub, status, cari]);
 
@@ -244,8 +246,9 @@ export default function TabPagu({ tahun, tampilKabar }) {
           <Medan wajib label="SD/CP">
             <select required className={kelasInput} value={form.sumber_dana} onChange={(e) => ubah({ sumber_dana: e.target.value })}>
               <option value="">— Pilih —</option>
-              <option value="RM">RM</option>
-              <option value="PNBP">PNBP (PNP)</option>
+              {Object.entries(SDCP).map(([k, l]) => (
+                <option key={k} value={k}>{l}</option>
+              ))}
             </select>
           </Medan>
           <Medan wajib label="Pagu (Rp)">
@@ -333,7 +336,7 @@ export default function TabPagu({ tahun, tampilKabar }) {
                         <p className="font-mono text-xs font-bold">{r.kode_akun}</p>
                         <p className="text-xs text-slate-500">{r.uraian}</p>
                       </td>
-                      <td className="py-3 px-4 font-bold">{r.sumber_dana || "—"}</td>
+                      <td className="py-3 px-4 font-bold">{SDCP[r.sumber_dana] || "—"}</td>
                       <td className="py-3 px-4 whitespace-nowrap font-bold tabular-nums">{isiPagu(r)}</td>
                       <td className="py-3 px-4 whitespace-nowrap tabular-nums">{rupiah(terpakai(r))}</td>
                       <td className={`py-3 px-4 whitespace-nowrap font-bold tabular-nums ${r.sisa < 0 ? "text-rose-600" : "text-emerald-700"}`}>{sisaRupiah(r.sisa)}</td>
@@ -350,7 +353,7 @@ export default function TabPagu({ tahun, tampilKabar }) {
                     <div className="min-w-0">
                       <p className="font-mono text-xs font-bold break-all">{r.subkomponen}.{r.kode_akun}</p>
                       <p className="text-sm font-bold break-words">{r.uraian}</p>
-                      <p className="text-xs text-slate-500 break-words">{[r.bidang, r.sumber_dana, r.nama].filter(Boolean).join(" · ")}</p>
+                      <p className="text-xs text-slate-500 break-words">{[r.bidang, SDCP[r.sumber_dana], r.nama].filter(Boolean).join(" · ")}</p>
                     </div>
                     <div className="shrink-0">{tombol(r)}</div>
                   </div>
