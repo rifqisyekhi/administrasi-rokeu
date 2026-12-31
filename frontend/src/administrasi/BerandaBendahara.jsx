@@ -69,12 +69,34 @@ function TandaContoh() {
   );
 }
 
-function JudulKartu({ judul, sub, kanan, contoh }) {
+// Ikon "i": keterangan muncul saat ditunjuk mouse, disentuh, atau difokus keyboard.
+// Letaknya mengikuti induk terdekat yang `relative` (judul atau kepala kolom):
+// buka="kanan" rata kiri dengan induk, buka="kiri" rata kanan.
+function InfoHover({ teks, buka = "kanan" }) {
+  return (
+    <span className="group ml-1 inline-flex align-middle">
+      <button type="button" aria-label={teks} className="cursor-help text-slate-400 outline-none hover:text-brand focus-visible:text-brand">
+        <Info className="w-3.5 h-3.5" />
+      </button>
+      <span
+        role="tooltip"
+        className={`pointer-events-none invisible absolute top-full z-20 mt-1.5 w-60 max-w-[80vw] rounded-lg bg-navy px-3 py-2 text-left text-[11px] font-semibold normal-case leading-snug tracking-normal text-white opacity-0 shadow-lg transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 ${buka === "kiri" ? "right-0" : "left-0"}`}
+      >
+        {teks}
+      </span>
+    </span>
+  );
+}
+
+function JudulKartu({ judul, info, kanan, contoh }) {
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="min-w-0">
-        <h4 className="text-sm font-extrabold">{judul}{contoh && <TandaContoh />}</h4>
-        <p className="text-xs text-slate-500 font-medium mt-0.5">{sub}</p>
+        <h4 className="relative text-sm font-extrabold">
+          {judul}
+          {info && <InfoHover teks={info} />}
+          {contoh && <TandaContoh />}
+        </h4>
       </div>
       {kanan}
     </div>
@@ -122,35 +144,35 @@ function ringkasUangMuka(baris) {
 function PerluTindakan({ ringkas, contoh }) {
   const { siap, selisih } = ringkas;
   const rincian = [
-    selisih.kurang.jumlah && `${selisih.kurang.jumlah} kurang bayar`,
+    selisih.kurang.jumlah && `${selisih.kurang.jumlah} kurang bayar ${rupiah(selisih.kurang.nilai)}`,
     selisih.lebih.jumlah && `${selisih.lebih.jumlah} lebih bayar ${rupiah(selisih.lebih.nilai)}`,
     selisih.nihil && `${selisih.nihil} nihil`,
   ].filter(Boolean);
   const kolom = "px-6 py-5 flex flex-col gap-1.5 min-w-0";
-  const label = "text-[11px] font-bold text-slate-500 uppercase tracking-wide";
-  const catatan = "text-[12.5px] text-slate-500 font-medium";
+  const label = "relative text-[11px] font-bold text-slate-500 uppercase tracking-wide";
   return (
     <section>
       <h3 className="text-[15px] font-extrabold mb-2.5">Perlu tindakan Anda{contoh && <TandaContoh />}</h3>
       <div className={`${kelasKartu} grid md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-mist`}>
         <div className={kolom}>
-          <p className={label}>Siap dicairkan</p>
+          <p className={label}>
+            Siap dicairkan
+            <InfoHover
+              teks={siap.jumlah > 0 ? "Sudah disetujui PPK. Serahkan dana ke operator bidang, lalu tandai cair." : "Tidak ada uang muka yang menunggu pencairan."}
+            />
+          </p>
           <p className="flex flex-wrap items-baseline gap-x-3">
             <span className="text-[26px] font-extrabold">{siap.jumlah} uang muka</span>
             {siap.jumlah > 0 && <span className="text-base font-bold">{rupiah(siap.nilai)}</span>}
           </p>
-          <p className={catatan}>
-            {siap.jumlah > 0 ? "Sudah disetujui PPK. Serahkan dana ke operator bidang, lalu tandai cair." : "Tidak ada uang muka yang menunggu pencairan."}
-          </p>
           <Tautan>Buka Uang Muka</Tautan>
         </div>
         <div className={kolom}>
-          <p className={label}>Selisih SPJ belum beres</p>
-          <p className="flex flex-wrap items-baseline gap-x-3">
-            <span className="text-[26px] font-extrabold">{selisih.jumlah} uang muka</span>
-            {selisih.kurang.nilai > 0 && <span className="text-base font-bold text-amber-700">kurang bayar {rupiah(selisih.kurang.nilai)}</span>}
+          <p className={label}>
+            Selisih SPJ belum beres
+            <InfoHover teks={selisih.jumlah > 0 ? `SPJ sudah terhubung. ${rincian.join(", ")}.` : "Tidak ada selisih yang perlu dibereskan."} />
           </p>
-          <p className={catatan}>{selisih.jumlah > 0 ? `SPJ sudah terhubung. ${rincian.join(", ")}.` : "Tidak ada selisih yang perlu dibereskan."}</p>
+          <p className="text-[26px] font-extrabold">{selisih.jumlah} uang muka</p>
           <Tautan>Lihat di Uang Muka</Tautan>
         </div>
       </div>
@@ -221,7 +243,7 @@ function GrafikBulanan({ bulanan, tahun, contoh }) {
       <JudulKartu
         contoh={contoh}
         judul="Realisasi SPJ per bulan"
-        sub={`Bruto semua SPJ aktif, semua bidang.${muda ? ` Garis muda = ${BULAN_PANJANG[iAkhir]}, baru sampai ${sampai}.` : ""}`}
+        info={`Bruto semua SPJ aktif, semua bidang.${muda ? ` Garis muda = ${BULAN_PANJANG[iAkhir]}, baru sampai ${sampai}.` : ""}`}
         kanan={<AngkaKanan label={`Total ${tahun}`} nilai={rupiah(total)} />}
       />
       <div className="relative">
@@ -318,7 +340,7 @@ function PosisiUangMuka({ tahap, tahun, contoh }) {
 
   return (
     <div className={`${kelasKartu} p-5 flex flex-col gap-4 min-w-0`}>
-      <JudulKartu contoh={contoh} judul={`Posisi uang muka ${tahun}`} sub={`${jumlah} uang muka · ${rupiah(nilai)}, menurut tahapnya`} />
+      <JudulKartu contoh={contoh} judul={`Posisi uang muka ${tahun}`} info={`${jumlah} uang muka · ${rupiah(nilai)}, menurut tahapnya`} />
       {nilai > 0 ? (
         <>
           <div
@@ -372,7 +394,7 @@ function RealisasiBidang({ perBidang, sisa, contoh }) {
       <JudulKartu
         contoh={contoh}
         judul="Realisasi anggaran per bidang"
-        sub="Sisa = pagu − realisasi − uang muka yang masih berjalan"
+        info="Sisa = pagu − realisasi − uang muka yang masih berjalan"
         kanan={<AngkaKanan label="Sisa pagu total" nilai={rupiah(sisa)} />}
       />
       <div className="divide-y divide-[#eef1f5]">
@@ -421,7 +443,7 @@ function DonatPagu({ pagu, realisasi, uangMuka, tahun, contoh }) {
 
   return (
     <div className={`${kelasKartu} p-5 flex flex-col gap-4 min-w-0`}>
-      <JudulKartu contoh={contoh} judul={`Pagu ${tahun}`} sub={`${rupiah(pagu)} · semua bidang`} />
+      <JudulKartu contoh={contoh} judul={`Pagu ${tahun}`} info={`${rupiah(pagu)} · semua bidang`} />
       <div className="flex items-center gap-6">
         <div className="relative w-[140px] h-[140px] shrink-0">
           <svg viewBox="0 0 140 140" className="w-full h-full -rotate-90" role="img" aria-label={bagian.map((b) => `${b.label} ${rupiah(b.nilai)}`).join(", ")}>
@@ -477,7 +499,7 @@ function DonatPagu({ pagu, realisasi, uangMuka, tahun, contoh }) {
 // SPJ > uang muka = kurang bayar (dibayar Bendahara), SPJ < uang muka = lebih
 // bayar (dikembalikan Operator). Kolom memuat total, termasuk yang sudah
 // diselesaikan, supaya uangnya tetap terlacak; yang masih berstatus cair
-// (belum diselesaikan Bendahara) ditandai "belum dibayar/dikembalikan".
+// (belum diselesaikan Bendahara) membuat angkanya merah; kalau sudah beres, hijau.
 function rekapBidang(perBidang, baris) {
   const urutan = [...new Set([...perBidang.map((b) => b.bidang), ...baris.map((u) => u.bidang)])];
   const selisihDari = (daftar) => daftar.filter((u) => u.jumlah_spj > 0).map((u) => Number(u.total_spj) - Number(u.nominal));
@@ -519,27 +541,34 @@ const WARNA_STATUS = {
 function RekapBidang({ perBidang, uangMuka, tahun, contoh }) {
   const baris = rekapBidang(perBidang, uangMuka);
   const kepala = "py-3 px-3 font-bold align-bottom";
-  const angka = "py-3 px-3 whitespace-nowrap text-right tabular-nums";
+  const angka = "py-3 px-3 whitespace-nowrap tabular-nums";
   const uang = (n) => (n > 0 ? rupiah(n) : "—");
-  const sub = (teks) => <span className="block text-[11px] font-semibold text-slate-400">{teks}</span>;
-  const belumBeres = "block text-[11px] font-bold text-rose-700 whitespace-normal";
+  // Selisih: merah kalau masih ada yang belum beres, hijau kalau sudah beres semua.
+  const warnaSelisih = (total, belum) => (total > 0 ? (belum > 0 ? "font-bold text-rose-700" : "font-bold text-emerald-700") : "");
 
   return (
     <section>
       <h3 className="text-[15px] font-extrabold mb-2.5">Rekap per bidang {tahun}{contoh && <TandaContoh />}</h3>
-      <div className={`${kelasKartu} overflow-x-auto`}>
+      {/* relative: teks sr-only di sel ikut terpotong kotak ini, tidak melebarkan halaman di HP. */}
+      <div className={`${kelasKartu} relative overflow-x-auto`}>
         {baris.length ? (
           <table className="w-full text-sm min-w-[900px]">
             <thead>
               <tr className="text-slate-500 border-b border-mist bg-paper/40">
                 <th className={`${kepala} w-12`}>No</th>
                 <th className={kepala}>Bidang</th>
-                <th className={`${kepala} text-right`}>Total pagu</th>
-                <th className={`${kepala} text-right`}>Realisasi SPJ</th>
-                <th className={`${kepala} text-right`}>Sisa pagu</th>
-                <th className={`${kepala} text-right`}>Uang muka dicairkan</th>
-                <th className={`${kepala} text-right`}>Kurang bayar{sub("dibayar Bendahara")}</th>
-                <th className={`${kepala} text-right`}>Lebih bayar{sub("dikembalikan Operator")}</th>
+                <th className={kepala}>Total pagu</th>
+                <th className={kepala}>Realisasi SPJ</th>
+                <th className={kepala}>Sisa pagu</th>
+                <th className={kepala}>Uang muka dicairkan</th>
+                <th className={`${kepala} relative`}>
+                  Kurang bayar
+                  <InfoHover buka="kiri" teks="Dibayar Bendahara ke Operator. Merah: masih ada yang belum dibayar. Hijau: sudah dibayar semua." />
+                </th>
+                <th className={`${kepala} relative`}>
+                  Lebih bayar
+                  <InfoHover buka="kiri" teks="Dikembalikan Operator ke Bendahara. Merah: masih ada yang belum dikembalikan. Hijau: sudah dikembalikan semua." />
+                </th>
                 <th className={kepala}>Status</th>
               </tr>
             </thead>
@@ -552,13 +581,13 @@ function RekapBidang({ perBidang, uangMuka, tahun, contoh }) {
                   <td className={angka}>{b.p ? rupiah(b.p.realisasi) : "—"}</td>
                   <td className={`${angka} font-bold`}>{b.p ? rupiah(b.p.sisa) : "—"}</td>
                   <td className={angka}>{uang(b.dicairkan)}</td>
-                  <td className={angka}>
+                  <td className={`${angka} ${warnaSelisih(b.kurangBayar, b.belumDibayar)}`}>
                     {uang(b.kurangBayar)}
-                    {b.belumDibayar > 0 && <span className={belumBeres}>belum dibayar <span className="whitespace-nowrap">{rupiah(b.belumDibayar)}</span></span>}
+                    {b.kurangBayar > 0 && <span className="sr-only">{b.belumDibayar > 0 ? ", masih ada yang belum dibayar" : ", sudah dibayar"}</span>}
                   </td>
-                  <td className={angka}>
+                  <td className={`${angka} ${warnaSelisih(b.lebihBayar, b.belumDikembalikan)}`}>
                     {uang(b.lebihBayar)}
-                    {b.belumDikembalikan > 0 && <span className={belumBeres}>belum dikembalikan <span className="whitespace-nowrap">{rupiah(b.belumDikembalikan)}</span></span>}
+                    {b.lebihBayar > 0 && <span className="sr-only">{b.belumDikembalikan > 0 ? ", masih ada yang belum dikembalikan" : ", sudah dikembalikan"}</span>}
                   </td>
                   <td className="py-3 px-3 whitespace-nowrap">
                     <span className={`inline-flex text-[11px] font-bold px-2 py-0.5 rounded-lg border ${WARNA_STATUS[b.status]}`}>{b.status}</span>
