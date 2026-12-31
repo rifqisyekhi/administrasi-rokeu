@@ -14,14 +14,12 @@ const { bidangSpj } = require("../../../db/spj");
 const { teks, periksaNominal, tanggalSah } = require("../../isianSpby");
 const { POLA_SUBKOMPONEN, akunDalamUm, labelAkun, labelSpjUm, labelUm } = require("../../mak");
 const { isiTandaTerima, tulisTandaTerima } = require("./tandaTerima");
+// Cairkan, Selesaikan, dan Buka kembali ikut mencatat ke Buku Kas Bendahara.
+const kas = require("../../../db/bukuKas");
 
 const rupiah = (n) => "Rp " + (Number(n) || 0).toLocaleString("id-ID");
 const pesanBedaAkun = (um, spj) => `Kode akun SPJ (${labelSpjUm(um, spj)}) tidak termasuk dalam akun uang muka (${labelUm(um)}).`;
 const tahunSah = (v) => (/^\d{4}$/.test(String(v || "")) ? Number(v) : null);
-// Angka uji sampai ada angka pasti: satu pengajuan maksimal 50% dari TOTAL
-// pagu akun (bukan sisa pagu, supaya batasnya tidak terus mengecil).
-// Sama dengan BATAS_UANG_MUKA di frontend fitur/uang-muka/index.jsx.
-const BATAS_UANG_MUKA = 0.5;
 
 function pasang(app, alat) {
   const { auth, GalatKwitansi, balasGalat, pejabat } = alat;
@@ -111,9 +109,7 @@ function pasang(app, alat) {
   }
 
   // Begitu pagu bidang ini mulai diisi, semua baris harus memakai akun yang
-  // ada pagunya. Baris berakun sama dijumlah dulu sebelum dibandingkan dengan
-  // sisa pagu dan batas BATAS_UANG_MUKA. Hanya dicek saat Operator menyimpan
-  // dan mengajukan; PPK dan Bendahara tidak mengecek ulang.
+  // ada pagunya. Baris berakun sama dijumlah dulu sebelum dibandingkan.
   async function periksaPagu(bidang, { tanggal, rincian }) {
     const pagu = await dbPagu.paguBidang({ tahun: Number(tanggal.slice(0, 4)), bidang });
     if (!pagu.length) return;
@@ -126,12 +122,6 @@ function pasang(app, alat) {
     for (const [a, n] of jumlah) {
       if (n > a.sisa) {
         throw new GalatKwitansi(`Uang muka ${rupiah(n)} melebihi sisa pagu akun ${labelAkun(a)} (${rupiah(a.sisa)}).`);
-      }
-      const batas = Math.floor(Number(a.pagu) * BATAS_UANG_MUKA);
-      if (n > batas) {
-        throw new GalatKwitansi(
-          `Uang muka ${rupiah(n)} melebihi batas ${BATAS_UANG_MUKA * 100}% pagu akun ${labelAkun(a)} (${rupiah(batas)}).`,
-        );
       }
     }
   }
@@ -247,6 +237,7 @@ function pasang(app, alat) {
     const baris = await ambil(req, res);
     if (!baris) return;
     pastikan(await db.cairkan(baris.id, req.operator.nama), "Uang muka harus disetujui PPK dulu dan belum dicairkan.");
+    await kas.catatPencairan(baris, req.operator.nama);
     await balas(req, res, baris.id);
   }));
 
@@ -271,6 +262,7 @@ function pasang(app, alat) {
       await db.selesaikan(baris.id, req.operator.nama, catatanSelisih),
       "Uang muka harus berstatus cair dan semua SPJ-nya disetujui PPK.",
     );
+    await kas.catatSelisih(baris, req.operator.nama);
     await balas(req, res, baris.id);
   }));
 
@@ -281,6 +273,7 @@ function pasang(app, alat) {
     const alasan = teks(req.body?.alasan, 400);
     if (!alasan) throw new GalatKwitansi("Alasan membuka kembali uang muka wajib diisi.");
     pastikan(await db.bukaKembali(baris.id, { alasan, oleh: req.operator.nama }), "Gagal membuka kembali uang muka.");
+    await kas.batalkanSelisih(baris.id, { alasan, oleh: req.operator.nama });
     await balas(req, res, baris.id);
   }));
 
