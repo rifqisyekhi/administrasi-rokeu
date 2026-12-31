@@ -83,6 +83,7 @@ export default function BukuKas({ operator }) {
     );
   }, [buku, bulan, bidang, cari]);
 
+  const terbaruDulu = [...tersaring].reverse();
   const berlaku = tersaring.filter((b) => !b.batal);
   const jumlah = (kolom) => berlaku.reduce((a, b) => a + b[kolom], 0);
   // Saldo pada akhir periode yang dipilih (bulan atau setahun).
@@ -245,7 +246,7 @@ export default function BukuKas({ operator }) {
             <>
               {/* HP dan layar sedang: kartu, tanpa geser ke samping. */}
               <div className="xl:hidden divide-y divide-mist/70">
-                {tersaring.map((b) => (
+                {terbaruDulu.map((b) => (
                   <div key={b.id} className={`p-4 space-y-2 ${b.batal ? "opacity-60" : ""}`}>
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
@@ -279,7 +280,7 @@ export default function BukuKas({ operator }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-mist/60">
-                  {tersaring.map((b) => (
+                  {terbaruDulu.map((b) => (
                     <tr key={b.id} className={`hover:bg-paper/40 ${b.batal ? "opacity-60" : ""}`}>
                       <td className="py-3 px-4 text-left whitespace-nowrap tabular-nums">{tgl(b.tanggal)}</td>
                       <td className="py-3 px-3 text-left font-bold text-navy">{b.bidang || "—"}</td>

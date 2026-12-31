@@ -2,7 +2,7 @@
 // AKSES DATA PAGU & REALISASI ANGGARAN
 // =========================================================
 //
-// Lihat db/024-pagu-subkomponen.sql. Pagu per bidang + subkomponen + akun,
+// Lihat db/024-pagu-subkomponen.sql dan 026-pagu-sumber-dana.sql. Pagu per bidang + subkomponen + akun,
 // diisi admin dan tidak pernah diisi otomatis: kalau belum ada, pagunya 0.
 // Realisasi dijumlah dari SPJ yang tersimpan (db/spj.js). Tidak ada
 // cadangan: galat Postgres dilempar ke pemanggil.
@@ -13,7 +13,7 @@ const { kueri, satuBaris, semuaBaris } = require("./kolam");
 const { SQL_SPJ } = require("./spj");
 const dbUm = require("./uangMuka");
 
-const BERKAS_SKEMA = path.join(__dirname, "024-pagu-subkomponen.sql");
+const BERKAS_SKEMA = ["024-pagu-subkomponen.sql", "026-pagu-sumber-dana.sql"];
 
 const URAIAN_AKUN = {
   "521111": "Belanja Keperluan Perkantoran",
@@ -34,14 +34,14 @@ const URAIAN_AKUN = {
 
 async function pastikanSkema() {
   try {
-    await kueri(await fs.promises.readFile(BERKAS_SKEMA, "utf8"));
+    for (const f of BERKAS_SKEMA) await kueri(await fs.promises.readFile(path.join(__dirname, f), "utf8"));
     console.log("[PAGU] Tabel pagu_subkomponen siap.");
     return true;
   } catch (err) {
     console.error(
-      "[PAGU] Migrasi db/024-pagu-subkomponen.sql gagal:",
+      "[PAGU] Migrasi db/024-pagu-subkomponen.sql atau db/026-pagu-sumber-dana.sql gagal:",
       err?.message || err,
-      "\n       Jalankan tangan: psql -h 127.0.0.1 -U siska -d db_siska -w -v ON_ERROR_STOP=1 -f db/024-pagu-subkomponen.sql",
+      "\n       Jalankan tangan: psql -h 127.0.0.1 -U siska -d db_siska -w -v ON_ERROR_STOP=1 -f db/024-pagu-subkomponen.sql -f db/026-pagu-sumber-dana.sql",
     );
     return false;
   }
@@ -54,7 +54,7 @@ async function ringkasAnggaran({ tahun, bidang = null }) {
   const th = Number(tahun);
   const [pagu, realisasi, uangMuka] = await Promise.all([
     semuaBaris(
-      "SELECT id, bidang, subkomponen, nama, kode_akun, uraian, pagu FROM pagu_subkomponen WHERE tahun = $1 AND ($2::text IS NULL OR bidang = $2)",
+      "SELECT id, bidang, subkomponen, nama, kode_akun, uraian, sumber_dana, pagu FROM pagu_subkomponen WHERE tahun = $1 AND ($2::text IS NULL OR bidang = $2)",
       [th, bidang],
     ),
     semuaBaris(
@@ -81,11 +81,11 @@ async function ringkasAnggaran({ tahun, bidang = null }) {
     if (!perRincian.has(kunci)) {
       perRincian.set(kunci, {
         id: null, bidang: b.bidang, subkomponen: b.subkomponen, nama: "", kode_akun: b.kode_akun,
-        uraian: URAIAN_AKUN[b.kode_akun] || "", pagu: 0, realisasi: 0, uangMuka: 0,
+        uraian: URAIAN_AKUN[b.kode_akun] || "", sumber_dana: "", pagu: 0, realisasi: 0, uangMuka: 0,
       });
     }
     const r = perRincian.get(kunci);
-    if (b.id) Object.assign(r, { id: Number(b.id), nama: b.nama, uraian: b.uraian || r.uraian });
+    if (b.id) Object.assign(r, { id: Number(b.id), nama: b.nama, uraian: b.uraian || r.uraian, sumber_dana: b.sumber_dana });
     r[kolom] += n;
     perAkun.get(b.kode_akun)[kolom] += n;
     perBidang.get(b.bidang)[kolom] += n;
@@ -143,12 +143,12 @@ const samakanNama = (b) =>
   kueri("UPDATE pagu_subkomponen SET nama = $3 WHERE tahun = $1 AND subkomponen = $2 AND nama <> $3", [b.tahun, b.subkomponen, b.nama]);
 
 // null kalau bidang + subkomponen + akun itu sudah ada.
-async function tambahPagu({ tahun, bidang, subkomponen, nama, kode_akun, uraian, pagu, oleh }) {
+async function tambahPagu({ tahun, bidang, subkomponen, nama, kode_akun, uraian, sumber_dana, pagu, oleh }) {
   const b = await satuBaris(
-    `INSERT INTO pagu_subkomponen (tahun, bidang, subkomponen, nama, kode_akun, uraian, pagu, diubah_oleh)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+    `INSERT INTO pagu_subkomponen (tahun, bidang, subkomponen, nama, kode_akun, uraian, sumber_dana, pagu, diubah_oleh)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
      ON CONFLICT (tahun, bidang, subkomponen, kode_akun) DO NOTHING RETURNING *`,
-    [tahun, bidang, subkomponen, nama, kode_akun, uraian, pagu, oleh],
+    [tahun, bidang, subkomponen, nama, kode_akun, uraian, sumber_dana, pagu, oleh],
   );
   if (b) await samakanNama(b);
   return b;
@@ -158,11 +158,11 @@ async function satuPagu(id) {
   return satuBaris("SELECT * FROM pagu_subkomponen WHERE id = $1", [id]);
 }
 
-async function ubahPagu(id, { nama, uraian, pagu, oleh }) {
+async function ubahPagu(id, { nama, uraian, sumber_dana, pagu, oleh }) {
   const b = await satuBaris(
-    `UPDATE pagu_subkomponen SET nama = $2, uraian = $3, pagu = $4, diubah_oleh = $5, diubah_pada = now()
+    `UPDATE pagu_subkomponen SET nama = $2, uraian = $3, sumber_dana = $4, pagu = $5, diubah_oleh = $6, diubah_pada = now()
       WHERE id = $1 RETURNING *`,
-    [id, nama, uraian, pagu, oleh],
+    [id, nama, uraian, sumber_dana, pagu, oleh],
   );
   if (b) await samakanNama(b);
   return b;
