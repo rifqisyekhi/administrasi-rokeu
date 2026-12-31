@@ -3,18 +3,12 @@ import { useLocation } from "react-router-dom";
 import {
   AlertCircle,
   CheckCircle2,
-  Info,
   Landmark,
   SlidersHorizontal,
   Store,
   X,
 } from "lucide-react";
-import {
-  BATAS_GUP_AWAL,
-  DATA_REKANAN_AWAL,
-  RIWAYAT_GUP_AWAL,
-  TAHUN_PILIHAN,
-} from "./dataContoh";
+import { TAHUN_PILIHAN } from "./dataContoh";
 import TabPagu from "./TabPagu";
 import { hariIni } from "../../bersama/alat";
 import TabRekanan from "./TabRekanan";
@@ -25,9 +19,9 @@ import TabBatasGup from "./TabBatasGup";
 // =========================================================
 //
 // Navigasi sub-menu ada di sidebar utama di bawah grup "Anggaran":
-//   1. /administrasi/unggah-pok            → Pagu Anggaran (tersimpan di server)
-//   2. /administrasi/unggah-pok/batas-gup  → Atur Batas GUP (masih data contoh)
-//   3. /administrasi/unggah-pok/rekanan    → Data Rekanan (masih data contoh)
+//   1. /administrasi/unggah-pok            → Pagu Anggaran (tersimpan di database)
+//   2. /administrasi/unggah-pok/batas-gup  → Atur Batas GUP (tersimpan di database)
+//   3. /administrasi/unggah-pok/rekanan    → Data Rekanan (tersimpan di database)
 
 const INFO_HALAMAN = {
   pok: {
@@ -47,7 +41,7 @@ const INFO_HALAMAN = {
   },
 };
 
-export default function UnggahPok({ operator }) {
+export default function UnggahPok() {
   const { pathname } = useLocation();
   const segmen = pathname.replace(/\/$/, "").split("/").pop();
   const tabAktif = segmen in INFO_HALAMAN ? segmen : "pok";
@@ -55,9 +49,6 @@ export default function UnggahPok({ operator }) {
   const IkonHalaman = halaman.Ikon;
 
   const [tahun, setTahun] = useState(() => hariIni().slice(0, 4));
-  const [rekanan, setRekanan] = useState(DATA_REKANAN_AWAL);
-  const [batasGup, setBatasGup] = useState(BATAS_GUP_AWAL);
-  const [riwayatGup, setRiwayatGup] = useState(RIWAYAT_GUP_AWAL);
   const [kabar, setKabar] = useState(null);
 
   const tampilKabar = (teks, jenis = "sukses") => {
@@ -82,37 +73,29 @@ export default function UnggahPok({ operator }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <label htmlFor="pilih-tahun-pok" className="text-xs font-bold text-slate-500">
-              TA
-            </label>
-            <select
-              id="pilih-tahun-pok"
-              value={tahun}
-              onChange={(e) => setTahun(e.target.value)}
-              className="rounded-xl border border-mist bg-paper px-3 py-2 text-sm font-bold text-navy outline-none focus:border-brand tabular-nums"
-            >
-              {TAHUN_PILIHAN.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </div>
+          {tabAktif !== "rekanan" && (
+            <div className="flex items-center gap-2 shrink-0">
+              <label htmlFor="pilih-tahun-pok" className="text-xs font-bold text-slate-500">
+                TA
+              </label>
+              <select
+                id="pilih-tahun-pok"
+                value={tahun}
+                onChange={(e) => setTahun(e.target.value)}
+                className="rounded-xl border border-mist bg-paper px-3 py-2 text-sm font-bold text-navy outline-none focus:border-brand tabular-nums"
+              >
+                {TAHUN_PILIHAN.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
       </header>
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 space-y-6">
-        {tabAktif !== "pok" && (
-          <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800">
-            <Info className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>
-              Semua isi halaman ini masih data contoh. Perubahan yang Anda masukkan belum disimpan, dan hilang saat
-              halaman dimuat ulang.
-            </span>
-          </div>
-        )}
-
         {/* Notifikasi aksi */}
         {kabarAktif && (
           <div
@@ -147,22 +130,11 @@ export default function UnggahPok({ operator }) {
         )}
 
         {tabAktif === "batas-gup" && (
-          <TabBatasGup
-            operator={operator}
-            batasGup={batasGup}
-            setBatasGup={setBatasGup}
-            riwayatGup={riwayatGup}
-            setRiwayatGup={setRiwayatGup}
-            tampilKabar={tampilKabar}
-          />
+          <TabBatasGup key={tahun} tahun={tahun} tampilKabar={tampilKabar} />
         )}
 
         {tabAktif === "rekanan" && (
-          <TabRekanan
-            rekanan={rekanan}
-            setRekanan={setRekanan}
-            tampilKabar={tampilKabar}
-          />
+          <TabRekanan tampilKabar={tampilKabar} />
         )}
       </main>
     </div>
