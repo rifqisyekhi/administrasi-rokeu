@@ -293,10 +293,8 @@ export default function TabBatasGup({ tahun, tampilKabar }) {
           catatan: item.catatan,
         },
       });
-      setDraf({
-        rm: { ...BAWAAN.rm, ...(res?.batas?.rm || {}) },
-        pnbp: { ...BAWAAN.pnbp, ...(res?.batas?.pnbp || {}) },
-      });
+      // Hanya kartu yang disimpan: isian kartu lain mungkin belum disimpan.
+      setDraf((prev) => ({ ...prev, [kunci]: { ...BAWAAN[kunci], ...(res?.batas?.[kunci] || {}) } }));
       setRiwayat(Array.isArray(res?.riwayat) ? res.riwayat : []);
       tampilKabar(`Batas per pengajuan batch GUP ${item.sumber} TA ${tahun} disimpan ke database.`);
     } catch (err) {

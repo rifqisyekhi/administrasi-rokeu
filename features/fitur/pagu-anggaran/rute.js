@@ -116,7 +116,8 @@ function pasang(app, alat) {
 
   // ---------- Data Rekanan ----------
 
-  app.get(`${alamat}/rekanan`, auth.wajibLogin, rute("Gagal memuat data rekanan", async (req, res) => {
+  // Berisi rekening dan NPWP, jadi membacanya pun hanya untuk admin.
+  app.get(`${alamat}/rekanan`, ...wajibAdmin, rute("Gagal memuat data rekanan", async (req, res) => {
     const s = req.query.status;
     const status = s === "Aktif" || s === "Nonaktif" ? s : null;
     res.json(await dbMaster.daftarRekanan({ status }));

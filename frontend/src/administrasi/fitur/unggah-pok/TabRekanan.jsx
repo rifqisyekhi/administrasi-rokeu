@@ -164,8 +164,8 @@ export default function TabRekanan({ tampilKabar }) {
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {[
           ["Total Rekanan", ringkas.total, "Terdaftar di database"],
-          ["Aktif", ringkas.aktif, "Bisa dipilih di SPBY"],
-          ["Nonaktif", ringkas.nonaktif, "Disembunyikan di form"],
+          ["Aktif", ringkas.aktif, "Masih dipakai"],
+          ["Nonaktif", ringkas.nonaktif, "Tidak dipakai lagi"],
           ["Memiliki NPWP", ringkas.punyaNpwp, "Siap potong pajak"],
         ].map(([label, nilai, ket]) => (
           <div key={label} className="bg-white rounded-2xl border border-mist shadow-2xs p-4 min-w-0">

@@ -236,7 +236,7 @@ export default function BerandaOperator({ operator }) {
             </div>
             <div className="bg-white rounded-3xl border border-mist shadow-2xs overflow-hidden">
               {/* Tampilan HP & Tablet Kecil: Kartu per Akun (tanpa geser ke samping) */}
-              <ul className="lg:hidden divide-y divide-mist/70">
+              <ul className="xl:hidden divide-y divide-mist/70">
                 {rekapAkun.map((r, idx) => (
                   <li key={r.kode} className="p-4 space-y-3">
                     <div className="flex items-start justify-between gap-2.5">
@@ -306,50 +306,50 @@ export default function BerandaOperator({ operator }) {
               </ul>
 
               {/* Tampilan Laptop: Tabel Penuh */}
-              <div className="hidden lg:block overflow-x-auto">
-                <table className="w-full text-xs xl:text-sm">
+              <div className="hidden xl:block overflow-x-auto">
+                <table className="w-full text-xs">
                   <thead>
                     <tr className="text-[11px] text-slate-500 border-b border-mist bg-paper/40 uppercase tracking-wide">
-                      <th className="py-3 px-3 font-bold w-12">No</th>
-                      <th className="py-3 px-3 font-bold col-nama">Akun</th>
-                      <th className="py-3 px-3 font-bold text-right whitespace-nowrap">Total Pagu</th>
-                      <th className="py-3 px-3 font-bold text-right whitespace-nowrap">Realisasi SPJ</th>
-                      <th className="py-3 px-3 font-bold text-right whitespace-nowrap">Sisa Pagu</th>
-                      <th className="py-3 px-3 font-bold text-right whitespace-nowrap">Uang Muka Dicairkan</th>
-                      <th className="py-3 px-3 font-bold text-right whitespace-nowrap">
+                      <th className="py-3 px-2 font-bold w-12">No</th>
+                      <th className="py-3 px-2 font-bold col-nama">Akun</th>
+                      <th className="py-3 px-2 font-bold text-right whitespace-nowrap">Total Pagu</th>
+                      <th className="py-3 px-2 font-bold text-right whitespace-nowrap">Realisasi SPJ</th>
+                      <th className="py-3 px-2 font-bold text-right whitespace-nowrap">Sisa Pagu</th>
+                      <th className="py-3 px-2 font-bold text-right">Uang Muka Dicairkan</th>
+                      <th className="py-3 px-2 font-bold text-right whitespace-nowrap">
                         Kurang Bayar
                         <span className="block text-[10px] font-semibold text-slate-400 normal-case tracking-normal">
                           Belum dibayar
                         </span>
                       </th>
-                      <th className="py-3 px-3 font-bold text-right whitespace-nowrap">
+                      <th className="py-3 px-2 font-bold text-right whitespace-nowrap">
                         Lebih Bayar
                         <span className="block text-[10px] font-semibold text-slate-400 normal-case tracking-normal">
                           Belum dikembalikan
                         </span>
                       </th>
-                      <th className="py-3 px-3 font-bold whitespace-nowrap">Status</th>
+                      <th className="py-3 px-2 font-bold whitespace-nowrap">Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-mist/60">
                     {rekapAkun.map((r, idx) => (
                       <tr key={r.kode} className="hover:bg-paper/40">
-                        <td className="py-3 px-3 tabular-nums text-slate-500">{idx + 1}</td>
-                        <td className="py-3 px-3 col-nama min-w-44">
+                        <td className="py-3 px-2 tabular-nums text-slate-500">{idx + 1}</td>
+                        <td className="py-3 px-2 col-nama min-w-32">
                           <span className="font-bold text-navy tabular-nums">{r.kode}</span>
-                          {r.uraian && <span className="block text-xs text-slate-500 truncate max-w-56" title={r.uraian}>{r.uraian}</span>}
+                          {r.uraian && <span className="block text-xs text-slate-500 truncate max-w-38" title={r.uraian}>{r.uraian}</span>}
                         </td>
-                        <td className="py-3 px-3 text-right font-semibold tabular-nums whitespace-nowrap">{rupiah(r.pagu)}</td>
-                        <td className="py-3 px-3 text-right font-semibold tabular-nums whitespace-nowrap">{rupiah(r.realisasi)}</td>
-                        <td className="py-3 px-3 text-right font-bold text-navy tabular-nums whitespace-nowrap">{rupiah(r.sisa)}</td>
-                        <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{r.dicairkan > 0 ? rupiah(r.dicairkan) : "–"}</td>
-                        <td className={`py-3 px-3 text-right tabular-nums whitespace-nowrap ${r.kurangBayar > 0 ? "font-bold text-rose-600" : "text-slate-400"}`}>
+                        <td className="py-3 px-2 text-right font-semibold tabular-nums whitespace-nowrap">{rupiah(r.pagu)}</td>
+                        <td className="py-3 px-2 text-right font-semibold tabular-nums whitespace-nowrap">{rupiah(r.realisasi)}</td>
+                        <td className="py-3 px-2 text-right font-bold text-navy tabular-nums whitespace-nowrap">{rupiah(r.sisa)}</td>
+                        <td className="py-3 px-2 text-right tabular-nums whitespace-nowrap">{r.dicairkan > 0 ? rupiah(r.dicairkan) : "–"}</td>
+                        <td className={`py-3 px-2 text-right tabular-nums whitespace-nowrap ${r.kurangBayar > 0 ? "font-bold text-rose-600" : "text-slate-400"}`}>
                           {r.kurangBayar > 0 ? rupiah(r.kurangBayar) : "–"}
                         </td>
-                        <td className={`py-3 px-3 text-right tabular-nums whitespace-nowrap ${r.lebihBayar > 0 ? "font-bold text-rose-600" : "text-slate-400"}`}>
+                        <td className={`py-3 px-2 text-right tabular-nums whitespace-nowrap ${r.lebihBayar > 0 ? "font-bold text-rose-600" : "text-slate-400"}`}>
                           {r.lebihBayar > 0 ? rupiah(r.lebihBayar) : "–"}
                         </td>
-                        <td className="py-3 px-3 whitespace-nowrap">
+                        <td className="py-3 px-2 whitespace-nowrap">
                           <span className={`inline-block px-2.5 py-0.5 rounded-lg text-[11px] font-bold border whitespace-nowrap ${r.status[1]}`}>
                             {r.status[0]}
                           </span>
