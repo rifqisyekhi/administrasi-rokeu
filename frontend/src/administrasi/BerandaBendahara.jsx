@@ -576,7 +576,10 @@ function RekapBidang({ perBidang, uangMuka, tahun, contoh }) {
 }
 
 export default function BerandaBendahara() {
-  const tahun = hariIni().slice(0, 4);
+  const tahunIni = Number(hariIni().slice(0, 4));
+  // Pilihan tahun sama dengan halaman Pagu Anggaran (unggah-pok): tahun depan, tahun ini, tahun lalu.
+  const pilihanTahun = [tahunIni + 1, tahunIni, tahunIni - 1].map(String);
+  const [tahun, setTahun] = useState(String(tahunIni));
   const tanggalPanjang = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "long", year: "numeric" }).format(new Date());
   // undefined = sedang dimuat; null = server tidak menjawab.
   const [uangMuka, setUangMuka] = useState();
@@ -604,15 +607,40 @@ export default function BerandaBendahara() {
   const dataBulanan = bulananContoh ? PAGU_CONTOH : pagu;
   const dataPagu = paguContoh ? PAGU_CONTOH : pagu;
 
+  // Ganti tahun: tampilkan "Memuat data…" lagi sampai data tahun itu datang.
+  const gantiTahun = (t) => {
+    setTahun(t);
+    setUangMuka(undefined);
+    setPagu(undefined);
+  };
+
   return (
     <div className="min-h-screen bg-paper font-sans text-navy pb-16">
       <header className="bg-white border-b border-mist">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-20 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-lg sm:text-xl font-extrabold tracking-tight truncate">Dashboard</h1>
             <p className="text-xs text-slate-500 font-medium truncate">
               Semua bidang · Tahun anggaran {tahun} · Keadaan per {tanggalPanjang}
             </p>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <label htmlFor="pilih-tahun-dashboard" className="text-xs font-bold text-slate-500">
+              TA
+            </label>
+            <select
+              id="pilih-tahun-dashboard"
+              value={tahun}
+              onChange={(e) => gantiTahun(e.target.value)}
+              className="rounded-xl border border-mist bg-paper px-3 py-2 text-sm font-bold text-navy outline-none focus:border-brand tabular-nums"
+            >
+              {pilihanTahun.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
       </header>
@@ -634,7 +662,7 @@ export default function BerandaBendahara() {
             <section>
               <h3 className="text-[15px] font-extrabold mb-2.5">Uang muka dan belanja {tahun}</h3>
               <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_420px] gap-5">
-                <GrafikBulanan contoh={bulananContoh} bulanan={dataBulanan.bulanan} tahun={dataBulanan.tahun} />
+                <GrafikBulanan contoh={bulananContoh} bulanan={dataBulanan.bulanan} tahun={tahun} />
                 <PosisiUangMuka contoh={!uangMuka} tahap={ringkas.tahap} tahun={tahun} />
               </div>
             </section>
@@ -648,7 +676,7 @@ export default function BerandaBendahara() {
                   pagu={Number(dataPagu.pagu) || 0}
                   realisasi={Number(dataPagu.realisasi) || 0}
                   uangMuka={Number(dataPagu.uangMuka) || 0}
-                  tahun={dataPagu.tahun}
+                  tahun={tahun}
                 />
               </div>
             </section>
