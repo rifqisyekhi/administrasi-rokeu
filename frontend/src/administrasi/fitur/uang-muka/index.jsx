@@ -30,10 +30,6 @@ import InputTanggal from "../../bersama/InputTanggal";
 import { akunDalamUm, labelAkun, usePagu } from "../../bersama/pagu";
 
 const ALAMAT = "api/kwitansi/uang-muka";
-// Angka uji: satu pengajuan per akun maksimal 50% dari total pagu akun (bukan
-// sisa pagu). Sama dengan BATAS_UANG_MUKA di features/fitur/uang-muka/rute.js.
-const BATAS_UANG_MUKA = 0.5;
-const persenBatas = `${BATAS_UANG_MUKA * 100}%`;
 
 const JENIS_BELANJA = [
   "Konsumsi",
@@ -571,19 +567,15 @@ function FormDetail({ operator }) {
     return [...per].map(([kode, { kegiatan, kode_akun, jumlah }]) => {
       const info = pagu.find((a) => a.subkomponen === kegiatan && a.kode_akun === kode_akun);
       const sisa = Number(info?.sisa || 0);
-      const batas = Math.floor(Number(info?.pagu || 0) * BATAS_UANG_MUKA);
       const cekPagu = Boolean(info);
-      const lewatBatas = cekPagu && bisaEdit && jumlah > batas;
       return {
         kode,
         uraian: info?.uraian || akunUmum.find((a) => a.kode === kode_akun)?.uraian || "",
         sisa,
-        batas,
         jumlah,
         cekPagu,
-        lewatBatas,
         // Yang sudah diajukan sudah terpotong dari sisanya.
-        lebih: cekPagu && (bisaEdit ? jumlah > sisa || lewatBatas : sisa < 0),
+        lebih: cekPagu && (bisaEdit ? jumlah > sisa : sisa < 0),
       };
     });
   }, [semuaRincian, pagu, akunUmum, bisaEdit]);
@@ -1240,10 +1232,7 @@ function FormDetail({ operator }) {
             {paguGagal && <p className="text-xs font-semibold text-rose-600">Sisa pagu gagal dimuat. Muat ulang halaman.</p>}
 
             {rekapAkun.map((r) => {
-              // Yang terkecil dari sisa pagu dan batas pengajuan.
-              const plafon = Math.min(r.sisa, r.batas);
-              const lewatSisa = r.jumlah > r.sisa;
-              const p = bisaEdit && r.cekPagu && plafon > 0 ? Math.min(100, (r.jumlah / plafon) * 100) : r.lebih ? 100 : 0;
+              const p = bisaEdit && r.cekPagu && r.sisa > 0 ? Math.min(100, (r.jumlah / r.sisa) * 100) : r.lebih ? 100 : 0;
               return (
                 <div
                   key={r.kode}
@@ -1275,16 +1264,9 @@ function FormDetail({ operator }) {
                       <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
                         <span className="text-slate-500">Sisa awal {rupiah(r.sisa)}</span>
                         <span className={`font-bold ${r.lebih ? "text-rose-700" : "text-emerald-700"}`}>
-                          {lewatSisa
-                            ? `Lewat ${rupiah(r.jumlah - r.sisa)}`
-                            : r.lewatBatas
-                              ? `Lewat batas ${rupiah(r.jumlah - r.batas)}`
-                              : `Sisa ${rupiah(r.sisa - r.jumlah)}`}
+                          {r.lebih ? `Lewat ${rupiah(r.jumlah - r.sisa)}` : `Sisa ${rupiah(r.sisa - r.jumlah)}`}
                         </span>
                       </div>
-                      <p className={`text-[11px] tabular-nums ${r.lewatBatas ? "font-bold text-rose-700" : "text-slate-500"}`}>
-                        Maks. uang muka ({persenBatas} pagu): {rupiah(r.batas)}
-                      </p>
                     </>
                   ) : (
                     <p className="text-[11px] text-slate-400">Pagu akun ini belum diisi.</p>
@@ -1296,8 +1278,7 @@ function FormDetail({ operator }) {
 
           {bisaEdit && akunLebih.length > 0 && (
             <PesanGalat>
-              Belum bisa diajukan:{" "}
-              {akunLebih.map((x) => `akun ${x.kode} melebihi ${x.jumlah > x.sisa ? "sisa pagu" : `batas ${persenBatas} pagu`}`).join("; ")}.
+              Akun {akunLebih.map((x) => x.kode).join(", ")} melebihi sisa pagu, jadi belum bisa diajukan.
             </PesanGalat>
           )}
 
