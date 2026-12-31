@@ -42,7 +42,7 @@ async function pastikanSkema() {
     );
     return false;
   }
-  await aman("mengisi dari uang muka", isiDariUangMuka);
+  if (await dbUm.pastikanSkema()) await aman("mengisi dari uang muka", isiDariUangMuka);
   return true;
 }
 

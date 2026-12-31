@@ -39,7 +39,11 @@ const KOLOM = `
   COALESCE(x.total_spj, 0)::bigint AS total_spj, COALESCE(x.jumlah_spj, 0) AS jumlah_spj
 `;
 
-async function pastikanSkema() {
+// Buku Kas ikut menunggu ini, jadi migrasinya cukup berjalan sekali.
+let skemaBerjalan = null;
+const pastikanSkema = () => (skemaBerjalan ??= jalankanSkema());
+
+async function jalankanSkema() {
   try {
     for (const f of BERKAS_SKEMA) await kueri(await fs.promises.readFile(f, "utf8"));
     console.log("[UANG MUKA] Tabel uang_muka dan uang_muka_rincian siap.");
