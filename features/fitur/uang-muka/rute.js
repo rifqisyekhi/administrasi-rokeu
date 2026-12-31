@@ -14,6 +14,8 @@ const { bidangSpj } = require("../../../db/spj");
 const { teks, periksaNominal, tanggalSah } = require("../../isianSpby");
 const { POLA_SUBKOMPONEN, akunDalamUm, labelAkun, labelSpjUm, labelUm } = require("../../mak");
 const { isiTandaTerima, tulisTandaTerima } = require("./tandaTerima");
+// Cairkan, Selesaikan, dan Buka kembali ikut mencatat ke Buku Kas Bendahara.
+const kas = require("../../../db/bukuKas");
 
 const rupiah = (n) => "Rp " + (Number(n) || 0).toLocaleString("id-ID");
 const pesanBedaAkun = (um, spj) => `Kode akun SPJ (${labelSpjUm(um, spj)}) tidak termasuk dalam akun uang muka (${labelUm(um)}).`;
@@ -247,6 +249,7 @@ function pasang(app, alat) {
     const baris = await ambil(req, res);
     if (!baris) return;
     pastikan(await db.cairkan(baris.id, req.operator.nama), "Uang muka harus disetujui PPK dulu dan belum dicairkan.");
+    await kas.catatPencairan(baris, req.operator.nama);
     await balas(req, res, baris.id);
   }));
 
@@ -271,6 +274,7 @@ function pasang(app, alat) {
       await db.selesaikan(baris.id, req.operator.nama, catatanSelisih),
       "Uang muka harus berstatus cair dan semua SPJ-nya disetujui PPK.",
     );
+    await kas.catatSelisih(baris, req.operator.nama);
     await balas(req, res, baris.id);
   }));
 
@@ -281,6 +285,7 @@ function pasang(app, alat) {
     const alasan = teks(req.body?.alasan, 400);
     if (!alasan) throw new GalatKwitansi("Alasan membuka kembali uang muka wajib diisi.");
     pastikan(await db.bukaKembali(baris.id, { alasan, oleh: req.operator.nama }), "Gagal membuka kembali uang muka.");
+    await kas.batalkanSelisih(baris.id, { alasan, oleh: req.operator.nama });
     await balas(req, res, baris.id);
   }));
 

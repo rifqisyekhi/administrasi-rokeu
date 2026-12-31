@@ -10,7 +10,7 @@
 // tersambung. Fitur baru: tambah folder + satu baris di bawah. nginx tidak
 // perlu diubah — :8005 sudah meneruskan semua /administrasi/....
 
-import { AppWindow, Award, ClipboardList, Coffee, FilePenLine, FileUp, Fuel, MonitorCog, PackageOpen, Plane, Printer, ScrollText, Wallet, Wrench } from "lucide-react";
+import { AppWindow, Award, Banknote, ClipboardList, Coffee, FilePenLine, FileUp, Fuel, MonitorCog, PackageOpen, Plane, Printer, ScrollText, Wallet, Wrench } from "lucide-react";
 import { jalur } from "./jalur";
 import SuratTugas from "./fitur/surat-tugas";
 import PerjalananDinas from "./fitur/perjalanan-dinas";
@@ -25,6 +25,7 @@ import SpbyManual from "./fitur/spby-manual";
 import UangMuka from "./fitur/uang-muka";
 import HonorNarasumber from "./fitur/honor-narasumber";
 import RekapSptb from "./fitur/rekap-sptb";
+import BukuKas from "./fitur/buku-kas";
 import UnggahPok from "./fitur/unggah-pok";
 
 export const MENU_ADMINISTRASI = [
@@ -127,6 +128,16 @@ export const MENU_ADMINISTRASI = [
     Halaman: RekapSptb,
   },
   {
+    slug: "buku-kas",
+    label: "Buku Kas",
+    Ikon: Banknote,
+    pisah: true,
+    keterangan: "Uang keluar dan masuk Bendahara: pencairan uang muka, selisih, UP, dan GUP.",
+    // Pemantau juga berperan bendahara: ikut melihat, tanpa tombol catat.
+    peran: ["bendahara"],
+    Halaman: BukuKas,
+  },
+  {
     slug: "unggah-pok",
     label: "Pagu Anggaran",
     Ikon: FileUp,
@@ -176,7 +187,7 @@ const KELOMPOK_OPERATOR = [
     ],
     sisanya: true,
   },
-  { judul: "Laporan", isi: ["rekap-sptb"] },
+  { judul: "Laporan", isi: ["rekap-sptb", "buku-kas"] },
 ];
 // `judul` hanya ada di menu pertama tiap kelompok.
 export const susunOperator = (daftar) => {
